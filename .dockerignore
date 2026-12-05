@@ -10,7 +10,5 @@ env-backups
 worker-config
 scratch
 docs
-scripts/*.mjs
-!scripts/check-setup-sync.mjs
 *.log
 .DS_Store
