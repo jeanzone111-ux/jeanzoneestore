@@ -13,9 +13,9 @@ on:
         required: false
         type: string
       smoke_host:
-        description: 'Smoke-test base URL (default: https://vps.totvogue.pk; switch to https://www.totvogue.pk after cutover)'
+        description: 'Smoke-test base URL (default: https://www.totvogue.pk)'
         required: false
-        default: 'https://vps.totvogue.pk'
+        default: 'https://www.totvogue.pk'
         type: string
 
 # Only one deploy runs at a time; never cancel an in-flight deploy
@@ -93,7 +93,7 @@ jobs:
           script: |
             set -euo pipefail
             echo "${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            SMOKE_HOST="${{ inputs.smoke_host || 'https://vps.totvogue.pk' }}"
+            SMOKE_HOST="${{ inputs.smoke_host || 'https://www.totvogue.pk' }}"
             if [ -n "${{ inputs.rollback_sha }}" ]; then
               /opt/totvogue/vps-rollback.sh "ghcr.io/${{ github.repository }}:${{ inputs.rollback_sha }}" "$SMOKE_HOST"
             else

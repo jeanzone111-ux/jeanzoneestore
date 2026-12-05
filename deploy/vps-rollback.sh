@@ -6,7 +6,7 @@ set -euo pipefail
 
 APP_DIR="/opt/totvogue"
 TARGET_IMAGE="${1:-}"
-SMOKE_HOST="${2:-https://vps.totvogue.pk}"
+SMOKE_HOST="${2:-https://www.totvogue.pk}"
 
 if [[ -z "$TARGET_IMAGE" ]]; then
   if [[ ! -f "${APP_DIR}/previous_image" ]]; then
