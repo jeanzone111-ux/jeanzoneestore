@@ -192,17 +192,19 @@ export function useImageEditorSave({
 
       const result = await res.json();
       const rawNewUrl = result.url;
-      // Add timestamp query parameter so the browser preview updates immediately
-      const previewUrl = `${rawNewUrl}${rawNewUrl.includes('?') ? '&' : '?'}t=${timestamp}`;
+      // Add cache-bust fallback only if URL wasn't already versioned with a new key
+      const previewUrl = result.replacedUrl ? rawNewUrl : `${rawNewUrl}${rawNewUrl.includes('?') ? '&' : '?'}t=${timestamp}`;
+      const newSeoFilename = rawNewUrl.split('/').pop()?.split('?')[0] || previewItem.seo_filename;
 
       if (overwrite) {
         setPreviewItem({
           ...previewItem,
           file_url: previewUrl,
+          seo_filename: newSeoFilename,
           file_size: blob.size,
         });
         toast.dismiss(toastId);
-        toast.success('Image updated successfully in-place!');
+        toast.success('Image replaced with fresh versioned URL!');
       } else {
         setPreviewItem({
           ...previewItem,

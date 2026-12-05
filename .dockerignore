@@ -1,0 +1,16 @@
+.git
+.github
+.next
+.open-next
+.vercel
+node_modules
+env-backups
+.env*
+!.env.example
+worker-config
+scratch
+docs
+scripts/*.mjs
+!scripts/check-setup-sync.mjs
+*.log
+.DS_Store

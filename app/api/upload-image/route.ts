@@ -14,9 +14,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
 import { loadSharp } from '@/lib/platform/sharp-loader';
+import { revalidateStorefrontEdge } from '@/lib/revalidate';
 
 const MAX_KB = 50;
 const MAX_DIM = 1200;
@@ -24,6 +25,68 @@ const MAX_DIM = 1200;
 function extensionOf(fileName: string, fallback = 'bin'): string {
   const ext = fileName.split('.').pop()?.toLowerCase();
   return ext && ext !== fileName ? ext : fallback;
+}
+
+/**
+ * Generates a unique versioned storage path when replacing an existing image so
+ * `Cache-Control: immutable` never serves stale bytes to visitors' browsers.
+ */
+function buildVersionedReplacePath(rawPath: string, stamp: number, ext: string): string {
+  const cleaned = rawPath.replace(/^\/+/, '').replace(/\/+/g, '/');
+  const lastSlash = cleaned.lastIndexOf('/');
+  const dir = lastSlash >= 0 ? cleaned.slice(0, lastSlash + 1) : '';
+  const baseWithExt = lastSlash >= 0 ? cleaned.slice(lastSlash + 1) : cleaned;
+  const stem = baseWithExt
+    .replace(/\.[^/.]+$/, '')
+    .replace(/(_v|[-_])\d{13,}$/i, '');
+  return `${dir}${stem}_v${stamp}.${ext}`;
+}
+
+/**
+ * Updates stored URLs when an image is replaced with a newly versioned key so
+ * storefront products, categories, collections, variants & banners point to the new URL.
+ */
+async function propagateReplacedImageUrl(
+  supabaseAdmin: SupabaseClient,
+  oldRelativeKey: string,
+  newUrl: string
+): Promise<void> {
+  const oldNeedle = oldRelativeKey.replace(/^\/+/, '').split('?')[0];
+  if (!oldNeedle || oldNeedle.length < 4) return;
+  const likePattern = `%${oldNeedle}%`;
+
+  const updates: Array<{ table: string; col: string }> = [
+    { table: 'product_images', col: 'url' },
+    { table: 'product_variants', col: 'image_url' },
+    { table: 'categories', col: 'image_url' },
+    { table: 'collections', col: 'image_url' },
+    { table: 'banners', col: 'image_url' },
+    { table: 'banners', col: 'mobile_image_url' },
+  ];
+
+  let anyUpdated = false;
+  await Promise.all(
+    updates.map(async ({ table, col }) => {
+      try {
+        const { data: rows } = await supabaseAdmin
+          .from(table)
+          .select(`id, ${col}`)
+          .ilike(col, likePattern);
+        if (Array.isArray(rows) && rows.length > 0) {
+          for (const row of rows as unknown as Array<{ id: string }>) {
+            await supabaseAdmin.from(table).update({ [col]: newUrl }).eq('id', row.id);
+            anyUpdated = true;
+          }
+        }
+      } catch (err) {
+        console.warn(`[api/upload-image] Replace propagation skipped on ${table}.${col}:`, err);
+      }
+    })
+  );
+
+  if (anyUpdated) {
+    await revalidateStorefrontEdge('products', 'categories', 'banners', 'collections');
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -140,24 +203,25 @@ export async function POST(request: NextRequest) {
     let fileName: string;
     let r2StorageKey: string;
     let supabaseStoragePath: string;
+    let oldRelativeKeyForReplace: string | null = null;
 
     if (isOverwrite && exactKey) {
-      // IN-PLACE OVERWRITE: keep exact same storage key
+      // VERSIONED REPLACE: always mint a fresh filename so `immutable` browser caches never serve stale images
       const cleanKey = exactKey.replace(/^\/+/, '');
-      if (cleanKey.startsWith('product-images/')) {
-        r2StorageKey = cleanKey;
-        supabaseStoragePath = cleanKey.slice('product-images/'.length);
-      } else {
-        r2StorageKey = `product-images/${cleanKey}`;
-        supabaseStoragePath = cleanKey;
-      }
-      fileName = supabaseStoragePath;
+      const relativeKey = cleanKey.startsWith('product-images/')
+        ? cleanKey.slice('product-images/'.length)
+        : cleanKey;
+      oldRelativeKeyForReplace = relativeKey;
+      fileName = buildVersionedReplacePath(relativeKey, stamp, outputFormat);
+      r2StorageKey = `product-images/${fileName}`;
+      supabaseStoragePath = fileName;
     } else {
-      // NEW UPLOAD OR SAVE AS COPY
-      const nameToUse = customName 
+      // NEW UPLOAD OR SAVE AS COPY (always include timestamp for uniqueness)
+      const nameToUse = customName
         ? customName.replace(/\.[^/.]+$/, '').replace(/[^a-z0-9_\-]/gi, '_')
         : baseName;
-      const resolvedBase = customName ? nameToUse : `${nameToUse}_${stamp}`;
+      const alreadyHasTimestamp = /\d{13}$/.test(nameToUse);
+      const resolvedBase = customName && alreadyHasTimestamp ? nameToUse : `${nameToUse}_${stamp}`;
       const rawPath = folder ? `${folder}/${resolvedBase}.${outputFormat}` : `${resolvedBase}.${outputFormat}`;
       fileName = rawPath.replace(/^\/+/, '').replace(/\/+/g, '/');
       r2StorageKey = `product-images/${fileName}`;
@@ -170,26 +234,30 @@ export async function POST(request: NextRequest) {
         key: r2StorageKey,
         body: new Uint8Array(outputBuffer),
         contentType,
-        cacheControl: isOverwrite ? 'public, max-age=3600, must-revalidate' : 'public, max-age=31536000, immutable',
+        cacheControl: 'public, max-age=31536000, immutable',
       });
       if (r2.ok) {
         const finalSizeKb = Math.round(outputBuffer.length / 1024);
-        console.log(`[api/upload-image] ✓ →R2 (${isOverwrite ? 'IN-PLACE' : 'COPY'}): ${file.name} → ${r2.key} (${finalSizeKb} KB)`);
+        console.log(`[api/upload-image] ✓ →R2 (${isOverwrite ? 'VERSIONED-REPLACE' : 'NEW'}): ${file.name} → ${r2.key} (${finalSizeKb} KB)`);
 
         let mediaRecordId = mediaId || null;
         if (isOverwrite) {
-          // Update existing row in place (NO duplicate row!)
+          // Update existing row with new unique URL + propagate to product/category/banner refs
           if (mediaId && !mediaId.startsWith('virtual-')) {
             try {
               await supabaseAdmin.from('media_library').update({
                 file_size: outputBuffer.length,
+                seo_filename: fileName.split('/').pop() || fileName,
                 file_url: r2.url,
                 mime_type: contentType,
                 updated_at: new Date().toISOString(),
               }).eq('id', mediaId);
             } catch (dbErr) {
-              console.warn('[api/upload-image] Media library in-place update notice:', dbErr);
+              console.warn('[api/upload-image] Media library replace update notice:', dbErr);
             }
+          }
+          if (oldRelativeKeyForReplace) {
+            await propagateReplacedImageUrl(supabaseAdmin, oldRelativeKeyForReplace, r2.url);
           }
         } else {
           // Register in media_library as a new copy
@@ -214,6 +282,7 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
           url: r2.url,
+          replacedUrl: Boolean(isOverwrite && exactKey),
           sizeKb: finalSizeKb,
           format: outputFormat,
           storage: 'r2',
@@ -233,7 +302,11 @@ export async function POST(request: NextRequest) {
     // Mode B (Legacy Vercel Free Mode only): Fallback to Supabase Storage
     const { error: uploadError } = await supabaseAdmin.storage
       .from('product-images')
-      .upload(supabaseStoragePath, outputBuffer, { contentType, upsert: true });
+      .upload(supabaseStoragePath, outputBuffer, {
+        cacheControl: 'public, max-age=31536000, immutable',
+        contentType,
+        upsert: false,
+      });
 
     if (uploadError) {
       console.error('[api/upload-image] Supabase upload failed:', uploadError);
@@ -242,7 +315,7 @@ export async function POST(request: NextRequest) {
 
     const { data } = supabaseAdmin.storage.from('product-images').getPublicUrl(supabaseStoragePath);
     const finalSizeKb = Math.round(outputBuffer.length / 1024);
-    console.log(`[api/upload-image] ✓ →Supabase (${isOverwrite ? 'IN-PLACE' : 'COPY'}): ${file.name} → ${supabaseStoragePath} (${finalSizeKb} KB)`);
+    console.log(`[api/upload-image] ✓ →Supabase (${isOverwrite ? 'VERSIONED-REPLACE' : 'NEW'}): ${file.name} → ${supabaseStoragePath} (${finalSizeKb} KB)`);
 
     let mediaRecordId = mediaId || null;
     if (isOverwrite) {
@@ -250,13 +323,17 @@ export async function POST(request: NextRequest) {
         try {
           await supabaseAdmin.from('media_library').update({
             file_size: outputBuffer.length,
+            seo_filename: fileName.split('/').pop() || fileName,
             file_url: data.publicUrl,
             mime_type: contentType,
             updated_at: new Date().toISOString(),
           }).eq('id', mediaId);
         } catch (dbErr) {
-          console.warn('[api/upload-image] Media library in-place update notice:', dbErr);
+          console.warn('[api/upload-image] Media library replace update notice:', dbErr);
         }
+      }
+      if (oldRelativeKeyForReplace) {
+        await propagateReplacedImageUrl(supabaseAdmin, oldRelativeKeyForReplace, data.publicUrl);
       }
     } else {
       try {
@@ -280,6 +357,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       url: data.publicUrl,
+      replacedUrl: Boolean(isOverwrite && exactKey),
       sizeKb: finalSizeKb,
       format: outputFormat,
       storage: 'supabase',
