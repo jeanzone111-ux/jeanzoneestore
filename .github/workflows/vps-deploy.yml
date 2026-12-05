@@ -1,0 +1,100 @@
+name: TotVogue VPS Deploy
+
+# Production trigger: runs on main + manual trigger for TotVogue VPS.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: 'Optional commit SHA (or full tag) to roll back to instead of building current commit'
+        required: false
+        type: string
+      smoke_host:
+        description: 'Smoke-test base URL (default: https://www.totvogue.pk)'
+        required: false
+        default: 'https://www.totvogue.pk'
+        type: string
+
+# Only one deploy runs at a time; never cancel an in-flight deploy
+concurrency:
+  group: totvogue-vps-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    # Safety guard: run ONLY for the TotVogue repository (never Zaynahs or clones)
+    if: github.repository == 'totvoguepk-bot/zaynahsestore-tv'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies for checks
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Verify setup sync & TypeScript strict check
+        run: |
+          npm run check:setup
+          npx tsc --noEmit
+
+      - name: Lint VPS-modified/new files
+        run: |
+          npx eslint app/api/health/route.ts app/api/r2/\[...key\]/route.ts app/api/revalidate-customizer/route.ts app/api/upload-image/route.ts lib/uploadImageServer.ts components/admin/rich-media-preview/hooks/useImageEditorSave.ts next.config.ts
+
+      - name: Log in to GitHub Container Registry
+        if: ${{ inputs.rollback_sha == '' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push commit-tagged Docker image
+        if: ${{ inputs.rollback_sha == '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+            ghcr.io/${{ github.repository }}:latest
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            NEXT_PUBLIC_SITE_URL=${{ secrets.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_BRAND_NAME=${{ secrets.NEXT_PUBLIC_BRAND_NAME }}
+            NEXT_PUBLIC_TWITTER_HANDLE=${{ secrets.NEXT_PUBLIC_TWITTER_HANDLE }}
+            NEXT_PUBLIC_ADMIN_EMAIL=${{ secrets.NEXT_PUBLIC_ADMIN_EMAIL }}
+            NEXT_PUBLIC_META_PIXEL_ID=${{ secrets.NEXT_PUBLIC_META_PIXEL_ID }}
+            R2_PUBLIC_BASE=${{ secrets.R2_PUBLIC_BASE }}
+            R2_UPLOAD_ENABLED=true
+            BUILD_COMMIT_SHA=${{ github.sha }}
+
+      - name: Blue-Green SSH Deploy / Rollback on VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            echo "${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            SMOKE_HOST="${{ inputs.smoke_host || 'https://www.totvogue.pk' }}"
+            if [ -n "${{ inputs.rollback_sha }}" ]; then
+              /opt/totvogue/vps-rollback.sh "ghcr.io/${{ github.repository }}:${{ inputs.rollback_sha }}" "$SMOKE_HOST"
+            else
+              /opt/totvogue/vps-deploy.sh "ghcr.io/${{ github.repository }}:${{ github.sha }}" "$SMOKE_HOST"
+            fi

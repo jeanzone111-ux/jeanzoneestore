@@ -111,7 +111,7 @@ export const uploadImageServer = async (
       finalExtension = converted.extension;
     }
 
-    const fileName = `${sanitizedName}-${Date.now()}.${finalExtension}`;
+    const fileName = `${sanitizedName}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${finalExtension}`;
     const fileUrl = await storeObject(bucket, fileName, webpFile);
 
     try {

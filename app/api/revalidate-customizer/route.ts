@@ -46,11 +46,13 @@ export async function POST(req: NextRequest) {
     await revalidateBanner();
     await revalidateSettings();
 
-    // 2. Perform Cloudflare Edge purge
-    try {
-      await purgeAllCache();
-    } catch (cfErr) {
-      console.warn('[Revalidate Customizer] Cloudflare purge non-fatal error:', cfErr);
+    // 2. Perform Cloudflare Edge purge (skipped on Grey Cloud / VPS where SKIP_CLOUDFLARE_PURGE=true)
+    if (process.env.SKIP_CLOUDFLARE_PURGE !== 'true') {
+      try {
+        await purgeAllCache();
+      } catch (cfErr) {
+        console.warn('[Revalidate Customizer] Cloudflare purge non-fatal error:', cfErr);
+      }
     }
     
     return NextResponse.json({ success: true, message: 'Cloudflare and Next.js cache purged successfully' });

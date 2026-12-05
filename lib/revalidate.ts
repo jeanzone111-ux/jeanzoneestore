@@ -90,6 +90,14 @@ async function resolveSiteUrl(): Promise<string> {
  * - Global/layout-level saves (theme, store settings, storefrontEdge): purgeCloudflareEverything() — every page affected.
  * - Post-deploy + Manual "Purge Cache" button: purgeCloudflareEverything() always.
  */
+function isCloudflarePurgeDisabled(): boolean {
+  const cfCtx = getCloudflareRuntimeContext();
+  return (
+    process.env.SKIP_CLOUDFLARE_PURGE === 'true' ||
+    cfCtx?.env?.SKIP_CLOUDFLARE_PURGE === 'true'
+  );
+}
+
 function getCloudflareConfigs(): Array<{ zoneId: string; apiToken: string; name?: string }> {
   const cfConfigs: Array<{ zoneId: string; apiToken: string; name?: string }> = [];
 
@@ -153,6 +161,10 @@ export async function purgeCloudflareTargeted({
   urls?: string[];
   prefixes?: string[];
 }): Promise<void> {
+  if (isCloudflarePurgeDisabled()) {
+    console.log('[revalidate] SKIP_CLOUDFLARE_PURGE=true — skipping targeted Cloudflare purge');
+    return;
+  }
   const cfConfigs = getCloudflareConfigs();
   if (cfConfigs.length === 0) return;
 
@@ -234,6 +246,9 @@ export async function purgeCloudflareUrls(urls: string[]): Promise<void> {
  * Supports both Cloudflare Worker runtime binding and S3 API fallback for Server Actions / scripts.
  */
 export async function purgeR2IncrementalCache(): Promise<void> {
+  if (isCloudflarePurgeDisabled()) {
+    return;
+  }
   try {
     const cfCtx = getCloudflareRuntimeContext();
     const r2Binding = cfCtx?.env?.NEXT_INC_CACHE_R2_BUCKET;
@@ -296,6 +311,10 @@ export async function purgeR2IncrementalCache(): Promise<void> {
 }
 
 async function purgeCloudflareEverything() {
+  if (isCloudflarePurgeDisabled()) {
+    console.log('[revalidate] SKIP_CLOUDFLARE_PURGE=true — skipping full Cloudflare/R2 purge');
+    return;
+  }
   await purgeR2IncrementalCache();
 
   const cfConfigs = getCloudflareConfigs();

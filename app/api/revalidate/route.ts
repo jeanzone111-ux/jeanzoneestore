@@ -137,11 +137,13 @@ export async function POST(req: NextRequest) {
     // RULE C10/D12: the first visit after invalidation can still receive Next's
     // stale-while-revalidate payload, which Cloudflare would then re-cache for
     // 30 days. Purge the edge a second time after the origin has regenerated so
-    // the fresh HTML is what gets cached.
-    await revalidateAfterResponse(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 3500));
-      await purgeAllCloudflareZones();
-    });
+    // the fresh HTML is what gets cached (skipped on VPS where Caddy replaces CF).
+    if (process.env.SKIP_CLOUDFLARE_PURGE !== 'true') {
+      await revalidateAfterResponse(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3500));
+        await purgeAllCloudflareZones();
+      });
+    }
 
     return NextResponse.json({ revalidated: true, table, type });
   } catch (error: unknown) {
