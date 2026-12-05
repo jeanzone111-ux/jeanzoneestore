@@ -91,11 +91,15 @@ if [[ "$READY" -ne 1 ]]; then
   cleanup_failed_new
 fi
 
-# 2. Pre-switch smoke tests directly against new container
+# 2. Pre-switch smoke tests directly against new container (temp file avoids curl SIGPIPE under pipefail)
 echo "==> Running pre-switch smoke tests on 127.0.0.1:${NEW_PORT}..."
-curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/" | grep -qi "totvogue" || cleanup_failed_new
-curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/shop" >/dev/null || cleanup_failed_new
-curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/api/search/catalog" | grep -q '"products"' || cleanup_failed_new
+SMOKE_TMP="$(mktemp)"
+curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/" -o "$SMOKE_TMP" || { rm -f "$SMOKE_TMP"; cleanup_failed_new; }
+grep -qi "totvogue" "$SMOKE_TMP" || { rm -f "$SMOKE_TMP"; cleanup_failed_new; }
+curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/shop" -o /dev/null || { rm -f "$SMOKE_TMP"; cleanup_failed_new; }
+curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/api/search/catalog" -o "$SMOKE_TMP" || { rm -f "$SMOKE_TMP"; cleanup_failed_new; }
+grep -q '"products"' "$SMOKE_TMP" || { rm -f "$SMOKE_TMP"; cleanup_failed_new; }
+rm -f "$SMOKE_TMP"
 
 # 3. Preserve previous build static files and archive current build static files for open browser tabs
 mkdir -p "$STATIC_ARCHIVE"
@@ -145,8 +149,10 @@ done
 # 8. Post-switch smoke test through Caddy external endpoint
 echo "==> Running post-switch smoke test via ${SMOKE_HOST}..."
 curl -fsS --max-time 10 "${SMOKE_HOST}/api/health?deep=1" >/dev/null
-curl -fsS --max-time 10 "${SMOKE_HOST}/" | grep -qi "totvogue"
-curl -fsS --max-time 10 "${SMOKE_HOST}/api/search/catalog" | grep -q '"products"'
+SMOKE_TMP2="$(mktemp)"
+curl -fsS --max-time 10 "${SMOKE_HOST}/" -o "$SMOKE_TMP2" && grep -qi "totvogue" "$SMOKE_TMP2"
+curl -fsS --max-time 10 "${SMOKE_HOST}/api/search/catalog" -o "$SMOKE_TMP2" && grep -q '"products"' "$SMOKE_TMP2"
+rm -f "$SMOKE_TMP2"
 
 # 9. Clean up old Docker images (keep last 3 tagged images for one-click rollback)
 REPO_NAME="${IMAGE_REF%:*}"

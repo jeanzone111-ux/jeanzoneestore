@@ -92,7 +92,7 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           script: |
             set -euo pipefail
-            echo "${{ secrets.GHCR_READ_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            echo "${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             SMOKE_HOST="${{ inputs.smoke_host || 'https://vps.totvogue.pk' }}"
             if [ -n "${{ inputs.rollback_sha }}" ]; then
               /opt/totvogue/vps-rollback.sh "ghcr.io/${{ github.repository }}:${{ inputs.rollback_sha }}" "$SMOKE_HOST"
