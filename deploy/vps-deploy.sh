@@ -145,7 +145,7 @@ fi
 echo "==> Warming up Home, Shop & main category pages..."
 curl -fsS --max-time 15 "http://127.0.0.1:${NEW_PORT}/" >/dev/null || true
 curl -fsS --max-time 15 "http://127.0.0.1:${NEW_PORT}/shop" >/dev/null || true
-CAT_SLUGS="$(curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/sitemap.xml" | grep -oE '/category/[^<"]+' | head -n 8 || true)"
+CAT_SLUGS="$(curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}/sitemap.xml" | tr '<' '\n' | grep -oE '^loc>https?://[^/]+/category/[^<[:space:]]+' | sed -E 's|^loc>https?://[^/]+||' | head -n 8 || true)"
 for p in $CAT_SLUGS; do
   curl -fsS --max-time 10 "http://127.0.0.1:${NEW_PORT}${p}" >/dev/null || true
 done
