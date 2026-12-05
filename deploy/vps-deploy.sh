@@ -51,8 +51,12 @@ else
   NEW_CONTAINER="totvogue-blue"
 fi
 
-echo "==> Pulling ${IMAGE_REF}..."
-docker pull "$IMAGE_REF"
+if docker image inspect "$IMAGE_REF" >/dev/null 2>&1; then
+  echo "==> Using prebuilt local image ${IMAGE_REF}..."
+else
+  echo "==> Pulling ${IMAGE_REF}..."
+  docker pull "$IMAGE_REF"
+fi
 
 echo "==> Starting ${NEW_CONTAINER} on 127.0.0.1:${NEW_PORT} (mem=${MEM_LIMIT}, swap=${MEM_SWAP})..."
 docker rm -f "$NEW_CONTAINER" >/dev/null 2>&1 || true
