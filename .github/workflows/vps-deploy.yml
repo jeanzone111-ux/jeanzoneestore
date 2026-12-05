@@ -51,7 +51,7 @@ jobs:
 
       - name: Lint VPS-modified/new files
         run: |
-          npx eslint app/api/health/route.ts app/api/r2/\[...key\]/route.ts app/api/revalidate-customizer/route.ts app/api/upload-image/route.ts lib/uploadImageServer.ts components/admin/rich-media-preview/hooks/useImageEditorSave.ts next.config.ts
+          npx eslint app/api/health/route.ts app/api/r2/\[...key\]/route.ts app/api/revalidate-customizer/route.ts app/api/upload-image/route.ts app/api/admin/login/route.ts lib/uploadImageServer.ts lib/supabase/client.ts lib/utils/imageUrl.ts lib/security/abuseProtection.ts components/admin/rich-media-preview/hooks/useImageEditorSave.ts next.config.ts
 
       - name: Log in to GitHub Container Registry
         if: ${{ inputs.rollback_sha == '' }}
@@ -80,6 +80,7 @@ jobs:
             NEXT_PUBLIC_META_PIXEL_ID=${{ secrets.NEXT_PUBLIC_META_PIXEL_ID }}
             R2_PUBLIC_BASE=${{ secrets.R2_PUBLIC_BASE }}
             R2_UPLOAD_ENABLED=true
+            NEXT_PUBLIC_SUPABASE_PROXY_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_PROXY_URL }}
             BUILD_COMMIT_SHA=${{ github.sha }}
 
       - name: Blue-Green SSH Deploy / Rollback on VPS

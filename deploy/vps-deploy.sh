@@ -14,10 +14,13 @@ fi
 APP_DIR="/opt/totvogue"
 ENV_FILE="${APP_DIR}/.env"
 STATIC_ARCHIVE="${APP_DIR}/static-archive"
+IMAGE_CACHE_DIR="${APP_DIR}/image-cache"
 LOCK_FILE="/tmp/totvogue-deploy.lock"
 MEM_LIMIT="${CONTAINER_MEM_LIMIT:-1500m}"
 MEM_SWAP="${CONTAINER_MEM_SWAP:-2500m}"
 CPU_LIMIT="${CONTAINER_CPU_LIMIT:-1.5}"
+
+mkdir -p "$IMAGE_CACHE_DIR" || true
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing ${ENV_FILE}" >&2
@@ -64,11 +67,16 @@ docker rm -f "$NEW_CONTAINER" >/dev/null 2>&1 || true
 docker run -d \
   --name "$NEW_CONTAINER" \
   --restart unless-stopped \
+  --log-driver json-file \
+  --log-opt max-size=20m \
+  --log-opt max-file=5 \
   --env-file "$ENV_FILE" \
   -e PORT=3000 \
   -e HOSTNAME=0.0.0.0 \
   -e NEXT_OUTPUT_STANDALONE=true \
   -e SKIP_CLOUDFLARE_PURGE=true \
+  -e R2_DISK_CACHE_DIR=/var/cache/totvogue-images \
+  -v "${IMAGE_CACHE_DIR}:/var/cache/totvogue-images" \
   --memory="$MEM_LIMIT" \
   --memory-swap="$MEM_SWAP" \
   --cpus="$CPU_LIMIT" \

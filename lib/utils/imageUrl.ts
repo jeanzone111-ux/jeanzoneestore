@@ -34,8 +34,10 @@ export const getOptimizedImageUrl = (url: string, width: number, quality = 80): 
 
     if (!isSupabase && !isRelativeStorage) return url;
 
+    const proxyBase = (process.env.NEXT_PUBLIC_SUPABASE_PROXY_URL || '').trim().replace(/\/+$/, '');
+
     if (isRelativeStorage) {
-      const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ziucrfpebpxijqhwmqre.supabase.co').replace(/\/+$/, '');
+      const supabaseUrl = (proxyBase || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ziucrfpebpxijqhwmqre.supabase.co').replace(/\/+$/, '');
       const pathAfterStorage = url.replace(/^\/storage\//, '');
       const fullUrl = `${supabaseUrl}/storage/v1/object/public/${pathAfterStorage}`;
       const u = new URL(fullUrl);
@@ -46,6 +48,13 @@ export const getOptimizedImageUrl = (url: string, width: number, quality = 80): 
 
     const u = new URL(url);
     if (!u.hostname.includes('supabase.co')) return url;
+
+    if (proxyBase) {
+      const proxied = new URL(`${proxyBase}${u.pathname}${u.search}`);
+      if (!proxied.searchParams.has('width')) proxied.searchParams.set('width', String(width));
+      if (!proxied.searchParams.has('quality')) proxied.searchParams.set('quality', String(quality));
+      return proxied.toString();
+    }
 
     if (!u.searchParams.has('width')) u.searchParams.set('width', String(width));
     if (!u.searchParams.has('quality')) u.searchParams.set('quality', String(quality));
