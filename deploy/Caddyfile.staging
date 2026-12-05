@@ -1,6 +1,12 @@
 # Pre-cutover Caddyfile for Step 3 & Step 4 staging tests (before DNS cutover).
 # Swap to deploy/Caddyfile at Step 5 DNS cutover.
 
+{
+	email shoaibzaynah@gmail.com
+	acme_ca https://acme.zerossl.com/v2/DV90
+	key_type rsa2048
+}
+
 vps.totvogue.pk {
 	encode zstd gzip
 
