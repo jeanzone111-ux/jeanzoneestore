@@ -1,11 +1,10 @@
 name: TotVogue VPS Deploy
 
-# Testing trigger: runs on vps-migration + manual trigger.
-# Switch push branch from `vps-migration` to `main` only at DNS cutover.
+# Production trigger: runs on main + manual trigger for TotVogue VPS.
 on:
   push:
     branches:
-      - vps-migration
+      - main
   workflow_dispatch:
     inputs:
       rollback_sha:
