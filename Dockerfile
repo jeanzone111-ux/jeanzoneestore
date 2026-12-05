@@ -6,8 +6,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Stage 1: Install dependencies cleanly
 FROM base AS deps
-COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps
+COPY package.json ./
+RUN npm install --legacy-peer-deps --no-audit --no-fund
 
 # Stage 2: Build Next.js standalone bundle for VPS (never used by Vercel/Workers)
 FROM base AS builder

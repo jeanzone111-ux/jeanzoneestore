@@ -43,7 +43,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies for checks
-        run: npm ci --legacy-peer-deps
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Verify setup sync & TypeScript strict check
         run: |
