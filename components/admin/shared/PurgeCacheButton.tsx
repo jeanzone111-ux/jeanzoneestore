@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { RefreshCw } from '@/components/common/Icons';
 import { toast } from 'sonner';
-import { purgeAllCache } from '@/lib/services/cache';
 import { useSettings } from '@/lib/hooks/useSettings';
 
 interface PurgeCacheButtonProps {
@@ -30,26 +29,28 @@ export default function PurgeCacheButton({
   const [isPurging, setIsPurging] = useState(false);
   const { settings } = useSettings();
   
-  const [vercelTime, setVercelTime] = useState<string | undefined>();
-  const [cfTime, setCfTime] = useState<string | undefined>();
-
-  useEffect(() => {
-    if (settings?.last_vercel_purge) setVercelTime(settings.last_vercel_purge);
-    if (settings?.last_cloudflare_purge) setCfTime(settings.last_cloudflare_purge);
-  }, [settings?.last_vercel_purge, settings?.last_cloudflare_purge]);
+  const [overrideVercelTime, setOverrideVercelTime] = useState<string | undefined>();
+  const [overrideCfTime, setOverrideCfTime] = useState<string | undefined>();
+  const vercelTime = overrideVercelTime || settings?.last_vercel_purge;
+  const cfTime = overrideCfTime || settings?.last_cloudflare_purge;
 
   const handlePurge = async () => {
     try {
       setIsPurging(true);
-      const result = await purgeAllCache();
-      if (!result.success) {
-        toast.error(result.error || 'Failed to purge cache');
-        console.error('[PurgeCacheButton] Failed:', result.error);
+      const res = await fetch('/api/admin/purge-cache', { method: 'POST' });
+      const result = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        error?: string;
+        data?: { vercelTime?: string; cfTime?: string };
+      } | null;
+      if (!res.ok || !result?.success) {
+        toast.error(result?.error || 'Failed to purge cache');
+        console.error('[PurgeCacheButton] Failed:', result?.error || res.status);
       } else {
         const vTime = result.data?.vercelTime;
         const cTime = result.data?.cfTime;
-        if (vTime) setVercelTime(vTime);
-        if (cTime) setCfTime(cTime);
+        if (vTime) setOverrideVercelTime(vTime);
+        if (cTime) setOverrideCfTime(cTime);
         toast.success(
           `Cache purged across Edge & CDN (A: ${formatTime(vTime || vercelTime)} • B: ${formatTime(cTime || cfTime)})`
         );
