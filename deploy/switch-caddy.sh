@@ -26,7 +26,15 @@ reverse_proxy 127.0.0.1:${TARGET_PORT} {
 	handle_response @notFound {
 		root * /opt/totvogue/static-archive
 		uri strip_prefix /_next/static
-		file_server
+		@archived file
+		handle @archived {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-store, no-cache, must-revalidate"
+			respond 404
+		}
 	}
 }
 EOF
