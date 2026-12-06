@@ -2,9 +2,16 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { isAdminUser } from '@/lib/auth/admin';
+import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
 
 export async function POST(request: Request) {
   try {
+    const rl = checkRateLimit(`admin-login:${await getClientIp()}`, {
+      max: 15,
+      windowMs: 15 * 60_000,
+    });
+    if (!rl.allowed) return tooManyRequests(rl.retryAfter);
+
     const { email, password } = await request.json();
 
     if (!email || !password) {

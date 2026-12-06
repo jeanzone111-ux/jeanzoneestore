@@ -5,6 +5,9 @@
 	email shoaibzaynah@gmail.com
 	acme_ca https://acme.zerossl.com/v2/DV90
 	key_type rsa2048
+	servers {
+		protocols h1 h2
+	}
 }
 
 totvogue.pk {
@@ -60,4 +63,22 @@ img.totvogue.pk {
 	}
 	rewrite * /api/r2{uri}
 	import /etc/caddy/totvogue-app-proxy.caddy
+}
+
+# Dedicated Supabase proxy for TotVogue browser Auth, REST, Storage & Realtime WebSockets
+api.totvogue.pk {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Cache-Control "no-store, no-cache, must-revalidate"
+		-Server
+	}
+	reverse_proxy https://ziucrfpebpxijqhwmqre.supabase.co {
+		header_up Host ziucrfpebpxijqhwmqre.supabase.co
+		header_up X-Real-IP {remote_host}
+		transport http {
+			tls_server_name ziucrfpebpxijqhwmqre.supabase.co
+		}
+	}
 }

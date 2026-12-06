@@ -5,6 +5,9 @@
 	email shoaibzaynah@gmail.com
 	acme_ca https://acme.zerossl.com/v2/DV90
 	key_type rsa2048
+	servers {
+		protocols h1 h2
+	}
 }
 
 vps.totvogue.pk {

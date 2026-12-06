@@ -20,10 +20,20 @@ if ! swapon --show | grep -q '/swapfile'; then
   echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
-# 2. Install Docker
+# 2. Install Docker + log rotation cap
 if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
 fi
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'EOF'
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "20m",
+    "max-file": "5"
+  }
+}
+EOF
 systemctl enable --now docker
 
 # 3. Install Caddy
@@ -56,9 +66,10 @@ chmod 600 /home/deploy/.ssh/authorized_keys 2>/dev/null || true
 chown -R deploy:deploy /home/deploy/.ssh
 
 # 6. Prepare /opt/totvogue directories & initial Caddy upstream state
-mkdir -p /opt/totvogue/static-archive /opt/totvogue/scripts /etc/caddy
+mkdir -p /opt/totvogue/static-archive /opt/totvogue/image-cache /opt/totvogue/scripts /etc/caddy
 chown -R deploy:deploy /opt/totvogue
-chmod 755 /opt/totvogue/static-archive
+chown 1001:1001 /opt/totvogue/image-cache
+chmod 755 /opt/totvogue/static-archive /opt/totvogue/image-cache
 
 if [[ ! -f /etc/caddy/totvogue-app-proxy.caddy ]]; then
   printf 'respond "TotVogue VPS initializing" 503\n' > /etc/caddy/totvogue-app-proxy.caddy
