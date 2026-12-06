@@ -18,7 +18,7 @@ let inflightPromise: Promise<Product[]> | null = null;
 
 async function fetchCatalogFromApi(): Promise<Product[]> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8_000);
+  const timeoutId = setTimeout(() => controller.abort(new Error('Catalog fetch timeout')), 15_000);
   try {
     const res = await fetch('/api/search/catalog', {
       signal: controller.signal,
