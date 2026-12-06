@@ -55,19 +55,24 @@ export async function GET(req: NextRequest) {
       try {
         const checkoutUrl = cart.checkoutUrl || `${siteUrl}/cart?step=checkout`;
 
+        const cartOrderPayload = {
+          items: cart.items.map((i) => {
+            const item = i as { price?: number; unit_price?: number; quantity?: number; [key: string]: unknown };
+            const unit = Number(item.unit_price ?? item.price ?? 0);
+            const qty = Number(item.quantity ?? 1) || 1;
+            return {
+              ...item,
+              total: unit * qty,
+            };
+          }),
+        };
+
         // Send to customer using the new editable template system
         const result = await sendTemplatedEmail('abandoned_cart', cart.customerEmail, {
           customer_name: cart.customerName || 'Customer',
+          customer_phone: cart.customerPhone || '',
           checkout_url: checkoutUrl,
-          order: {
-            items: cart.items.map((i) => {
-              const item = i as { price?: number; quantity?: number; [key: string]: unknown };
-              return {
-                ...item,
-                total: (item.price ?? 0) * (item.quantity ?? 0)
-              };
-            })
-          },
+          order: cartOrderPayload,
           order_subtotal: Number(cart.subtotal),
           order_total: Number(cart.subtotal),
         });
@@ -76,15 +81,18 @@ export async function GET(req: NextRequest) {
           await markAbandonmentEmailSent(cart.id);
           sent++;
 
-          // Send admin alert using the admin editable template
+          // Send admin alert using the admin editable template (with cart product images & variants)
           const adminEmail = settings.admin_notification_email || settings.smtp_email;
           if (adminEmail && settings.abandoned_cart_admin_notify !== false) {
             await sendTemplatedEmail('admin_abandoned_cart', adminEmail, {
               customer_name: cart.customerName || 'Unknown',
               customer_email: String(cart.customerEmail || ''),
-              customer_phone: cart.customerPhone || '—',
+              customer_phone: cart.customerPhone || '',
+              checkout_url: checkoutUrl,
+              order: cartOrderPayload,
+              order_subtotal: Number(cart.subtotal),
               order_total: Number(cart.subtotal),
-              last_activity: new Date(cart.lastActivity).toLocaleString()
+              last_activity: new Date(cart.lastActivity).toLocaleString(),
             }).catch(e => console.error('[abandoned-cart cron] Admin notify failed:', e));
           }
         } else {

@@ -211,55 +211,25 @@ export function formatOrderContactMessage(
   order: Order,
   settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null
 ): { storeName: string; subject: string; message: string } {
-  const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store';
-  const symbol = settings?.currency_symbol || 'Rs.';
+  const storeName = (settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const symbol = (settings?.currency_symbol || 'Rs.').trim();
   const customerName = order.customer_name?.trim() || 'Customer';
-  const fields = extractStructuredNotesFields(order.notes);
-  const statusLabel = (order.status || 'placed').replace(/_/g, ' ').toUpperCase();
-  const paymentMethod = fields['payment method'] || (order.payment_status === 'paid' ? 'Paid' : 'Cash on Delivery');
+  const totalAmount = Math.round(Number(order.total ?? 0));
 
-  const itemLines = formatContactItemLines((order.items || []) as GenericLineItem[], symbol);
-  const addressParts = [fields['address'], fields['apt/suite'], fields['city'], fields['postal']].filter(Boolean);
-
-  const siteBase = (settings?.store_url || process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
+  const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const siteBase = (settings?.store_url || runtimeOrigin || process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
   const orderTrackUrl =
-    order.tracking_url?.trim() ||
-    (order.access_token && siteBase ? `${siteBase}/order/${order.access_token}` : '');
+    order.access_token && siteBase
+      ? `${siteBase}/order/${order.access_token}`
+      : (order.tracking_url?.trim() || '');
 
-  const summaryLines = [
-    `Subtotal: ${formatPrice(order.subtotal, symbol)}`,
-    ...(Number(order.shipping_amount || 0) > 0
-      ? [`Shipping (${order.shipping_method_name || 'Delivery'}): ${formatPrice(order.shipping_amount, symbol)}`]
-      : []),
-    ...(Number(order.discount_amount || 0) > 0
-      ? [`Discount${order.discount_code ? ` (${order.discount_code})` : ''}: -${formatPrice(order.discount_amount, symbol)}`]
-      : []),
-    `Total: ${formatPrice(order.total, symbol)}`,
-  ];
-
-  const lines = [
-    `Assalam-o-Alaikum ${customerName}! This is the *${storeName} Team* contacting you regarding your Order #${order.order_number} (Status: ${statusLabel}):`,
-    '',
-    ...(itemLines.length > 0 ? itemLines : ['• Order items']),
-    '',
-    ...summaryLines,
-    `Payment: ${paymentMethod}`,
-    ...(addressParts.length > 0 ? [`Shipping Address: ${addressParts.join(', ')}`] : []),
-    ...(order.tracking_number
-      ? [`Courier${order.courier_name ? ` (${order.courier_name})` : ''} Tracking #: ${order.tracking_number}`]
-      : []),
-    ...(orderTrackUrl ? [`Track your order: ${orderTrackUrl}`] : []),
-    '',
-    `Please reply if you need any updates or assistance with your order.`,
-    '',
-    `Warm regards,`,
-    `${storeName} Team`,
-  ];
+  const summaryLine = `Hello ${customerName}, we are contacting you regarding your ${storeName} ${order.order_number} for ${symbol}${totalAmount}.`;
+  const message = orderTrackUrl ? `${summaryLine}\n${orderTrackUrl}` : summaryLine;
 
   return {
     storeName,
     subject: `Order #${order.order_number} Update — ${storeName}`,
-    message: lines.join('\n'),
+    message,
   };
 }
 

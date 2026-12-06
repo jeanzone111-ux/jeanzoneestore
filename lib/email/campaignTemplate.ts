@@ -1,5 +1,11 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { StoreSettings } from '@/lib/types';
+import {
+  escapeEmailHtml,
+  resolveEmailLogoUrl,
+  resolveEmailTheme,
+  toAbsoluteEmailUrl,
+} from './theme';
 
 export interface CampaignProductCard {
   id: string;
@@ -23,22 +29,6 @@ export interface CampaignHtmlOptions {
   products: CampaignProductCard[];
   settings: Partial<StoreSettings>;
   siteUrl: string;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function toAbsoluteUrl(url: string | null | undefined, siteUrl: string): string {
-  const clean = (url || '').trim();
-  if (!clean) return '';
-  if (/^https?:\/\//i.test(clean)) return clean;
-  const base = siteUrl.replace(/\/$/, '');
-  return clean.startsWith('/') ? `${base}${clean}` : `${base}/${clean}`;
 }
 
 /**
@@ -72,7 +62,7 @@ export async function loadCampaignProducts(
   for (const img of images || []) {
     const pid = String(img.product_id);
     if (!imgMap.has(pid) || img.is_primary) {
-      imgMap.set(pid, toAbsoluteUrl(img.url, siteUrl));
+      imgMap.set(pid, toAbsoluteEmailUrl(img.url, siteUrl));
     }
   }
 
@@ -107,16 +97,16 @@ export async function loadCampaignProducts(
 
 /**
  * Renders responsive, email-client-safe HTML for Offer / Promotional campaigns
- * supporting Gmail, Apple Mail, and Outlook.
+ * supporting Gmail, Apple Mail, and Outlook using active Theme Customizer styling.
  */
 export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
   const storeName = (opts.settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
   const currency = (opts.settings.currency_symbol || 'Rs.').trim();
   const baseUrl = (opts.siteUrl || opts.settings.store_url || process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
-  const accent = (opts.settings.theme_config?.colors?.primary || '#e94560').trim();
-  const logoUrl = toAbsoluteUrl(opts.settings.logo_url, baseUrl);
+  const theme = resolveEmailTheme(opts.settings);
+  const logoUrl = resolveEmailLogoUrl(opts.settings.logo_url, baseUrl, theme.surfaceBg);
   const recipientName = (opts.recipientName || '').trim() || 'Valued Customer';
-  const ctaHref = toAbsoluteUrl(opts.ctaUrl, baseUrl) || `${baseUrl}/shop`;
+  const ctaHref = toAbsoluteEmailUrl(opts.ctaUrl, baseUrl) || `${baseUrl}/shop`;
 
   const applyVars = (raw: string) =>
     raw
@@ -124,18 +114,22 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
       .replace(/\{\{\s*store_name\s*\}\}/gi, storeName)
       .replace(/\{\{\s*coupon_code\s*\}\}/gi, (opts.couponCode || '').trim());
 
-  const safeHeadline = escapeHtml(applyVars(opts.headline || opts.subject));
-  const bodyHtml = escapeHtml(applyVars(opts.messageBody || ''))
+  const safeHeadline = escapeEmailHtml(applyVars(opts.headline || opts.subject));
+  const bodyHtml = escapeEmailHtml(applyVars(opts.messageBody || ''))
     .split('\n')
-    .map((line) => (line.trim() ? `<p style="margin:0 0 10px 0;color:#334155;font-size:15px;line-height:1.6;">${line}</p>` : '<div style="height:6px;"></div>'))
+    .map((line) =>
+      line.trim()
+        ? `<p style="margin:0 0 10px 0;color:${theme.textPrimary};font-size:15px;line-height:1.6;">${line}</p>`
+        : '<div style="height:6px;"></div>'
+    )
     .join('');
 
   const productCardsHtml =
     opts.products.length > 0
       ? `
       <tr>
-        <td style="padding:12px 24px 8px 24px;">
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;margin-bottom:12px;">
+        <td class="campaign-section-pad" style="padding:12px 24px 8px 24px;">
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${theme.textSecondary};margin-bottom:12px;">
             Featured Offer Picks
           </div>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -149,15 +143,15 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
                     ? Math.round(((p.compare_price! - p.price) / p.compare_price!) * 100)
                     : 0;
                   return `
-                  <td width="50%" valign="top" style="padding:6px;">
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#ffffff;">
+                  <td width="50%" valign="top" class="campaign-col" style="padding:6px;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid ${theme.borderColor};border-radius:12px;overflow:hidden;background:${theme.surfaceBg};">
                       <tr>
-                        <td style="background:#f8fafc;text-align:center;">
-                          <a href="${escapeHtml(pUrl)}" style="text-decoration:none;display:block;">
+                        <td style="background:${theme.subtleBg};text-align:center;">
+                          <a href="${escapeEmailHtml(pUrl)}" style="text-decoration:none;display:block;">
                             ${
                               p.image_url
-                                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" width="240" style="width:100%;max-width:260px;height:185px;object-fit:cover;display:block;border:0;" />`
-                                : `<div style="height:140px;line-height:140px;color:#94a3b8;font-size:12px;">View Product</div>`
+                                ? `<img src="${escapeEmailHtml(p.image_url)}" alt="${escapeEmailHtml(p.name)}" width="240" style="width:100%;max-width:260px;height:190px;object-fit:cover;display:block;border:0;" />`
+                                : `<div style="height:140px;line-height:140px;color:${theme.textSecondary};font-size:12px;">View Product</div>`
                             }
                           </a>
                         </td>
@@ -166,34 +160,34 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
                         <td style="padding:12px;">
                           ${
                             pct > 0
-                              ? `<span style="display:inline-block;background:${accent};color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;margin-bottom:6px;">SAVE ${pct}%</span>`
+                              ? `<span style="display:inline-block;background:${theme.sale};color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;margin-bottom:6px;">SAVE ${pct}%</span>`
                               : ''
                           }
-                          <div style="font-size:13.5px;font-weight:700;color:#0f172a;line-height:1.35;margin-bottom:4px;">
-                            <a href="${escapeHtml(pUrl)}" style="color:#0f172a;text-decoration:none;">${escapeHtml(p.name)}</a>
+                          <div style="font-size:13.5px;font-weight:700;color:${theme.textPrimary};line-height:1.35;margin-bottom:4px;">
+                            <a href="${escapeEmailHtml(pUrl)}" style="color:${theme.textPrimary};text-decoration:none;">${escapeEmailHtml(p.name)}</a>
                           </div>
                           ${
                             p.variants_summary
-                              ? `<div style="font-size:11px;color:#64748b;margin-bottom:8px;">${escapeHtml(p.variants_summary)}</div>`
+                              ? `<div style="font-size:11px;color:${theme.textSecondary};margin-bottom:8px;">${escapeEmailHtml(p.variants_summary)}</div>`
                               : ''
                           }
                           <div style="margin-bottom:10px;">
-                            <span style="font-size:15px;font-weight:800;color:${accent};">${escapeHtml(currency)} ${Math.round(p.price).toLocaleString('en-PK')}</span>
+                            <span style="font-size:15px;font-weight:800;color:${theme.price};">${escapeEmailHtml(currency)} ${Math.round(p.price).toLocaleString('en-PK')}</span>
                             ${
                               hasSale
-                                ? `<span style="font-size:12px;color:#94a3b8;text-decoration:line-through;margin-left:6px;">${escapeHtml(currency)} ${Math.round(p.compare_price!).toLocaleString('en-PK')}</span>`
+                                ? `<span style="font-size:12px;color:${theme.textSecondary};text-decoration:line-through;margin-left:6px;">${escapeEmailHtml(currency)} ${Math.round(p.compare_price!).toLocaleString('en-PK')}</span>`
                                 : ''
                             }
                           </div>
-                          <a href="${escapeHtml(pUrl)}" style="display:inline-block;width:100%;box-sizing:border-box;text-align:center;background:#0f172a;color:#ffffff;font-size:12px;font-weight:700;padding:9px 12px;border-radius:8px;text-decoration:none;">
-                            Shop Now →
+                          <a href="${escapeEmailHtml(pUrl)}" style="display:inline-block;width:100%;box-sizing:border-box;text-align:center;background:${theme.buttonBg};color:${theme.buttonText};font-size:12px;font-weight:700;padding:9px 12px;border-radius:${theme.buttonRadius};text-decoration:none;">
+                            Shop Now &rarr;
                           </a>
                         </td>
                       </tr>
                     </table>
                   </td>`;
                 })
-                .join('')}${pair.length === 1 ? '<td width="50%" style="padding:6px;"></td>' : ''}</tr>`;
+                .join('')}${pair.length === 1 ? '<td width="50%" class="campaign-col-spacer" style="padding:6px;"></td>' : ''}</tr>`;
             }).join('')}
           </table>
         </td>
@@ -202,29 +196,48 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
 
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f1f5f9;padding:24px 12px;">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="${theme.colorScheme}" />
+  <meta name="supported-color-schemes" content="${theme.colorScheme}" />
+  <style>
+    :root { color-scheme: ${theme.colorScheme}; supported-color-schemes: ${theme.colorScheme}; }
+    @media only screen and (max-width: 600px) {
+      .campaign-outer { padding: 10px 6px !important; }
+      .campaign-card { width: 100% !important; border-radius: 12px !important; }
+      .campaign-section-pad { padding: 16px 14px !important; }
+      .campaign-col { display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 6px 0 !important; }
+      .campaign-col-spacer { display: none !important; }
+      .campaign-cta { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:${theme.pageBg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="campaign-outer" style="background-color:${theme.pageBg};padding:24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" class="campaign-card" style="max-width:600px;width:100%;background:${theme.surfaceBg};border-radius:${theme.cardRadius};overflow:hidden;border:1px solid ${theme.borderColor};">
           <tr>
-            <td style="padding:22px 24px;background:#0f172a;text-align:center;">
+            <td style="height:5px;line-height:5px;font-size:0;background:linear-gradient(90deg,${theme.headerTopBarBg} 0%,${theme.primary} 50%,${theme.accent} 100%);background-color:${theme.headerTopBarBg};">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px 16px 24px;background:${theme.surfaceBg};border-bottom:1px solid ${theme.borderColor};text-align:center;">
               ${
                 logoUrl
-                  ? `<a href="${escapeHtml(baseUrl)}" style="text-decoration:none;"><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" style="max-height:46px;max-width:180px;display:inline-block;border:0;" /></a>`
-                  : `<a href="${escapeHtml(baseUrl)}" style="color:#ffffff;font-size:20px;font-weight:900;text-decoration:none;letter-spacing:0.03em;">${escapeHtml(storeName)}</a>`
+                  ? `<a href="${escapeEmailHtml(baseUrl)}" style="text-decoration:none;display:inline-block;background:transparent !important;"><img src="${escapeEmailHtml(logoUrl)}" alt="${escapeEmailHtml(storeName)}" style="max-height:56px;max-width:200px;width:auto;height:auto;display:block;margin:0 auto;border:0;outline:none;background:transparent !important;" /></a>`
+                  : `<a href="${escapeEmailHtml(baseUrl)}" style="color:${theme.textHeading};font-size:22px;font-weight:900;text-decoration:none;letter-spacing:0.02em;">${escapeEmailHtml(storeName)}</a>`
               }
               ${
                 opts.promoBadge?.trim()
-                  ? `<div style="margin-top:10px;"><span style="display:inline-block;background:${accent};color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;padding:4px 12px;border-radius:999px;">${escapeHtml(opts.promoBadge.trim())}</span></div>`
+                  ? `<div style="margin-top:12px;"><span style="display:inline-block;background:${theme.accent};color:${theme.buttonText};font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;padding:4px 12px;border-radius:999px;">${escapeEmailHtml(opts.promoBadge.trim())}</span></div>`
                   : ''
               }
             </td>
           </tr>
           <tr>
-            <td style="padding:26px 24px 10px 24px;">
-              <h1 style="margin:0 0 14px 0;font-size:22px;line-height:1.3;color:#0f172a;font-weight:800;">
+            <td class="campaign-section-pad" style="padding:26px 24px 10px 24px;">
+              <h1 style="margin:0 0 14px 0;font-size:22px;line-height:1.3;color:${theme.textHeading};font-weight:800;">
                 ${safeHeadline}
               </h1>
               ${bodyHtml}
@@ -233,10 +246,10 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
           ${
             opts.couponCode?.trim()
               ? `<tr>
-                  <td style="padding:4px 24px 16px 24px;">
-                    <div style="background:#fff7ed;border:1.5px dashed ${accent};border-radius:12px;padding:14px 18px;text-align:center;">
-                      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#9a3412;margin-bottom:4px;">Use Promo Code at Checkout</div>
-                      <div style="font-size:20px;font-weight:900;letter-spacing:0.12em;color:${accent};font-family:monospace;">${escapeHtml(opts.couponCode.trim())}</div>
+                  <td class="campaign-section-pad" style="padding:4px 24px 16px 24px;">
+                    <div style="background:${theme.softAccentBg};border:1.5px dashed ${theme.primary};border-radius:12px;padding:14px 18px;text-align:center;">
+                      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${theme.textSecondary};margin-bottom:4px;">Use Promo Code at Checkout</div>
+                      <div style="font-size:20px;font-weight:900;letter-spacing:0.12em;color:${theme.primary};font-family:monospace;">${escapeEmailHtml(opts.couponCode.trim())}</div>
                     </div>
                   </td>
                 </tr>`
@@ -244,17 +257,17 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
           }
           ${productCardsHtml}
           <tr>
-            <td style="padding:22px 24px 28px 24px;text-align:center;">
-              <a href="${escapeHtml(ctaHref)}" style="display:inline-block;background:${accent};color:#ffffff;font-size:14px;font-weight:800;padding:13px 28px;border-radius:10px;text-decoration:none;">
-                ${escapeHtml(opts.ctaLabel?.trim() || 'Shop Offer Now')} →
+            <td class="campaign-section-pad" style="padding:22px 24px 28px 24px;text-align:center;">
+              <a href="${escapeEmailHtml(ctaHref)}" class="campaign-cta" style="display:inline-block;background:${theme.buttonBg};color:${theme.buttonText};font-size:14px;font-weight:800;padding:13px 28px;border-radius:${theme.buttonRadius};text-decoration:none;">
+                ${escapeEmailHtml(opts.ctaLabel?.trim() || 'Shop Offer Now')} &rarr;
               </a>
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-size:11.5px;color:#64748b;">
-              <div style="font-weight:700;color:#334155;margin-bottom:4px;">${escapeHtml(storeName)}</div>
+            <td style="padding:16px 24px;background:${theme.footerBg};border-top:1px solid ${theme.borderColor};text-align:center;font-size:11.5px;color:${theme.footerText};">
+              <div style="font-weight:700;color:${theme.textHeading};margin-bottom:4px;">${escapeEmailHtml(storeName)}</div>
               <div>
-                <a href="${escapeHtml(baseUrl)}" style="color:#64748b;text-decoration:none;">${escapeHtml(baseUrl.replace(/^https?:\/\//, ''))}</a>
+                <a href="${escapeEmailHtml(baseUrl)}" style="color:${theme.primary};text-decoration:none;font-weight:600;">${escapeEmailHtml(baseUrl.replace(/^https?:\/\//, ''))}</a>
               </div>
             </td>
           </tr>

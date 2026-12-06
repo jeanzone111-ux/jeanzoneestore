@@ -5,6 +5,7 @@ import { getAdminSettings } from '@/lib/services/settings';
 import { getAdminNotificationEmail } from '@/lib/email/triggers/adminEmail';
 import { buildVariables, replaceVariables, renderOrderItemsTable } from '@/lib/email/variables';
 import { getDefaultTemplate } from '@/lib/email/defaults/getDefaultTemplate';
+import { resolveEmailTheme } from '@/lib/email/theme';
 import { sendEmail } from '@/lib/email/sendEmail';
 import { getSiteUrl } from '@/lib/site-url-server';
 import type { CartItem } from '@/lib/types';
@@ -77,7 +78,19 @@ const mockData: Record<string, unknown> = {
   },
   product: {
     name: 'Premium Peshawari Chappal',
-    stock: 3
+    slug: 'premium-peshawari-chappal',
+    price: 3500,
+    sku: 'PPC-CAM-42',
+    stock: 3,
+    images: [{ url: 'https://placehold.co/600x600/png?text=Sample+Product', is_primary: true }],
+    variant: {
+      color: 'Camel Brown',
+      size: '42',
+      sku: 'PPC-CAM-42',
+      stock: 3,
+      price: 3500,
+      image_url: 'https://placehold.co/600x600/png?text=Variant+Camel+42'
+    }
   },
   review: {
     rating: 5,
@@ -106,7 +119,7 @@ export async function POST(
     // Get custom template fields from body (if previewing editor changes) or fetch from DB
     let subject = body.subject;
     let customHtml = body.custom_html !== undefined ? body.custom_html : body.customHtml;
-    let isDefaultMode = body.isDefaultMode;
+    const isDefaultMode = body.isDefaultMode;
 
     const template = await getEmailTemplate(type);
     if (!template) {
@@ -132,7 +145,12 @@ export async function POST(
     
     if (mockData.order && typeof mockData.order === 'object' && 'items' in mockData.order) {
       const orderItems = (mockData.order as { items: CartItem[] }).items;
-      variables.order_items_html = renderOrderItemsTable(orderItems, settings.currency_symbol);
+      variables.order_items_html = renderOrderItemsTable(
+        orderItems,
+        settings.currency_symbol,
+        variables.site_url,
+        resolveEmailTheme(settings)
+      );
     }
 
     // Resolve Subject and Body
