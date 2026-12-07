@@ -809,6 +809,7 @@ export default function AbandonedCartDetailCanvas({
                         onPreview={(url) => setLightboxImage(url)}
                         className="w-11 h-11 sm:w-13 sm:h-13 rounded-lg flex-shrink-0"
                         fallbackIcon={<ShoppingBag className="h-5 w-5 text-gray-400" />}
+                        quantity={qty}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start gap-1.5">

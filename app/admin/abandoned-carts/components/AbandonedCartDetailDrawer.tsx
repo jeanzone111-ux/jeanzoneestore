@@ -226,6 +226,7 @@ export default function AbandonedCartDetailDrawer({
                     onPreview={setPreviewImageUrl}
                     className="h-12 w-12 rounded-lg flex-shrink-0"
                     fallbackIcon={<ShoppingBag className="h-5 w-5 text-gray-400" />}
+                    quantity={qty}
                   />
                   <div className="flex-1 min-w-0">
                     {productId ? (

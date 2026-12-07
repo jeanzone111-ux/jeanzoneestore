@@ -470,6 +470,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                       alt={item.product?.name || 'Product'}
                       onPreview={(url) => setLightboxImage(url)}
                       className="w-11 h-11 sm:w-13 sm:h-13 rounded-lg flex-shrink-0"
+                      quantity={item.quantity}
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start gap-1.5">
