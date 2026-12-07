@@ -56,6 +56,7 @@ function toCompactSearchProduct(p: Product) {
         custom_value: v.custom_value,
         sku: v.sku,
         price: v.price,
+        compare_price: v.compare_price,
         stock: v.stock,
         active: v.active,
         sort_order: v.sort_order,

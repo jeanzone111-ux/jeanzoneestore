@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Search, X } from '@/components/common/Icons';
 import { Product, StoreSettings, NavigationItem } from '@/lib/types';
 import { Modal } from '@/components/common/Modal';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import type { useRouter } from 'next/navigation';
 
 interface NavbarSearchModalProps {
@@ -206,6 +207,9 @@ export default function NavbarSearchModal({
                     .slice(0, 4)
                     .map((product) => {
                       const primaryImage = product.images?.find((img) => img.is_primary) || product.images?.[0];
+                      const { price, comparePrice, hasPriceRange } = getEffectiveProductPrice(product, settings);
+                      const currencySymbol = settings?.currency_symbol || 'Rs.';
+                      const onSale = Boolean(comparePrice && comparePrice > price);
                       return (
                         <Link
                           key={product.id}
@@ -225,8 +229,15 @@ export default function NavbarSearchModal({
                             <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
                               {product.name}
                             </h4>
-                            <p className="text-[10px] font-black text-gray-900 dark:text-white mt-0.5">
-                              Rs. {product.price.toLocaleString()}
+                            <p className="text-[10px] font-black text-gray-900 dark:text-white mt-0.5 flex items-baseline gap-1.5 flex-wrap">
+                              <span>
+                                {hasPriceRange ? 'From ' : ''}{currencySymbol} {Math.round(price).toLocaleString()}
+                              </span>
+                              {onSale && (
+                                <span className="text-[9px] font-semibold line-through text-gray-400">
+                                  {currencySymbol} {Math.round(comparePrice!).toLocaleString()}
+                                </span>
+                              )}
                             </p>
                           </div>
                         </Link>
@@ -304,6 +315,9 @@ export default function NavbarSearchModal({
                     {suggestions.map((product) => {
                       const primaryImage = product.images.find((img) => img.is_primary) || product.images[0];
                       const variantHint = matchedVariantHint(product, q);
+                      const { price, comparePrice, hasPriceRange } = getEffectiveProductPrice(product, settings);
+                      const currencySymbol = settings?.currency_symbol || 'Rs.';
+                      const onSale = Boolean(comparePrice && comparePrice > price);
                       return (
                         <Link
                           key={product.id}
@@ -331,9 +345,14 @@ export default function NavbarSearchModal({
                             </p>
                           </div>
                           <div className="text-right flex-shrink-0">
-                            <span className="text-xs font-black text-gray-900 dark:text-white">
-                              Rs. {product.price.toLocaleString()}
+                            <span className="text-xs font-black text-gray-900 dark:text-white block">
+                              {hasPriceRange ? 'From ' : ''}{currencySymbol} {Math.round(price).toLocaleString()}
                             </span>
+                            {onSale && (
+                              <span className="text-[10px] font-medium line-through text-gray-400 block">
+                                {currencySymbol} {Math.round(comparePrice!).toLocaleString()}
+                              </span>
+                            )}
                           </div>
                         </Link>
                       );
@@ -345,7 +364,7 @@ export default function NavbarSearchModal({
                   onClick={goToShop}
                   className="w-full text-center text-xs font-black text-[#e94560] hover:underline py-2 cursor-pointer"
                 >
-                  View all results for "{searchQuery}"
+                  View all results for &ldquo;{searchQuery}&rdquo;
                 </button>
               </>
             ) : (
