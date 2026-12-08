@@ -127,7 +127,7 @@ export function getAdminTemplate(emailType: string, vars: Record<string, string>
           ${
             vars.product_card_html ||
             `<div style="background-color: ${subtleBg}; border: 1.5px solid ${borderColor}; border-radius: 12px; padding: 18px 20px; margin: 16px 0;">
-              <p style="margin: 0 0 6px 0; font-size: 16px; font-weight: 700; color: ${textPrimary};">${vars.product_name}</p>
+              <p style="margin: 0 0 6px 0; font-size: 15px; font-weight: 700; color: ${textPrimary}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${vars.product_name}">${vars.product_name}</p>
               <p style="margin: 0; font-size: 14px; color: #b45309; font-weight: 700;">Remaining Quantity: ${vars.product_stock} units</p>
             </div>`
           }

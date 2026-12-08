@@ -35,6 +35,13 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
   const router = useRouter();
   const { confirm } = useConfirm();
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [prevInitialProducts, setPrevInitialProducts] = useState<Product[]>(initialProducts);
+
+  // Sync updated server props when router.refresh() (e.g. PWA Pull-to-Refresh) re-runs
+  if (prevInitialProducts !== initialProducts) {
+    setPrevInitialProducts(initialProducts);
+    setProducts(initialProducts);
+  }
   const [searchQuery, setSearchQuery] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = getAdminNavContext('/admin/products');

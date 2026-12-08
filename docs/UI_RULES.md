@@ -233,3 +233,8 @@ All save/cancel action bars across the Admin Console must be sticky at the botto
   - Variant attributes (selected size, color) and active gallery index are cached per-product. Navigating to related products and hitting Back seamlessly preserves user selections.
 - **Forward Navigation Scroll-to-Top**:
   - Forward navigations to new routes explicitly reset scroll to `(0, 0)`.
+
+## 22. Admin PWA Pull-to-Refresh Standard (RULE PWA4 — MANDATORY SSOT)
+- **Native Top-Swipe Refresh**: Every Admin screen/tab (`/admin/orders`, `/admin/products`, `/admin/inventory`, `/admin/abandoned-carts`, `/admin/customers`, `/admin/reviews`, `/admin/messages`, `/admin/leads`, `/admin/dashboard`, etc.) MUST support native PWA Pull-to-Refresh via the single shared `AdminPullToRefresh` tray (`components/admin/layout/AdminPullToRefresh.tsx`) mounted in `app/admin/AdminClientLayout.tsx` on `#admin-main-content`.
+- **Real Data Reload (Not Cosmetic)**: Releasing past the pull threshold (`60px` at `scrollTop <= 1`) spins the top loading indicator (`450ms` min, `10s` safety cap), calls `router.refresh()` + `notifyAdminCountsChanged()`, and triggers `triggerAdminPullRefresh()`. Client-fetched views subscribe with `useAdminPullRefresh(handler)` (`lib/utils/adminPullRefresh.ts`) and server-backed views sync incoming `initial*` props so fresh orders, products, stock, and leads appear immediately while preserving active tabs/filters.
+- **No Gesture Conflicts**: Pull-to-Refresh ignores horizontal swipes, scrolled nested containers, open modals/drawers, form inputs, and drag handles. See full specification in `docs/agent-rules/34-admin-responsive-pwa-app-feel.md` §12.

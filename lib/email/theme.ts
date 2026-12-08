@@ -186,6 +186,31 @@ export function escapeEmailHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * Renders an email-client-safe, strictly single-line product title (`...`)
+ * inside a `table-layout: fixed` wrapper so long titles never wrap into
+ * narrow vertical columns across Apple Mail, Gmail, or Outlook.
+ */
+export function buildEmailSingleLineTitleHtml(opts: {
+  name: string;
+  url?: string;
+  color: string;
+  fontSize?: string;
+  fontWeight?: string;
+  marginBottom?: string;
+}): string {
+  const safeName = escapeEmailHtml((opts.name || 'Product').trim());
+  const fontSize = opts.fontSize || '13.5px';
+  const fontWeight = opts.fontWeight || '700';
+  const marginBottom = opts.marginBottom || '0';
+  const linkStyle = `display: block; width: 100%; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${opts.color}; text-decoration: none; font-weight: ${fontWeight}; font-size: ${fontSize}; line-height: 1.35;`;
+  const inner = opts.url
+    ? `<a href="${escapeEmailHtml(opts.url)}" target="_blank" title="${safeName}" class="email-product-title" style="${linkStyle}">${safeName}</a>`
+    : `<span title="${safeName}" class="email-product-title" style="${linkStyle}">${safeName}</span>`;
+
+  return `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: ${marginBottom};"><tr><td style="padding: 0; min-width: 0; max-width: 100%; overflow: hidden;">${inner}</td></tr></table>`;
+}
+
 function shortStableHash(input: string): string {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {

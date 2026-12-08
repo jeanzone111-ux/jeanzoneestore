@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { StoreSettings } from '@/lib/types';
 import {
+  buildEmailSingleLineTitleHtml,
   escapeEmailHtml,
   resolveEmailLogoUrl,
   resolveEmailTheme,
@@ -163,9 +164,14 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
                               ? `<span style="display:inline-block;background:${theme.sale};color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;margin-bottom:6px;">SAVE ${pct}%</span>`
                               : ''
                           }
-                          <div style="font-size:13.5px;font-weight:700;color:${theme.textPrimary};line-height:1.35;margin-bottom:4px;">
-                            <a href="${escapeEmailHtml(pUrl)}" style="color:${theme.textPrimary};text-decoration:none;">${escapeEmailHtml(p.name)}</a>
-                          </div>
+                          ${buildEmailSingleLineTitleHtml({
+                            name: p.name,
+                            url: pUrl,
+                            color: theme.textPrimary,
+                            fontSize: '13.5px',
+                            fontWeight: '700',
+                            marginBottom: '4px',
+                          })}
                           ${
                             p.variants_summary
                               ? `<div style="font-size:11px;color:${theme.textSecondary};margin-bottom:8px;">${escapeEmailHtml(p.variants_summary)}</div>`
@@ -203,6 +209,7 @@ export function buildOfferCampaignHtml(opts: CampaignHtmlOptions): string {
   <meta name="supported-color-schemes" content="${theme.colorScheme}" />
   <style>
     :root { color-scheme: ${theme.colorScheme}; supported-color-schemes: ${theme.colorScheme}; }
+    .email-product-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
     @media only screen and (max-width: 600px) {
       .campaign-outer { padding: 10px 6px !important; }
       .campaign-card { width: 100% !important; border-radius: 12px !important; }

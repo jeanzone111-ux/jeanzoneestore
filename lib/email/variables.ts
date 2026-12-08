@@ -2,6 +2,7 @@ import { getSiteUrl } from '@/lib/site-url-server';
 import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { StoreSettings } from '@/lib/types';
 import {
+  buildEmailSingleLineTitleHtml,
   EmailThemeTokens,
   escapeEmailHtml,
   resolveEmailLogoUrl,
@@ -116,7 +117,7 @@ function buildVariantTagsHtml(
   return parts
     .map(
       (label) =>
-        `<span style="display: inline-block; background-color: ${subtleBg}; border: 1px solid ${borderColor}; color: ${textSecondary}; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin: 4px 4px 0 0; line-height: 1.4;">${escapeEmailHtml(label)}</span>`
+        `<span style="display: inline-block; background-color: ${subtleBg}; border: 1px solid ${borderColor}; color: ${textSecondary}; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin: 2px 4px 2px 0; line-height: 1.4;">${escapeEmailHtml(label)}</span>`
     )
     .join('');
 }
@@ -185,37 +186,52 @@ export function renderOrderItemsTable(
           ? Number(item.total)
           : Math.max(0, unitPrice * qty - discountAmt);
 
+      const singleLineTitleHtml = buildEmailSingleLineTitleHtml({
+        name: itemName,
+        url: productUrl,
+        color: textPrimary,
+        fontSize: '13.5px',
+        fontWeight: '700',
+        marginBottom: '5px',
+      });
+
+      const metaLeftHtml = [
+        item.added_later
+          ? `<span style="display: inline-block; background-color: #fef2f2; color: #ef4444; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin: 2px 4px 2px 0; border: 1px solid #fecaca;">Added Later</span>`
+          : '',
+        variantTagsHtml,
+        modifierDetails
+          ? `<span style="display: block; margin-top: 2px; color: #10b981; font-size: 11.5px; font-weight: 600;">+ ${escapeEmailHtml(modifierDetails)}</span>`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('');
+
       return `
       <tr style="border-bottom: 1px solid ${borderColor};">
-        <td width="76" valign="top" style="padding: 12px 12px 12px 0; width: 76px;">
+        <td width="64" valign="middle" style="padding: 12px 10px 12px 0; width: 64px; vertical-align: middle;">
           ${
             imgUrl
               ? productUrl
-                ? `<a href="${escapeEmailHtml(productUrl)}" target="_blank" style="display: block; text-decoration: none;"><img src="${escapeEmailHtml(imgUrl)}" alt="${escapeEmailHtml(itemName)}" width="68" height="68" style="width: 68px; height: 68px; object-fit: cover; border-radius: 10px; border: 1px solid ${borderColor}; display: block; background-color: ${subtleBg};" /></a>`
-                : `<img src="${escapeEmailHtml(imgUrl)}" alt="${escapeEmailHtml(itemName)}" width="68" height="68" style="width: 68px; height: 68px; object-fit: cover; border-radius: 10px; border: 1px solid ${borderColor}; display: block; background-color: ${subtleBg};" />`
-              : `<div style="width: 68px; height: 68px; border-radius: 10px; border: 1px solid ${borderColor}; background-color: ${subtleBg};"></div>`
+                ? `<a href="${escapeEmailHtml(productUrl)}" target="_blank" style="display: block; text-decoration: none;"><img src="${escapeEmailHtml(imgUrl)}" alt="${escapeEmailHtml(itemName)}" width="56" height="56" style="width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid ${borderColor}; display: block; background-color: ${subtleBg};" /></a>`
+                : `<img src="${escapeEmailHtml(imgUrl)}" alt="${escapeEmailHtml(itemName)}" width="56" height="56" style="width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid ${borderColor}; display: block; background-color: ${subtleBg};" />`
+              : `<div style="width: 56px; height: 56px; border-radius: 10px; border: 1px solid ${borderColor}; background-color: ${subtleBg};"></div>`
           }
         </td>
-        <td valign="middle" style="padding: 12px 8px 12px 0;">
-          ${
-            productUrl
-              ? `<a href="${escapeEmailHtml(productUrl)}" target="_blank" style="color: ${textPrimary}; text-decoration: none; font-weight: 700; font-size: 14px; line-height: 1.35; display: block;">${escapeEmailHtml(itemName)}</a>`
-              : `<span style="font-weight: 700; color: ${textPrimary}; font-size: 14px; line-height: 1.35; display: block;">${escapeEmailHtml(itemName)}</span>`
-          }
-          ${
-            item.added_later
-              ? `<span style="display: inline-block; background-color: #fef2f2; color: #ef4444; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-top: 4px; border: 1px solid #fecaca;">Added Later</span>`
-              : ''
-          }
-          ${variantTagsHtml ? `<div style="margin-top: 2px;">${variantTagsHtml}</div>` : ''}
-          ${modifierDetails ? `<p style="margin: 4px 0 0; color: #10b981; font-size: 12px; font-weight: 600;">+ ${escapeEmailHtml(modifierDetails)}</p>` : ''}
-        </td>
-        <td width="46" valign="middle" align="center" style="padding: 12px 6px; color: ${textSecondary}; font-size: 13px; font-weight: 600; white-space: nowrap;">
-          &times;${qty}
-        </td>
-        <td width="92" valign="middle" align="right" style="padding: 12px 0 12px 6px; font-weight: 800; color: ${priceColor}; font-size: 14px; white-space: nowrap;">
-          ${discountAmt > 0 ? `<div style="font-size: 11px; color: #ef4444; font-weight: 600; margin-bottom: 2px;">-${formatPrice(discountAmt, currencySymbol)}</div>` : ''}
-          ${formatPrice(lineTotal, currencySymbol)}
+        <td colspan="3" valign="middle" style="padding: 12px 0; vertical-align: middle; min-width: 0;">
+          ${singleLineTitleHtml}
+          <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
+            <tr>
+              <td valign="middle" style="padding: 0 8px 0 0; vertical-align: middle;">
+                ${metaLeftHtml || '&nbsp;'}
+              </td>
+              <td valign="middle" align="right" style="padding: 0; vertical-align: middle; white-space: nowrap; text-align: right;">
+                <span style="color: ${textSecondary}; font-size: 12px; font-weight: 600; margin-right: 8px;">&times;${qty}</span>
+                ${discountAmt > 0 ? `<span style="font-size: 11px; color: #ef4444; font-weight: 600; margin-right: 6px;">-${formatPrice(discountAmt, currencySymbol)}</span>` : ''}
+                <span style="font-weight: 800; color: ${priceColor}; font-size: 14px;">${formatPrice(lineTotal, currencySymbol)}</span>
+              </td>
+            </tr>
+          </table>
         </td>
       </tr>
     `;
@@ -332,14 +348,15 @@ function buildFeaturedProductCardHtml(opts: {
                     </td>`
                   : ''
               }
-              <td valign="middle" style="text-align: left;">
-                <div style="font-size: 15px; font-weight: 800; color: ${theme.textPrimary}; line-height: 1.35; margin-bottom: 4px;">
-                  ${
-                    productUrl
-                      ? `<a href="${escapeEmailHtml(productUrl)}" target="_blank" style="color: ${theme.textPrimary}; text-decoration: none;">${escapeEmailHtml(name)}</a>`
-                      : escapeEmailHtml(name)
-                  }
-                </div>
+              <td valign="middle" style="text-align: left; min-width: 0;">
+                ${buildEmailSingleLineTitleHtml({
+                  name,
+                  url: productUrl,
+                  color: theme.textPrimary,
+                  fontSize: '14.5px',
+                  fontWeight: '800',
+                  marginBottom: '4px',
+                })}
                 ${variantTagsHtml ? `<div style="margin: 2px 0 6px 0;">${variantTagsHtml}</div>` : ''}
                 ${
                   priceText

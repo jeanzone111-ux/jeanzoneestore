@@ -11,6 +11,7 @@ import {
   AbandonedCartDetailDrawer 
 } from './components';
 import { useAbandonedCartsData } from './hooks/useAbandonedCartsData';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 
 export default function AbandonedCartsPage() {
   const router = useRouter();
@@ -61,6 +62,10 @@ export default function AbandonedCartsPage() {
     hasActiveFilter,
     clearAllFilters,
   } = useAbandonedCartsData();
+
+  useAdminPullRefresh(async () => {
+    await fetchCarts(true);
+  });
 
   const recoverableCount = filteredCarts.filter(c => Boolean(c.customerPhone || c.customerEmail)).length;
   const anonymousCount = filteredCarts.filter(c => !c.customerPhone && !c.customerEmail).length;

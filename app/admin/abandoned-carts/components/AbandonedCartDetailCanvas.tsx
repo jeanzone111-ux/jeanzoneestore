@@ -813,7 +813,7 @@ export default function AbandonedCartDetailCanvas({
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start gap-1.5">
-                          <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-2">
+                          <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text" title={item.product?.name || item.name || 'Product'}>
                             {item.product?.name || item.name || 'Product'}
                           </span>
                           {productId && (

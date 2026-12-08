@@ -34,6 +34,7 @@ export function wrapLayout(content: string, vars: Record<string, string>, title:
         <meta name="supported-color-schemes" content="${colorScheme}">
         <style>
           :root { color-scheme: ${colorScheme}; supported-color-schemes: ${colorScheme}; }
+          .email-product-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
           @media only screen and (max-width: 600px) {
             .email-outer-table { padding: 10px 6px !important; }
             .email-container-table { width: 100% !important; border-radius: 12px !important; }
@@ -147,12 +148,11 @@ export function getOrderSummary(vars: Record<string, string>, opts: OrderSummary
   return `
     <div style="margin-top: 26px; border-top: 2px solid ${borderColor}; padding-top: 20px;">
       <h3 style="margin: 0 0 14px 0; color: ${textHeading}; font-size: 16px; font-weight: 800; letter-spacing: -0.2px;">${opts.title || 'Order Breakdown'}</h3>
-      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">
+      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse: collapse; table-layout: fixed; width: 100%;">
         <thead>
           <tr style="border-bottom: 2px solid ${borderColor}; text-align: left; font-size: 11px; color: ${textSecondary}; text-transform: uppercase; letter-spacing: 0.6px;">
             <th colspan="2" style="padding-bottom: 8px;">Product</th>
-            <th style="padding-bottom: 8px; text-align: center;">Qty</th>
-            <th style="padding-bottom: 8px; text-align: right;">Price</th>
+            <th colspan="2" style="padding-bottom: 8px; text-align: right; white-space: nowrap;">Qty &middot; Price</th>
           </tr>
         </thead>
         <tbody>
