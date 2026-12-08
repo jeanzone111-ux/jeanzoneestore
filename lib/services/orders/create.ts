@@ -350,7 +350,29 @@ export const createOrder = async (order: {
             const { error: stockErr } = await supabaseAdmin.rpc('deduct_stock_for_order', {
               p_order_id: orderRow.id,
             });
-            if (stockErr) console.error('[orders] stock deduction failed:', stockErr);
+            if (stockErr) {
+              console.error('[orders] stock deduction failed:', stockErr);
+            } else {
+              // Store-side inventory cache must reflect the deduction immediately on checkout (RULE C16 / E1).
+              try {
+                const slugs = Array.from(
+                  new Set(
+                    (order.items || [])
+                      .map((it) => it.product?.slug)
+                      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+                  )
+                );
+                if (slugs.length > 0) {
+                  const { revalidateProduct } = await import('@/lib/revalidate');
+                  await Promise.all(slugs.map((slug) => revalidateProduct(slug, 'UPDATED')));
+                } else {
+                  const { revalidateAllProducts } = await import('@/lib/revalidate');
+                  await revalidateAllProducts();
+                }
+              } catch (revalErr) {
+                console.warn('[orders] post-checkout inventory revalidation skipped:', revalErr);
+              }
+            }
           } catch (stockErr) {
             console.error('[orders] stock deduction threw:', stockErr);
           }
@@ -409,6 +431,11 @@ export const createOrder = async (order: {
 
     return mapped;
   } catch (error) {
+    // Expected stale-cart / sold-out conflict (HTTP 409): never pollute failed_order_attempts.
+    if (error instanceof StockValidationError) {
+      throw error;
+    }
+
     console.error('[orders] createOrder failed:', JSON.stringify(error, Object.getOwnPropertyNames(error)));
     console.error('[orders] createOrder failed raw:', error);
 
