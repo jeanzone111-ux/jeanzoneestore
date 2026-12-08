@@ -948,7 +948,15 @@ export default function AbandonedCartDetailCanvas({
                 <textarea
                   value={staffNoteInput}
                   onChange={(e) => setStaffNoteInput(e.target.value)}
-                  placeholder="Leave a comment..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      if (staffNoteInput.trim() && !isUpdating) {
+                        handleSaveStaffNote();
+                      }
+                    }
+                  }}
+                  placeholder="Leave a comment... (Enter to post, Shift+Enter for new line)"
                   className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2.5 text-xs text-gray-900 dark:text-white"
                 />
                 {staffNoteInput.trim() && (
@@ -1017,6 +1025,16 @@ export default function AbandonedCartDetailCanvas({
                             <textarea
                               value={editingCommentText}
                               onChange={(e) => setEditingCommentText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  if (editingCommentText.trim() && !isUpdating) {
+                                    handleUpdateTimelineComment(log.id);
+                                  }
+                                } else if (e.key === 'Escape') {
+                                  setEditingCommentId(null);
+                                }
+                              }}
                               className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white"
                             />
                             <div className="flex items-center gap-1.5">
