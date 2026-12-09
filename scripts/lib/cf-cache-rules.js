@@ -145,7 +145,7 @@ function buildCacheRules(options = {}) {
       // Only cache real HTML pages — excludes dynamic + probe paths.
       // cache_key strips tracking params (fbclid, utm_*, etc.) so every FB/TikTok
       // ad click hits the same cache key → no per-impression MISS storm.
-      expression: `(http.request.uri.path wildcard "/*") and not (${ALL_BYPASS_EXPR})`,
+      expression: `(http.request.uri.path wildcard "/*") and not (${ALL_BYPASS_EXPR}) and not (${RSC_BYPASS_EXPR})`,
       description: 'html-pages',
       action: 'set_cache_settings',
       action_parameters: {
