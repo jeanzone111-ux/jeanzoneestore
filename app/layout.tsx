@@ -179,9 +179,18 @@ export default async function RootLayout({
     // Fallback already set above
   }
 
+  const cdnRuntimeBase = (
+    process.env.R2_CDN_URL ||
+    process.env.NEXT_PUBLIC_IMAGE_CDN_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
   let mediaOrigin = '';
   try {
     const rawMedia = (
+      cdnRuntimeBase ||
       process.env.NEXT_PUBLIC_R2_PUBLIC_BASE ||
       process.env.R2_PUBLIC_BASE ||
       settings?.logo_url ||
@@ -214,7 +223,7 @@ export default async function RootLayout({
         <script
           id="name-shim"
           dangerouslySetInnerHTML={{
-            __html: 'window.__name=window.__name||function(e,t){try{Object.defineProperty(e,"name",{value:t,configurable:!0})}catch(r){}return e};',
+            __html: `window.__name=window.__name||function(e,t){try{Object.defineProperty(e,"name",{value:t,configurable:!0})}catch(r){}return e};${cdnRuntimeBase ? `window.__R2_CDN_URL__=${JSON.stringify(cdnRuntimeBase)};` : ''}`,
           }}
         />
         <ThemeStyleRegistry settings={settings} />

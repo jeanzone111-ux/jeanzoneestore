@@ -1,12 +1,17 @@
 'use client';
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Product, StoreSettings } from '@/lib/types';
 import { CheckCircle2, ShoppingBag, X } from '@/components/common/Icons';
 import { useCartStore } from '@/lib/store/cartStore';
+import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 interface RecentBuyerTickerProps {
   settings: StoreSettings;
@@ -23,13 +28,9 @@ export default function RecentBuyerTicker({
   timeAgo,
   onClose,
 }: RecentBuyerTickerProps) {
-  const [mounted, setMounted] = React.useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
   const totalItems = useCartStore((state) => state.totalItems());
   const pathname = usePathname();
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Determine whether the sticky CartBar ("View Bag") is visible on mobile
   const isCartBarVisible = mounted && totalItems > 0 && pathname !== '/cart' && pathname !== '/checkout';
@@ -50,10 +51,11 @@ export default function RecentBuyerTicker({
         <div className="relative w-12 h-12 flex-shrink-0 bg-gray-100 dark:bg-gray-800 rounded-xl overflow-hidden border border-black/10 dark:border-white/10 shadow-2xs">
           {product.images?.[0]?.url ? (
             <Image
-              src={product.images[0].url}
+              src={getPresetImageUrl(product.images[0].url, 'micro')}
               alt={product.name}
               fill
               unoptimized
+              loading="lazy"
               sizes="48px"
               className="object-cover transition-transform duration-300 group-hover/link:scale-105"
             />
