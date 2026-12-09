@@ -83,8 +83,15 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
 
   const img1 = (p.swatchNode !== undefined ? (p.image || p.swatches[sel]?.image) : (p.swatches[sel]?.image || p.image)) as string;
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [mountSecondary, setMountSecondary] = useState(false);
   const prevImgRef = useRef(img1);
   const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!p.image2 || mountSecondary) return;
+    const t = setTimeout(() => setMountSecondary(true), 1200);
+    return () => clearTimeout(t);
+  }, [p.image2, mountSecondary]);
 
   useEffect(() => {
     if (prevImgRef.current !== img1) {
@@ -169,7 +176,17 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
 
   return (
     <>
-      <article className={`pc${hasHoveredVariant ? ' has-hovered-variant' : ''}`} id={`product-card-${p.id}`} data-product-id={p.id} ref={cardRef} onPointerDown={(e) => { if (e.pointerType === 'touch') setManualFocus(); }}>
+      <article
+        className={`pc${hasHoveredVariant ? ' has-hovered-variant' : ''}`}
+        id={`product-card-${p.id}`}
+        data-product-id={p.id}
+        ref={cardRef}
+        onPointerEnter={() => setMountSecondary(true)}
+        onPointerDown={(e) => {
+          setMountSecondary(true);
+          if (e.pointerType === 'touch') setManualFocus();
+        }}
+      >
         <div className="pc-media">
           <Link className="ovl" href={p.href} aria-label={p.title} onClick={() => saveScrollPosition(p.id)} />
           <ImageLoadingPlaceholder
@@ -188,7 +205,9 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
             onLoad={() => setImgLoaded(true)}
             onError={() => setImgLoaded(true)}
           />
-          {p.image2 && !userSelected && hoveredSwatch === null && <img className="i2" src={p.image2} alt="" loading="lazy" decoding="async" />}
+          {p.image2 && mountSecondary && !userSelected && hoveredSwatch === null && (
+            <img className="i2" src={p.image2} alt="" loading="lazy" decoding="async" fetchPriority="low" />
+          )}
           {p.source ? (
             <ProductCardBadges
               product={p.source}

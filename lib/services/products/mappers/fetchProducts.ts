@@ -1,6 +1,6 @@
 import { Product } from '@/lib/types';
 import { staticSupabase, type DBProductRow } from './types';
-import { mapProduct } from './dbToProductMapper';
+import { mapProduct, mapProductLight } from './dbToProductMapper';
 import { applyFlashSaleDiscounts } from './flashSaleDiscounts';
 
 // LIGHT column set for LIST views (home / shop / category grids). Drops the heavy
@@ -16,11 +16,11 @@ const LIGHT_SELECT = `
   flash_sale_enabled, flash_sale_start_date, flash_sale_end_date,
   flash_sale_discount_type, flash_sale_discount_value,
   is_preorder, preorder_end_date, preorder_dispatch_date, preorder_limit,
-  product_images(*),
-  product_variants(*),
-  categories!category_id(*),
-  product_categories(*, categories(*)),
-  badges(*)
+  product_images(id, url, alt, sort_order, is_primary),
+  product_variants(id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, image_url, show_image_swatch, active, sort_order),
+  categories!category_id(id, name, slug),
+  product_categories(category_id, position, categories(id, name, slug)),
+  badges(id, name, bg_color, text_color)
 `;
 
 const FULL_SELECT = `
@@ -61,7 +61,8 @@ export const fetchProducts = async (categoryId?: string, limit?: number, light =
       console.error('[Products Error Debug] fetchProducts failed:', error);
       throw error;
     }
-    const products = (data ?? []).map((r) => mapProduct(r as unknown as DBProductRow));
+    const mapper = light ? mapProductLight : mapProduct;
+    const products = (data ?? []).map((r) => mapper(r as unknown as DBProductRow));
     return applyFlashSaleDiscounts(products);
   } catch (err) {
     try {
@@ -85,7 +86,8 @@ export const fetchProducts = async (categoryId?: string, limit?: number, light =
 
       const { data, error } = await finalQuery;
       if (error) throw error;
-      const products = (data ?? []).map((r) => mapProduct(r as unknown as DBProductRow));
+      const mapper = light ? mapProductLight : mapProduct;
+      const products = (data ?? []).map((r) => mapper(r as unknown as DBProductRow));
       return applyFlashSaleDiscounts(products);
     } catch (fallbackErr) {
       console.error('[Products Error Debug] fetchProducts caught error, returning empty fallback list:', err);
@@ -102,7 +104,7 @@ export const getCachedProducts = async (categoryId?: string): Promise<Product[]>
     const { unstable_cache } = await import('next/cache');
     const cachedFn = unstable_cache(
       async (catId?: string) => fetchProducts(catId),
-      ['products-list-v4-light'],
+      ['products-list-v5-light'],
       { tags: ['products'] }
     );
     return cachedFn(categoryId);
@@ -119,7 +121,7 @@ export const getCachedProductsLimited = async (categoryId?: string, limit?: numb
     const { unstable_cache } = await import('next/cache');
     const cachedFn = unstable_cache(
       async (catId?: string, lim?: number) => fetchProducts(catId, lim),
-      ['products-list-limited-v4-light'],
+      ['products-list-limited-v5-light'],
       { tags: ['products'] }
     );
     return cachedFn(categoryId, limit);

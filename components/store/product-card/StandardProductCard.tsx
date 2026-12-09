@@ -78,8 +78,15 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
   const { cardRef, setManualFocus } = useMobileCardFocus(settings?.card_mobile_activation ?? 'scroll');
 
   const [isImgLoaded, setIsImgLoaded] = React.useState(false);
+  const [mountSecondary, setMountSecondary] = React.useState(false);
   const prevImageRef = React.useRef(activeImage);
   const primaryImgRef = React.useRef<HTMLImageElement>(null);
+
+  React.useEffect(() => {
+    if (!secondImage || mountSecondary) return;
+    const t = setTimeout(() => setMountSecondary(true), 1200);
+    return () => clearTimeout(t);
+  }, [secondImage, mountSecondary]);
 
   const isOutOfStock = React.useMemo(() => {
     if (product.is_service) return false;
@@ -201,7 +208,11 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
       id={`product-card-${product.id}`}
       data-product-id={product.id}
       data-hover-effect={hoverStyle}
-      onPointerDown={handlePointerDown}
+      onPointerEnter={() => setMountSecondary(true)}
+      onPointerDown={(e) => {
+        setMountSecondary(true);
+        handlePointerDown(e);
+      }}
       style={{ borderRadius: 'var(--border-radius-card, 16px)', touchAction: 'pan-y' }}
       className={`z-card-container group relative flex flex-col ${cardBorderClass} bg-white dark:bg-[#16162a] ${cardShadowClass} ${cardHoverClass} transition-[box-shadow,transform] duration-300 ${Boolean(hoveredImage || isVariantSelected) ? 'has-hovered-variant' : ''}`}
     >
@@ -239,7 +250,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
         />
 
         {/* Second image (hover/touch swap) */}
-        {showSecond && secondImage && (
+        {showSecond && mountSecondary && secondImage && (
           <Image
             src={secondImage}
             alt={`${product.name} alternate`}
@@ -249,6 +260,8 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
             className={`${imageFit} object-center absolute inset-0 pointer-events-none hover-fade-in`}
             priority={false}
             loading="lazy"
+            decoding="async"
+            fetchPriority="low"
           />
         )}
 

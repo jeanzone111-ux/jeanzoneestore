@@ -187,6 +187,7 @@ export function RecentReviewsSection({
                                 src={review.productImage}
                                 alt={review.productName || 'Product'}
                                 fill
+                                loading="lazy"
                                 className="object-cover group-hover:scale-105 transition-transform"
                                 sizes="32px"
                               />
