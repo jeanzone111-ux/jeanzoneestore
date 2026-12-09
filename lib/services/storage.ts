@@ -34,9 +34,12 @@ async function uploadViaServer(file: File, folder: string, type?: string): Promi
  * Used if the server API is unavailable.
  */
 async function uploadViaClient(file: File, fileName: string): Promise<string> {
+  if (process.env.NEXT_PUBLIC_R2_PUBLIC_BASE) {
+    throw new Error('Server upload failed under R2 mode — fallback to Supabase Storage is disabled');
+  }
   const supabase = createClient();
   const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(file.name);
-  const rawOrCompressed = isVideo ? file : await compressImage(file, 50);
+  const rawOrCompressed = isVideo ? file : await compressImage(file, 80);
 
   const { error } = await supabase.storage
     .from('product-images')

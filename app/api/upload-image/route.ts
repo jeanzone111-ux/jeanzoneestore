@@ -16,11 +16,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
-import { loadSharp } from '@/lib/platform/sharp-loader';
+import { compressImageBufferToWebp, STRICT_IMAGE_MAX_DIM, STRICT_IMAGE_MAX_KB } from '@/lib/platform/imageOptimize';
 import { revalidateStorefrontEdge } from '@/lib/revalidate';
 
-const MAX_KB = 50;
-const MAX_DIM = 1200;
+const MAX_KB = STRICT_IMAGE_MAX_KB;
+const MAX_DIM = STRICT_IMAGE_MAX_DIM;
 
 function extensionOf(fileName: string, fallback = 'bin'): string {
   const ext = fileName.split('.').pop()?.toLowerCase();
@@ -136,68 +136,15 @@ export async function POST(request: NextRequest) {
     let processed = false;
 
     if (!isVideo) {
-      const sharp = await loadSharp();
-
-      if (sharp) {
-        // ---- Node path: Sharp conversion (HEIC/HEIF supported via libvips) ----
-        const meta = await sharp(inputBuffer, { failOnError: false }).metadata();
-        const origW = meta.width ?? 800;
-        const origH = meta.height ?? 800;
-
-        const targetMaxDim = isFavicon ? 128 : MAX_DIM;
-        let targetW = origW;
-        let targetH = origH;
-        if (targetW > targetMaxDim || targetH > targetMaxDim) {
-          if (targetW >= targetH) {
-            targetH = Math.round((targetH * targetMaxDim) / targetW);
-            targetW = targetMaxDim;
-          } else {
-            targetW = Math.round((targetW * targetMaxDim) / targetH);
-            targetH = targetMaxDim;
-          }
-        }
-
-        outputFormat = isFavicon ? 'png' : 'webp';
-        contentType = isFavicon ? 'image/png' : 'image/webp';
-
-        // Iterative quality reduction to hit < MAX_KB
-        let quality = 85;
-        let converted: Buffer | null = null;
-
-        for (let pass = 0; pass < 8; pass++) {
-          const passW =
-            pass >= 3
-              ? Math.max(isFavicon ? 16 : 80, Math.round(targetW * Math.pow(0.8, pass - 2)))
-              : targetW;
-          const passH =
-            pass >= 3
-              ? Math.max(isFavicon ? 16 : 80, Math.round(targetH * Math.pow(0.8, pass - 2)))
-              : targetH;
-
-          const pipe = sharp(inputBuffer, { failOnError: false })
-            .rotate() // auto-rotate from EXIF
-            .resize(passW, passH, { fit: 'inside', withoutEnlargement: true });
-
-          converted = isFavicon
-            ? await pipe.png({ compressionLevel: 9 }).toBuffer()
-            : await pipe.webp({ quality, effort: 4 }).toBuffer();
-
-          if (converted.length / 1024 <= MAX_KB) break;
-          quality = Math.max(10, quality - 12);
-        }
-
-        if (!converted) {
-          return NextResponse.json({ error: 'Conversion failed' }, { status: 500 });
-        }
-
-        outputBuffer = converted;
-        processed = true;
-      } else {
-        // ---- Edge path: store the original bytes (no native codecs) ----
-        console.warn(
-          `[api/upload-image] sharp unavailable on this runtime — storing original (${file.name})`
-        );
-      }
+      const optimized = await compressImageBufferToWebp(inputBuffer, {
+        maxKb: MAX_KB,
+        maxDim: MAX_DIM,
+        isFavicon,
+      });
+      outputBuffer = optimized.buffer;
+      outputFormat = optimized.format;
+      contentType = optimized.contentType;
+      processed = optimized.processed;
     }
 
     let fileName: string;

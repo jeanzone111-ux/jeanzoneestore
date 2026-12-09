@@ -1,7 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { isOwnStorageUrl } from '@/lib/services/storage';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
-import { loadSharp } from '@/lib/platform/sharp-loader';
 
 const IMAGE_FETCH_TIMEOUT_MS = 15000;
 
@@ -94,35 +93,21 @@ export async function uploadImportedMedia(
 }
 
 /**
- * Ensures buffer is WebP if Sharp is available and input is not already WebP.
+ * Ensures ANY imported image (including oversized existing .webp files) is
+ * converted & compressed strictly to WebP <= 80 KB (hard cap 100 KB).
  */
 export async function ensureWebPBuffer(
   buffer: Buffer,
   mimeType: string
 ): Promise<{ buffer: Buffer; mimeType: string; extension: string }> {
-  let finalBuffer = buffer;
-  let finalMime = mimeType;
-  let ext = mimeType.split('/').pop()?.toLowerCase() || 'webp';
-  if (ext === 'jpeg') ext = 'jpg';
-
-  if (!mimeType.includes('webp')) {
-    try {
-      const sharp = await loadSharp();
-      if (sharp) {
-        finalBuffer = await sharp(buffer, { failOnError: false })
-          .rotate()
-          .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 80, effort: 4 })
-          .toBuffer();
-        finalMime = 'image/webp';
-        ext = 'webp';
-      }
-    } catch (sharpErr) {
-      console.warn('[Import API] Sharp conversion to WebP failed, preserving original format:', sharpErr);
-    }
-  }
-
-  return { buffer: finalBuffer, mimeType: finalMime, extension: ext };
+  void mimeType;
+  const { compressImageBufferToWebp } = await import('@/lib/platform/imageOptimize');
+  const optimized = await compressImageBufferToWebp(buffer);
+  return {
+    buffer: optimized.buffer,
+    mimeType: optimized.contentType,
+    extension: optimized.format,
+  };
 }
 
 /**
