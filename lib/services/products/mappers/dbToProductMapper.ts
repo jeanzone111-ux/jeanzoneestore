@@ -14,7 +14,9 @@ function mapProductInternal(row: DBProductRow, light = false): Product {
   })).sort((a: ProductImage, b: ProductImage) => a.sort_order - b.sort_order)
     .map((img, idx) => ({ ...img, is_primary: idx === 0 }));
 
-  const variants: ProductVariant[] = (row.product_variants ?? []).map((v: DBProductVariant) => ({
+  const variants: ProductVariant[] = (row.product_variants ?? [])
+    .filter((v: DBProductVariant) => !light || v.active !== false)
+    .map((v: DBProductVariant) => ({
     id: v.id,
     product_id: light ? '' : (v.product_id || row.id),
     color: v.color || undefined,

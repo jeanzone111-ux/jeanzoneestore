@@ -74,7 +74,7 @@ docker run -d \
   -e PORT=3000 \
   -e HOSTNAME=0.0.0.0 \
   -e NEXT_OUTPUT_STANDALONE=true \
-  -e SKIP_CLOUDFLARE_PURGE=true \
+  -e SKIP_CLOUDFLARE_PURGE=false \
   -e R2_DISK_CACHE_DIR=/var/cache/totvogue-images \
   -v "${IMAGE_CACHE_DIR}:/var/cache/totvogue-images" \
   --memory="$MEM_LIMIT" \
