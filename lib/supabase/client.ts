@@ -13,11 +13,26 @@ export const createClient = (): SupabaseClient => {
     return g[GLOBAL_KEY];
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
+  const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
+  const proxyUrl = (process.env.NEXT_PUBLIC_SUPABASE_PROXY_URL || '').trim();
+  const supabaseUrl = (proxyUrl || rawSupabaseUrl).replace(/\/+$/, '');
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder';
+
+  let cookieName: string | undefined;
+  if (proxyUrl) {
+    try {
+      const ref = new URL(rawSupabaseUrl).hostname.split('.')[0];
+      if (ref && ref !== 'placeholder') {
+        cookieName = `sb-${ref}-auth-token`;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
 
   const client = createBrowserClient(supabaseUrl, supabaseAnonKey, {
     isSingleton: true,
+    ...(cookieName ? { cookieOptions: { name: cookieName } } : {}),
   });
 
   g[GLOBAL_KEY] = client;

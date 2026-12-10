@@ -107,11 +107,11 @@ export function useProductFormSubmit() {
       const productPayload = {
         name: params.name.trim(),
         slug: slugify(params.slug.trim()) || params.slug.trim(),
-        sku: params.sku.trim() || undefined,
+        sku: params.sku.trim() || null,
         price: parseFloat(params.price) || 0,
-        compare_price: params.comparePrice.trim() ? parseFloat(params.comparePrice) : undefined,
+        compare_price: params.comparePrice.trim() ? parseFloat(params.comparePrice) : null,
         cost: parseFloat(params.cost) || 0,
-        category_id: params.selectedCategoryIds[0] || undefined,
+        category_id: params.selectedCategoryIds[0] || null,
 
         product_categories: params.selectedCategoryIds.map((categoryId) => ({
           product_id: params.isEdit && params.initialProduct ? params.initialProduct.id : '',
@@ -125,28 +125,28 @@ export function useProductFormSubmit() {
         is_active: params.isActive,
         enable_swatches: params.enableSwatches,
         show_swatches_on_archive: params.showSwatchesOnArchive,
-        custom_badge_id: params.customBadgeId || undefined,
+        custom_badge_id: params.customBadgeId || null,
         badge_enabled: params.badgeEnabled,
-        size_guide_id: params.sizeGuideId || undefined,
+        size_guide_id: params.sizeGuideId || null,
         frequently_bought_together_ids: params.frequentlyBoughtTogetherIds,
         flash_sale_enabled: params.flashSaleEnabled,
         flash_sale_start_date: params.flashSaleStartDate
           ? new Date(params.flashSaleStartDate).toISOString()
-          : undefined,
+          : null,
         flash_sale_end_date: params.flashSaleEndDate
           ? new Date(params.flashSaleEndDate).toISOString()
-          : undefined,
+          : null,
         flash_sale_discount_type: params.flashSaleDiscountType,
         flash_sale_discount_value: params.flashSaleDiscountValue,
         is_preorder: params.isPreorder,
         preorder_end_date: params.preorderEndDate
           ? new Date(params.preorderEndDate).toISOString()
-          : undefined,
-        preorder_dispatch_date: params.preorderDispatchDate.trim() || undefined,
-        preorder_limit: params.preorderLimit !== '' ? Number(params.preorderLimit) : undefined,
+          : null,
+        preorder_dispatch_date: params.preorderDispatchDate.trim() || null,
+        preorder_limit: params.preorderLimit !== '' ? Number(params.preorderLimit) : null,
         tags: parsedTags,
-        description: params.description.trim() || undefined,
-        short_description: params.shortDescription.trim() || undefined,
+        description: params.description.trim() || null,
+        short_description: params.shortDescription.trim() || null,
         rating: parseFloat(params.rating) || 5.0,
         reviews_count: parseInt(params.reviewsCount) || 0,
         variation_order: params.variantAxes.map((a) => a.type),

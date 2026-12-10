@@ -1,8 +1,8 @@
 'use client';
 
-import { useRef, useCallback } from 'react';
+import { useRef, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
-import type { UploadTask, UploadStage } from './useMediaManagerData';
+import type { UploadTask } from './useMediaManagerData';
 
 interface UseMediaDragAndDropUploadOptions {
   mode: 'library' | 'selector';
@@ -62,9 +62,9 @@ export function useMediaDragAndDropUpload({
       if (!isVideo && (file.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif)$/i.test(file.name)) && !file.type.includes('svg')) {
         try {
           const { compressImage } = await import('@/lib/utils/imageCompressor');
-          uploadFile = await compressImage(file, 200);
+          uploadFile = await compressImage(file, 80);
         } catch (err) {
-          console.warn('[useMediaDragAndDropUpload] Client compression fallback to original:', err);
+          console.warn('[useMediaDragAndDropUpload] Client compression failed (server will compress):', err);
         }
       }
 
@@ -143,16 +143,22 @@ export function useMediaDragAndDropUpload({
       xhr.send(form);
     });
 
+  const pumpRef = useRef<() => void>(() => {});
+
   const pump = useCallback(() => {
     while (activeRef.current < MAX_PARALLEL && queueRef.current.length > 0) {
       const task = queueRef.current.shift()!;
       activeRef.current += 1;
       uploadOne(task).finally(() => {
         activeRef.current -= 1;
-        pump();
+        pumpRef.current();
       });
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    pumpRef.current = pump;
+  }, [pump]);
 
   const enqueue = useCallback((tasks: UploadTask[]) => {
     queueRef.current.push(...tasks);

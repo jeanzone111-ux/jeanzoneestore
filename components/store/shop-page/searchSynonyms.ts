@@ -14,13 +14,20 @@ const SYNONYM_GROUPS: string[][] = [
   ['boys', 'boy', 'larkay', 'larka', 'ladka', 'ladkay'],
   ['girls', 'girl', 'larki', 'larkiyan', 'ladki', 'ladkiyan'],
   ['kids', 'kid', 'bachay', 'bachon', 'baccha', 'children', 'child', 'baby'],
-  ['frock', 'frocks', 'girls frock', 'dress'],
-  ['shirt', 'shirts', 'kameez', 'qameez'],
-  ['trouser', 'trousers', 'pant', 'pants', 'shalwar', 'pajama', 'pyjama'],
+  ['frock', 'frocks', 'girls frock', 'dress', 'dresses'],
+  ['shirt', 'shirts', 'tshirt', 't-shirt', 'polo', 'kameez', 'qameez'],
+  ['hoodie', 'hoodies', 'sweatshirt', 'sweatshirts', 'pullover', 'jumper'],
+  [
+    'trouser', 'trousers', 'pant', 'pants', 'sweatpant', 'sweatpants',
+    'jogger', 'joggers', 'trackpant', 'trackpants', 'track pant', 'track pants',
+    'pyjama', 'pyjamas', 'pajama', 'pajamas', 'shalwar', 'lower', 'bottom', 'bottoms',
+    'legging', 'leggings',
+  ],
+  ['short', 'shorts', 'knicker', 'nikkar'],
   ['shoes', 'shoe', 'joota', 'jootay', 'footwear'],
   ['coat', 'coats', 'jacket', 'jackets', 'upper'],
   ['sale', 'discount', 'offer', 'cheap', 'sasta'],
-  ['set', 'sets', 'co-ord', 'coord', 'joda', 'jora'],
+  ['set', 'sets', 'co-ord', 'coord', 'tracksuit', 'tracksuits', 'joda', 'jora'],
 ];
 
 // Build a lookup: token -> Set of all equivalent tokens (incl. itself)

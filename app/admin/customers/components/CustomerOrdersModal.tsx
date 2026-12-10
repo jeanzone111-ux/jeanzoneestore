@@ -153,6 +153,7 @@ export default function CustomerOrdersModal({
                                   alt={item.product?.name || 'Product'}
                                   onPreview={setPreviewImageUrl}
                                   className="h-12 w-12 rounded-lg flex-shrink-0"
+                                  quantity={item.quantity}
                                 />
                                 <div className="flex-1 min-w-0">
                                   <h5 className="font-bold text-gray-900 dark:text-white text-xs truncate">{item.product.name}</h5>

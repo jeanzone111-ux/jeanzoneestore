@@ -108,7 +108,7 @@ async function processStore(store) {
     let cacheRuleset = rulesets.result?.find(r => r.phase === 'http_request_cache_settings');
 
     // RULE SSOT1: rule list comes from scripts/lib/cf-cache-rules.js
-    await putCacheRules(store, cacheRuleset?.id, buildCacheRules());
+    const deployed = await putCacheRules(store, cacheRuleset?.id, buildCacheRules());
 
     // Set zone browser_cache_ttl to 0 (Respect origin) to stop clients caching HTML on device disk
     try {
@@ -130,7 +130,7 @@ async function processStore(store) {
       Store: store.name,
       ZoneId: store.zoneId,
       Status: 'DEPLOYED ✅',
-      RulesCount: standardRules.length
+      RulesCount: deployed?.result?.rules?.length ?? buildCacheRules().length
     };
   } catch (err) {
     return {

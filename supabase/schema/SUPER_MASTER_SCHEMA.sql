@@ -2709,9 +2709,10 @@ CREATE INDEX IF NOT EXISTS idx_contact_messages_status     ON public.contact_mes
 CREATE INDEX IF NOT EXISTS idx_contact_messages_deleted_at ON public.contact_messages (deleted_at);
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public insert contact_messages" ON public.contact_messages;
-CREATE POLICY "Public insert contact_messages" ON public.contact_messages FOR INSERT WITH CHECK (true);
--- reads/updates admin-only via service role (no public SELECT policy)
-GRANT INSERT ON public.contact_messages TO anon, authenticated;
+DROP POLICY IF EXISTS "no public insert contact_messages" ON public.contact_messages;
+CREATE POLICY "no public insert contact_messages" ON public.contact_messages FOR INSERT TO anon, authenticated WITH CHECK (false);
+-- reads/updates/inserts admin/server-only via service role (no public SELECT or INSERT)
+REVOKE INSERT ON public.contact_messages FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.contact_messages TO service_role;
 
 -- ============================================================================
@@ -2732,10 +2733,11 @@ CREATE INDEX IF NOT EXISTS idx_page_views_country    ON page_views (country);
 CREATE INDEX IF NOT EXISTS idx_page_views_visitor_id ON page_views (visitor_id);
 ALTER TABLE page_views ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public insert page_views" ON page_views;
-CREATE POLICY "Public insert page_views" ON page_views FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "no public insert page_views" ON public.page_views;
+CREATE POLICY "no public insert page_views" ON public.page_views FOR INSERT TO anon, authenticated WITH CHECK (false);
 DROP POLICY IF EXISTS "Admin all page_views" ON page_views;
 CREATE POLICY "Admin all page_views" ON page_views FOR ALL USING (auth.role() = 'authenticated');
-GRANT INSERT ON page_views TO anon, authenticated;
+REVOKE INSERT ON page_views FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON page_views TO service_role;
 
 CREATE OR REPLACE FUNCTION get_traffic_stats(p_start TIMESTAMPTZ, p_end TIMESTAMPTZ)

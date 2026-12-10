@@ -4,8 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingBag, Heart, User, X, Search, Truck, ChevronRight, WhatsAppIcon } from '@/components/common/Icons';
-import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
-import { formatPrice } from '@/lib/utils/whatsapp';
+import { cleanWhatsAppPhone, formatPrice } from '@/lib/utils/whatsapp';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import { NavigationItem, StoreSettings, Product } from '@/lib/types';
 import { Modal } from '@/components/common/Modal';
 import type { CustomerSession } from '@/lib/utils/customer-auth';
@@ -175,7 +175,10 @@ export function NavbarMobileDrawer({
                         {p.name}
                       </span>
                       <span className="text-[11px] font-black text-gray-900 dark:text-white">
-                        {formatPrice(p.price, settings?.currency_symbol)}
+                        {(() => {
+                          const { price, hasPriceRange } = getEffectiveProductPrice(p, settings);
+                          return `${hasPriceRange ? 'From ' : ''}${formatPrice(price, settings?.currency_symbol)}`;
+                        })()}
                       </span>
                     </Link>
                   );

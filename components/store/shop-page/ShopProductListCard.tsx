@@ -44,6 +44,7 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
           below the action buttons — avoids invalid <button> inside <a> nesting) */}
       <Link
         href={`/product/${encodeURIComponent(product.slug || '')}`}
+        prefetch={false}
         onClick={() => saveScrollPosition(product.id)}
         aria-label={product.name}
         className="absolute inset-0 z-10"

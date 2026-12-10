@@ -17,8 +17,8 @@ async function compressBitmapToWebP(
   baseName: string,
   maxKb: number
 ): Promise<File> {
-  // Allow higher resolution if we have a larger file size budget
-  const MAX_DIM = maxKb > 100 ? 2000 : 1200;
+  // Allow slightly higher dimensions only when explicitly requested
+  const MAX_DIM = maxKb > 100 ? 1600 : 1200;
 
   const srcW = source instanceof ImageBitmap ? source.width : source.naturalWidth;
   const srcH = source instanceof ImageBitmap ? source.height : source.naturalHeight;
@@ -81,10 +81,30 @@ async function compressBitmapToWebP(
     }
   }
 
-  // Absolute last resort — still return valid WebP
-  const last = await toBlob(0.10);
+  // Last-resort safeguard: step down resolution cleanly so output stays strictly <= maxKb
+  for (let extra = 0; extra < 4; extra++) {
+    cW = Math.max(80, Math.round(cW * 0.72));
+    cH = Math.max(80, Math.round(cH * 0.72));
+    const tmp = document.createElement('canvas');
+    tmp.width = cW;
+    tmp.height = cH;
+    tmp.getContext('2d')!.drawImage(canvas, 0, 0, cW, cH);
+    canvas.width = cW;
+    canvas.height = cH;
+    ctx.drawImage(tmp, 0, 0);
+    const smallBlob = await toBlob(0.5);
+    if (smallBlob && smallBlob.size / 1024 <= maxKb) {
+      const name = baseName.replace(/[^a-z0-9_\-]/gi, '_');
+      return new File([smallBlob], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
+    }
+  }
+
+  const last = await toBlob(0.18);
   const name = baseName.replace(/[^a-z0-9_\-]/gi, '_');
-  return new File([last ?? new Blob()], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
+  if (!last) {
+    throw new Error(`Unable to compress "${baseName}" into WebP under ${maxKb} KB`);
+  }
+  return new File([last], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
 }
 
 // ─── Load helpers ────────────────────────────────────────────────────────────
@@ -108,7 +128,7 @@ function loadViaImg(blob: Blob): Promise<HTMLImageElement> {
 
 // ─── Main export ─────────────────────────────────────────────────────────────
 
-export async function compressImage(file: File, maxKb: number = 50): Promise<File> {
+export async function compressImage(file: File, maxKb: number = 80): Promise<File> {
   if (typeof window === 'undefined') return file;
 
   const baseName = file.name.replace(/\.[^/.]+$/, '');

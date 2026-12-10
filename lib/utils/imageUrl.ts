@@ -9,6 +9,47 @@
  *   ignores the extra params and serves the original — graceful degradation.
  */
 
+declare global {
+  interface Window {
+    __R2_CDN_URL__?: string;
+  }
+}
+
+function getEdgeMediaCdnBase(): string {
+  if (typeof window !== 'undefined' && typeof window.__R2_CDN_URL__ === 'string') {
+    return window.__R2_CDN_URL__.trim().replace(/\/+$/, '');
+  }
+  return (
+    process.env.R2_CDN_URL ||
+    process.env.NEXT_PUBLIC_IMAGE_CDN_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+/**
+ * Rewrites `https://img.<domain>/...` media URLs to a faster regional edge
+ * media CDN worker URL (when `R2_CDN_URL` is configured at runtime), keeping
+ * canonical URLs intact inside the database and admin editors.
+ */
+export function rewriteToEdgeMediaCdn(url: string): string {
+  if (!url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url || '';
+  }
+  const cdnBase = getEdgeMediaCdnBase();
+  if (!cdnBase) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.startsWith('img.') && parsed.pathname.startsWith('/')) {
+      return `${cdnBase}${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // ignore relative or malformed URLs
+  }
+  return url;
+}
+
 export const IMAGE_PRESETS = {
   micro: { width: 80, quality: 60 },
   admin_thumb: { width: 100, quality: 70 },
@@ -28,15 +69,18 @@ export const getPresetImageUrl = (url: string, preset: ImagePreset): string => {
 
 export const getOptimizedImageUrl = (url: string, width: number, quality = 80): string => {
   if (!url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) return url || '';
+  const rewritten = rewriteToEdgeMediaCdn(url);
   try {
-    const isSupabase = url.includes('supabase.co');
-    const isRelativeStorage = url.startsWith('/storage/');
+    const isSupabase = rewritten.includes('supabase.co');
+    const isRelativeStorage = rewritten.startsWith('/storage/');
 
-    if (!isSupabase && !isRelativeStorage) return url;
+    if (!isSupabase && !isRelativeStorage) return rewritten;
+
+    const proxyBase = (process.env.NEXT_PUBLIC_SUPABASE_PROXY_URL || '').trim().replace(/\/+$/, '');
 
     if (isRelativeStorage) {
-      const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ziucrfpebpxijqhwmqre.supabase.co').replace(/\/+$/, '');
-      const pathAfterStorage = url.replace(/^\/storage\//, '');
+      const supabaseUrl = (proxyBase || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ziucrfpebpxijqhwmqre.supabase.co').replace(/\/+$/, '');
+      const pathAfterStorage = rewritten.replace(/^\/storage\//, '');
       const fullUrl = `${supabaseUrl}/storage/v1/object/public/${pathAfterStorage}`;
       const u = new URL(fullUrl);
       if (!u.searchParams.has('width')) u.searchParams.set('width', String(width));
@@ -44,13 +88,20 @@ export const getOptimizedImageUrl = (url: string, width: number, quality = 80): 
       return u.toString();
     }
 
-    const u = new URL(url);
-    if (!u.hostname.includes('supabase.co')) return url;
+    const u = new URL(rewritten);
+    if (!u.hostname.includes('supabase.co')) return rewritten;
+
+    if (proxyBase) {
+      const proxied = new URL(`${proxyBase}${u.pathname}${u.search}`);
+      if (!proxied.searchParams.has('width')) proxied.searchParams.set('width', String(width));
+      if (!proxied.searchParams.has('quality')) proxied.searchParams.set('quality', String(quality));
+      return proxied.toString();
+    }
 
     if (!u.searchParams.has('width')) u.searchParams.set('width', String(width));
     if (!u.searchParams.has('quality')) u.searchParams.set('quality', String(quality));
     return u.toString();
   } catch {
-    return url;
+    return rewritten;
   }
 };

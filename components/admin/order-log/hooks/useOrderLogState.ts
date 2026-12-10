@@ -22,6 +22,7 @@ import {
 } from '@/lib/utils/orderChime';
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 
 export interface CustomerFilter {
   id?: string;
@@ -772,6 +773,42 @@ export function useOrderLogState({
     activeTab !== 'all' ||
     (dateFilter && dateFilter !== 'today')
   );
+
+  // Pull-to-Refresh: bypass SWR cache and reload active view (search / customer / date)
+  useAdminPullRefresh(async () => {
+    invalidateOrdersCache();
+    if (searchQuery.trim()) {
+      await fetchOrdersFromApi(
+        { search: searchQuery.trim(), tab: activeTab, status: statusFilter, limit: 200 },
+        { silent: true, errorMessage: 'Failed to refresh orders' }
+      );
+      return;
+    }
+    if (selectedCustomer) {
+      await fetchOrdersFromApi(
+        {
+          customerId: selectedCustomer.id,
+          customerPhone: selectedCustomer.phone,
+          customerName: selectedCustomer.name,
+          tab: activeTab,
+          status: statusFilter,
+          limit: 200,
+        },
+        { silent: true, errorMessage: 'Failed to refresh orders' }
+      );
+      return;
+    }
+    await fetchOrdersByDate(
+      dateFilter,
+      customStartDate,
+      customEndDate,
+      currentPage,
+      rowsPerPage,
+      activeTab,
+      statusFilter,
+      true
+    );
+  });
 
   return {
     router,

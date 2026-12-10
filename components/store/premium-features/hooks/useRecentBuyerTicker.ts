@@ -27,6 +27,7 @@ export function useRecentBuyerTicker({ settings, isCheckout }: UseRecentBuyerTic
         const data = await getCachedSearchCatalog();
         setProducts(data.slice(0, 25));
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         console.error('Failed to load products for ticker:', err);
       }
     };

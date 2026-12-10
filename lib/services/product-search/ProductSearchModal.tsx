@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Search, X, ChevronRight, Package, Tag } from '@/components/common/Icons';
 import { ProductSearchResult, ProductSearchConfig } from './types';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import { highlightMatch } from './normalization';
 import { Modal } from '@/components/common/Modal';
 
@@ -53,6 +54,11 @@ export default function ProductSearchModal({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedMulti, setSelectedMulti] = useState<string[]>(selectedIds);
+  const [prevSelectedIds, setPrevSelectedIds] = useState<string[]>(selectedIds);
+  if (prevSelectedIds !== selectedIds) {
+    setPrevSelectedIds(selectedIds);
+    setSelectedMulti(selectedIds);
+  }
   const [localConfig] = useState(config);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -70,10 +76,6 @@ export default function ProductSearchModal({
       if (abortControllerRef.current) abortControllerRef.current.abort();
     };
   }, []);
-
-  useEffect(() => {
-    setSelectedMulti(selectedIds);
-  }, [selectedIds]);
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -304,9 +306,8 @@ export default function ProductSearchModal({
               {results.map((product) => {
                 const isSelected = selectedMulti.includes(product.id);
                 const img = primaryImage(product);
-                const price = product.compare_price && product.compare_price > product.price
-                  ? product.compare_price
-                  : product.price;
+                const { price, comparePrice, hasPriceRange } = getEffectiveProductPrice(product);
+                const onSale = Boolean(comparePrice && comparePrice > price);
 
                 return (
                   <button
@@ -359,11 +360,11 @@ export default function ProductSearchModal({
                     </div>
                     <div className="text-right flex-shrink-0">
                       <span className="text-xs font-black text-gray-900 dark:text-white">
-                        {formatPrice(price, 'Rs. ')}
+                        {hasPriceRange ? 'From ' : ''}{formatPrice(price, 'Rs. ')}
                       </span>
-                      {product.compare_price && product.compare_price > product.price && (
+                      {onSale && (
                         <span className="text-[10px] line-through text-gray-400 ml-1">
-                          {formatPrice(product.compare_price, 'Rs. ')}
+                          {formatPrice(comparePrice, 'Rs. ')}
                         </span>
                       )}
                     </div>

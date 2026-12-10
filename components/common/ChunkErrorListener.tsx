@@ -3,12 +3,26 @@
 import { useEffect } from 'react';
 
 const RELOAD_TS_KEY = 'chunk_listener_last_reload_at';
-const RELOAD_COOLDOWN_MS = 15_000;
+const RELOAD_COUNT_KEY = 'chunk_listener_reload_count';
+const RELOAD_COOLDOWN_MS = 120_000; // 2 minutes minimum gap
+const MAX_AUTO_RELOADS_PER_SESSION = 1; // Never trap user in an infinite auto-reload loop
 
 export default function ChunkErrorListener() {
   useEffect(() => {
     const triggerSafeReload = (reasonLabel: string) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+
       try {
+        const count = Number(sessionStorage.getItem(RELOAD_COUNT_KEY) || '0');
+        if (count >= MAX_AUTO_RELOADS_PER_SESSION) {
+          console.warn('[ChunkErrorListener] Max auto-reloads reached for session, skipping reload:', reasonLabel);
+          return;
+        }
         const last = Number(sessionStorage.getItem(RELOAD_TS_KEY) || '0');
         const now = Date.now();
         if (now - last < RELOAD_COOLDOWN_MS) {
@@ -16,11 +30,27 @@ export default function ChunkErrorListener() {
           return;
         }
         sessionStorage.setItem(RELOAD_TS_KEY, String(now));
+        sessionStorage.setItem(RELOAD_COUNT_KEY, String(count + 1));
       } catch {
         // ignore sessionStorage blocks
       }
-      console.warn('[ChunkErrorListener] Reloading after deploy chunk/CSS mismatch:', reasonLabel);
+      console.warn('[ChunkErrorListener] Reloading once after genuine deploy chunk mismatch:', reasonLabel);
       window.location.reload();
+    };
+
+    const verifyAssetMissingAndReload = async (assetUrl: string, kind: string) => {
+      if (!assetUrl || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      try {
+        const res = await fetch(assetUrl, { method: 'HEAD', cache: 'no-store' });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        // Only auto-reload if server genuinely returns 404/410 or HTML fallback instead of JS/CSS.
+        // Do NOT reload on transient client/network aborts (when HEAD returns 200 or throws offline).
+        if (res.status === 404 || res.status === 410 || ct.includes('text/html')) {
+          triggerSafeReload(`${kind} (${res.status}): ${assetUrl}`);
+        }
+      } catch {
+        // Network disconnect / abort / extension block — never auto-reload on transient network failure
+      }
     };
 
     const handleChunkError = (message?: string) => {
@@ -43,14 +73,14 @@ export default function ChunkErrorListener() {
       if (target instanceof HTMLScriptElement) {
         const src = target.src || '';
         if (src.includes('/_next/static/')) {
-          triggerSafeReload(`Script asset 404/MIME error: ${src}`);
+          void verifyAssetMissingAndReload(src, 'Script asset missing');
           return;
         }
       }
       if (target instanceof HTMLLinkElement && target.rel === 'stylesheet') {
         const href = target.href || '';
         if (href.includes('/_next/static/')) {
-          triggerSafeReload(`Stylesheet asset 404/MIME error: ${href}`);
+          void verifyAssetMissingAndReload(href, 'Stylesheet asset missing');
           return;
         }
       }

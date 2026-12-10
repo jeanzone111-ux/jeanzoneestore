@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import { getAdminCustomers } from '@/lib/services/customers';
 import { getWhatsAppSubscribers } from '@/lib/services/sections';
 import { getOrdersByCustomerId } from '@/lib/services/orders';
@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import {
   CustomerRecord,
   CustomerStats,
@@ -33,25 +34,28 @@ function AdminCustomersPageInner() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        const [buyersData, leadsData] = await Promise.all([
-          getAdminCustomers(),
-          getWhatsAppSubscribers()
-        ]);
-        setCustomers(buyersData);
-        setLeads(leadsData);
-      } catch (err) {
-        console.error('Failed to load data:', err);
-        toast.error('Failed to load customer or leads data.');
-      } finally {
-        setLoading(false);
-      }
+  const loadData = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      const [buyersData, leadsData] = await Promise.all([
+        getAdminCustomers(),
+        getWhatsAppSubscribers()
+      ]);
+      setCustomers(buyersData);
+      setLeads(leadsData);
+    } catch (err) {
+      console.error('Failed to load data:', err);
+      toast.error('Failed to load customer or leads data.');
+    } finally {
+      if (!silent) setLoading(false);
     }
-    loadData();
   }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useAdminPullRefresh(() => loadData(true));
 
   const handleViewOrders = async (customer: CustomerRecord) => {
     setSelectedCustomer(customer);

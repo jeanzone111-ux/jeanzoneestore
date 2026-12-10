@@ -2,6 +2,7 @@ import { getEmailTemplate } from '@/lib/services/emailTemplates';
 import { getAdminSettings } from '@/lib/services/settings';
 import { buildVariables, replaceVariables, renderOrderItemsTable, type EmailVariableData } from './variables';
 import { getDefaultTemplate } from './defaults/getDefaultTemplate';
+import { resolveEmailTheme } from './theme';
 import { sendEmail } from './sendEmail';
 import type { CartItem, StoreSettings } from '@/lib/types';
 
@@ -61,7 +62,8 @@ export async function sendTemplatedEmail(
       variables.order_items_html = renderOrderItemsTable(
         data.order.items as CartItem[],
         settings.currency_symbol,
-        variables.site_url
+        variables.site_url,
+        resolveEmailTheme(settings)
       );
     }
 

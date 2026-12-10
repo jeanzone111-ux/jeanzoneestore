@@ -66,6 +66,7 @@ export function CircularCategoriesSection({ section, refEntities = [] }: Circula
                   alt={item.title || 'Category'}
                   fill
                   unoptimized
+                  loading="lazy"
                   sizes={`${itemSize}px`}
                   className="object-cover transition-transform duration-300 group-hover:scale-110"
                 />

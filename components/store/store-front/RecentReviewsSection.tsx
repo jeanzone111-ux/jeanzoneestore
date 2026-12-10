@@ -10,6 +10,7 @@ import { SectionWrapper } from './SectionWrapper';
 import { Check, Package, ArrowRight } from '@/components/common/Icons';
 import ReviewImageLightbox, { ReviewLightboxData } from '@/app/(store)/reviews/components/ReviewImageLightbox';
 import { getReviewInitials, getReviewAvatarColor } from '@/lib/utils/reviewAvatar';
+import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 
 interface RecentReviewsSectionProps {
   section: HomepageSection;
@@ -184,9 +185,11 @@ export function RecentReviewsSection({
                           <span className="relative w-8 h-8 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 border border-gray-200/50 dark:border-gray-700/50">
                             {review.productImage ? (
                               <Image
-                                src={review.productImage}
+                                src={getPresetImageUrl(review.productImage, 'micro')}
                                 alt={review.productName || 'Product'}
                                 fill
+                                unoptimized
+                                loading="lazy"
                                 className="object-cover group-hover:scale-105 transition-transform"
                                 sizes="32px"
                               />
@@ -238,9 +241,11 @@ export function RecentReviewsSection({
                           aria-label={`View photo ${imgIdx + 1} by ${review.customer_name}`}
                         >
                           <Image
-                            src={imgUrl}
+                            src={getPresetImageUrl(imgUrl, 'card')}
                             alt={`Review by ${review.customer_name} - ${imgIdx + 1}`}
                             fill
+                            unoptimized
+                            loading="lazy"
                             sizes="96px"
                             className="object-cover"
                           />

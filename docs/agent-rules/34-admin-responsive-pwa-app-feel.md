@@ -127,3 +127,17 @@ Before completing any UI change in Admin/POS:
    - Admin **Orders** and **Abandoned Carts** detail views (`OrderDetailCanvas`, `OrderCustomerCard`, `AbandonedCartDetailCanvas`) MUST always share the exact same layout, semantic field color-coding, Copy controls, timeline/notes editing, and quick actions via shared SSOT components (`StructuredNotesList`, `AdminCustomerInfoBody`).
    - Never add a Copy button, highlight, badge, or field layout to only one of them — any Customer, Notes, Address, Timeline, or Item display improvement MUST apply identically to both Orders and Abandoned Carts via the shared component.
 
+---
+
+## 12. Admin PWA Pull-to-Refresh Standard (RULE PWA4 — MANDATORY SSOT)
+1. **Top-Scroll Native Pull-to-Refresh Gesture (`AdminPullToRefresh`)**:
+   - When an admin user is at the top of the Admin scroll container (`#admin-main-content`, `scrollTop <= 1`) on mobile/PWA/touch screens and swipes downward beyond threshold (`60px`), an elastic top pull tray reveals a smooth loading spinner pill (`Pull to refresh` → `Release to refresh` → `Refreshing...`) and triggers a live refresh of the active page data + admin header/sidebar counts.
+2. **Single Shared Architecture (`components/admin/layout/AdminPullToRefresh.tsx` + `lib/utils/adminPullRefresh.ts`)**:
+   - Mounted once inside `app/admin/AdminClientLayout.tsx` on `<main id="admin-main-content">` (`onRefresh={() => router.refresh()}` + `triggerAdminPullRefresh()`). Never hand-roll per-page touch-pull handlers.
+   - Server-rendered admin pages/lists (such as `ProductList`, `InventoryManager`, `OrderLog`) MUST sync updated `initial*` props when `router.refresh()` executes so newly fetched server data reflects immediately without a hard browser reload.
+   - Client-fetched admin pages & tabs (`Orders` via `useOrderLogState`, `Abandoned Carts`, `Customers`, `Reviews`, `Messages`, `Leads`, etc.) MUST register silent refetch callbacks via `useAdminPullRefresh(handler)` so active filters/tabs reload fresh data cleanly without flashing blank skeletons.
+3. **Gesture Conflict & Safety Guards**:
+   - MUST NOT activate when scrolled down (`scrollTop > 1`), inside open modals/drawers/dialogs (`[role="dialog"]`, `[aria-modal="true"]`), inside nested scrolled containers, on horizontal swipes (tabs/carousels), or inside text inputs/drag handles.
+   - Minimum visual spin time (`450ms`) + safety timeout (`10s`) guarantee the spinner never flickers away unreadably or hangs indefinitely.
+
+

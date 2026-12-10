@@ -1,5 +1,6 @@
 import type { Product, StoreSettings } from '@/lib/types';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import { extractColorsFromName } from '@/lib/utils/swatch';
 import type { CardProduct } from './types';
 
@@ -7,11 +8,12 @@ const fallbackPlaceholder = 'data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'htt
 
 export function toCardProduct(product: Product, settings?: StoreSettings | null): CardProduct {
   const activeVariants = product.variants.filter((variant) => variant.active);
-  const defaultIndex = Math.max(0, (settings?.default_variant_index || 1) - 1);
-  const defaultVariant = activeVariants[defaultIndex] || activeVariants[0];
-  const activePrices = activeVariants.map((variant) => variant.price).filter((price): price is number => typeof price === 'number' && price > 0);
-  const minPrice = activePrices.length > 0 ? Math.min(...activePrices) : product.price;
-  const maxPrice = activePrices.length > 0 ? Math.max(...activePrices) : product.price;
+  const {
+    price: effectivePrice,
+    comparePrice: effectiveComparePrice,
+    minPrice,
+    maxPrice,
+  } = getEffectiveProductPrice(product, settings);
   const uniqueColorVariants = activeVariants
     .filter((variant) => Boolean(variant.color))
     .reduce<typeof activeVariants>((acc, variant) => {
@@ -49,9 +51,6 @@ export function toCardProduct(product: Product, settings?: StoreSettings | null)
     .filter(Boolean);
   const combinedImages = Array.from(new Set([primaryImage, secondaryImage, ...galleryUrls, ...variantUrls].filter(Boolean) as string[]));
   const allImages = combinedImages.length > 0 ? combinedImages : ([primaryImage, secondaryImage].filter(Boolean) as string[]);
-
-  const effectivePrice = defaultVariant?.price && defaultVariant.price > 0 ? defaultVariant.price : product.price;
-  const effectiveComparePrice = defaultVariant?.compare_price && defaultVariant.compare_price > 0 ? defaultVariant.compare_price : product.compare_price;
 
   const badgesList: import('./types').CardBadgeItem[] = [];
 

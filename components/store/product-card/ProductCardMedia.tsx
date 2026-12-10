@@ -27,8 +27,15 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
   isVariantSelected = false,
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
+  const [mountSecondary, setMountSecondary] = useState(false);
   const prevImageRef = useRef(activeImage);
   const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!secondImage || mountSecondary) return;
+    const t = setTimeout(() => setMountSecondary(true), 1200);
+    return () => clearTimeout(t);
+  }, [secondImage, mountSecondary]);
 
   useEffect(() => {
     if (prevImageRef.current !== activeImage) {
@@ -68,7 +75,7 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
         onLoad={() => setIsLoaded(true)}
         onError={() => setIsLoaded(true)}
       />
-      {showSecond && secondImage && (
+      {showSecond && mountSecondary && secondImage && (
         <Image
           src={secondImage}
           alt={`${productName} alternate`}
@@ -76,8 +83,10 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
           unoptimized
           sizes="(max-width: 768px) 50vw, 25vw"
           className={`${fitClass} absolute inset-0 pointer-events-none hover-fade-in`}
-          priority={priority}
-          loading={priority ? undefined : 'lazy'}
+          priority={false}
+          loading="lazy"
+          decoding="async"
+          fetchPriority="low"
         />
       )}
     </>

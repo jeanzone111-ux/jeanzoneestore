@@ -45,6 +45,8 @@ export function PromoBannerSection({ section }: PromoBannerSectionProps) {
             <img
               src={getPresetImageUrl(desktopImage, 'hero')}
               alt={section.title || 'Promo Banner'}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover select-none pointer-events-none absolute inset-0 z-0"
             />
           </picture>
@@ -211,10 +213,11 @@ export function CategoryGridSection({ section, refEntities = [] }: CategoryGridS
             className={`group relative block overflow-hidden border border-gray-200 dark:border-gray-800 shadow-xs hover:shadow-md cursor-pointer bg-gray-100 dark:bg-gray-900 ${aspectClass}`}
           >
             <Image
-              src={item.imageUrl || ''}
+              src={getPresetImageUrl(item.imageUrl || '', 'banner')}
               alt={item.title || 'Category'}
               fill
               unoptimized
+              loading="lazy"
               sizes="(max-width: 768px) 50vw, 25vw"
               className="object-cover transition-transform duration-500 group-hover:scale-105"
             />
@@ -291,7 +294,7 @@ export function SocialFeedSection({ section, activeSettings, isPreview }: Social
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 mb-6 border border-dashed border-gray-300 dark:border-gray-700 rounded-3xl bg-gray-50 dark:bg-white/5 flex flex-col items-center justify-center text-center space-y-2 min-h-[150px]">
           <Eye className="h-6 w-6 text-gray-400" />
           <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Social Feed Hidden on Homepage</p>
-          <p className="text-[10px] text-gray-400 font-semibold max-w-xs">Enable "Show on Homepage" in Social Feed settings.</p>
+          <p className="text-[10px] text-gray-400 font-semibold max-w-xs">Enable &ldquo;Show on Homepage&rdquo; in Social Feed settings.</p>
         </div>
       );
     }

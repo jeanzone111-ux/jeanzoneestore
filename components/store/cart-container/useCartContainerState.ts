@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { validateCouponCode } from '@/lib/services/coupons';
 import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { getClientSiteUrl } from '@/lib/site-url';
+import { invalidateClientSearchCatalog } from '@/lib/services/product-search/catalog-cache';
 import { resolveShippingZone, resolveZoneShippingCost } from '@/lib/utils/shipping-zones';
 import { useCartTimer } from './hooks/useCartTimer';
 import { useCartMethods } from './hooks/useCartMethods';
@@ -48,7 +49,8 @@ export function useCartContainerState(
 
   const [submitError, setSubmitError] = useState<{ message: string; whatsappFallbackUrl?: string } | null>(null);
   const idempotencyKeyRef = useRef<string>('');
-  const checkoutRenderedAtRef = useRef<number>(Date.now());
+  const checkoutRenderedAtRef = useRef<number>(0);
+  const lastStockCheckAtRef = useRef<number>(0);
   const [honeypot, setHoneypot] = useState('');
 
   useEffect(() => {
@@ -77,7 +79,7 @@ export function useCartContainerState(
     }
   }, [view]);
 
-  // Live DB stock sync on mount and when entering checkout (catches sold-out items before submit)
+  // Live DB stock sync on mount, view switch, and tab focus (catches sold-out items before submit)
   const applyStockIssuesToCart = (cartItems: CartItem[], issues: ClientStockIssue[]) => {
     const removedNames: string[] = [];
     const adjustedNames: string[] = [];
@@ -86,9 +88,10 @@ export function useCartContainerState(
       const matching = cartItems.filter((it) => {
         if (it.product?.id !== issue.productId) return false;
         if (issue.variantId) {
-          return it.selected_variant?.id === issue.variantId;
+          if (it.selected_variant?.id) return it.selected_variant.id === issue.variantId;
+          if (issue.size && it.selected_variant?.size) return it.selected_variant.size === issue.size;
         }
-        return true;
+        return !issue.variantId || !it.selected_variant;
       });
       const label = issue.size ? `${issue.productName} (${issue.size})` : issue.productName;
       for (const it of matching) {
@@ -102,7 +105,8 @@ export function useCartContainerState(
       }
     }
 
-    return { removedNames, adjustedNames };
+    const remainingCount = useCartStore.getState().items.length;
+    return { removedNames, adjustedNames, remainingCount };
   };
 
   useEffect(() => {
@@ -122,25 +126,55 @@ export function useCartContainerState(
     if (items.length === 0 || (view !== 'cart' && view !== 'checkout')) return;
 
     let cancelled = false;
-    fetch('/api/cart/validate-stock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ok?: boolean; stockIssues?: ClientStockIssue[] } | null) => {
-        if (cancelled || !data || !Array.isArray(data.stockIssues) || data.stockIssues.length === 0) return;
-        const { removedNames, adjustedNames } = applyStockIssuesToCart(items, data.stockIssues);
-        if (removedNames.length > 0) {
-          toast.warning(`Removed sold-out item: ${removedNames.join(', ')}`);
-        } else if (adjustedNames.length > 0) {
-          toast.info(`Updated quantity for: ${adjustedNames.join(', ')}`);
-        }
+    const runLiveStockSync = (force = false) => {
+      const currentItems = useCartStore.getState().items;
+      if (currentItems.length === 0) return;
+      const now = Date.now();
+      if (!force && now - lastStockCheckAtRef.current < 4000) return;
+      lastStockCheckAtRef.current = now;
+
+      fetch('/api/cart/validate-stock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: currentItems }),
       })
-      .catch(() => {});
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { ok?: boolean; stockIssues?: ClientStockIssue[] } | null) => {
+          if (cancelled || !data || !Array.isArray(data.stockIssues) || data.stockIssues.length === 0) return;
+          invalidateClientSearchCatalog();
+          const { removedNames, adjustedNames, remainingCount } = applyStockIssuesToCart(
+            useCartStore.getState().items,
+            data.stockIssues
+          );
+          if (removedNames.length > 0 && remainingCount === 0) {
+            toast.error(`Sorry! ${removedNames.join(', ')} is now sold out and was removed from your cart.`, { duration: 6000 });
+            if (view === 'checkout') {
+              setSubmitError(null);
+              setLocalView('cart');
+              router.replace('/cart');
+            }
+          } else if (removedNames.length > 0 || adjustedNames.length > 0) {
+            const notes: string[] = [];
+            if (removedNames.length > 0) notes.push(`Sold out & removed: ${removedNames.join(', ')}`);
+            if (adjustedNames.length > 0) notes.push(`Quantity updated: ${adjustedNames.join(', ')}`);
+            toast.warning(notes.join(' · '), { duration: 6000 });
+          }
+        })
+        .catch(() => {});
+    };
+
+    runLiveStockSync(true);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') runLiveStockSync(false);
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
 
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
@@ -274,10 +308,16 @@ export function useCartContainerState(
         if (stock <= 0) {
           toast.error(`"${it.product.name}" is sold out and has been removed.`);
           removeItem(it.id);
+          invalidateClientSearchCatalog();
+          if (useCartStore.getState().items.length === 0) {
+            setSubmitError(null);
+            setLocalView('cart');
+            router.replace('/cart');
+          }
           return;
         }
         if (it.quantity > stock) {
-          toast.error(`"${it.product.name}" has only ${stock} available. Cart adjusted.`);
+          toast.warning(`"${it.product.name}" has only ${stock} available. Cart adjusted — tap Confirm Order to proceed.`);
           updateQuantity(it.id, stock);
           return;
         }
@@ -378,22 +418,38 @@ export function useCartContainerState(
       };
 
       if (checkoutRes.status === 409 && checkoutJson.code === 'INSUFFICIENT_STOCK' && Array.isArray(checkoutJson.stockIssues)) {
-        const { removedNames, adjustedNames } = applyStockIssuesToCart(items, checkoutJson.stockIssues);
+        invalidateClientSearchCatalog();
+        const { removedNames, adjustedNames, remainingCount } = applyStockIssuesToCart(
+          items,
+          checkoutJson.stockIssues
+        );
         idempotencyKeyRef.current =
           typeof crypto !== 'undefined' && crypto.randomUUID
             ? crypto.randomUUID()
             : Math.random().toString(36).substring(2);
 
+        // Never render the scary "Order Needs Attention / failed" fallback card for sold-out stock updates.
+        setSubmitError(null);
+
+        if (remainingCount === 0) {
+          const soldList = removedNames.length > 0 ? removedNames.join(', ') : 'The selected item(s)';
+          toast.error(`Sorry! ${soldList} just went out of stock and was removed from your cart.`, {
+            duration: 6000,
+          });
+          setLocalView('cart');
+          router.replace('/cart');
+          return;
+        }
+
         const parts: string[] = [];
         if (removedNames.length > 0) parts.push(`Sold out & removed: ${removedNames.join(', ')}`);
-        if (adjustedNames.length > 0) parts.push(`Adjusted quantity: ${adjustedNames.join(', ')}`);
+        if (adjustedNames.length > 0) parts.push(`Quantity updated: ${adjustedNames.join(', ')}`);
         const stockMsg =
           parts.length > 0
-            ? `${parts.join('. ')}. Tap Confirm Order again to place your remaining items.`
-            : checkoutJson.error || 'Some items in your cart are out of stock.';
+            ? `${parts.join(' · ')}. Your cart & total have been updated — tap Confirm Order to proceed.`
+            : checkoutJson.error || 'Cart updated to match live stock. Tap Confirm Order to proceed.';
 
-        setSubmitError({ message: stockMsg });
-        toast.warning(stockMsg, { duration: 6000 });
+        toast.warning(stockMsg, { duration: 7000 });
         return;
       }
 
@@ -497,7 +553,9 @@ export function useCartContainerState(
       }
 
       clearCart();
+      invalidateClientSearchCatalog();
       router.replace('/cart?step=success');
+      router.refresh();
 
       // WhatsApp Redirect (fast 150ms transition)
       if (settings.enable_whatsapp_redirect !== false) {

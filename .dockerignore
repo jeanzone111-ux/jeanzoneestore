@@ -1,0 +1,14 @@
+.git
+.github
+.next
+.open-next
+.vercel
+node_modules
+env-backups
+.env*
+!.env.example
+worker-config
+scratch
+docs
+*.log
+.DS_Store

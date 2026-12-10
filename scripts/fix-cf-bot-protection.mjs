@@ -54,19 +54,30 @@ async function cfFetch(token, path, method = 'GET', body = null) {
   return res.json();
 }
 
-// Known scanner IPs from analytics + common bad user agents
+// Known scanner IPs + heavy AI/SEO scraper bots that drain Free Vercel CPU
 const WAF_RULE_DESC = 'block-scanners-bots-v1';
 const WAF_EXPR = [
-  '(ip.src eq 45.148.10.247)',           // Netherlands scanner from analytics
-  '(ip.src eq 153.117.67.203)',          // Known scanner
+  '(ip.src eq 45.148.10.247)',
+  '(ip.src eq 153.117.67.203)',
   '(http.user_agent contains "zgrab")',
   '(http.user_agent contains "masscan")',
   '(http.user_agent contains "nmap")',
   '(http.user_agent contains "sqlmap")',
   '(http.user_agent contains "nikto")',
   '(http.user_agent contains "nuclei")',
-  '(http.user_agent eq "")',             // Empty UA = bot
-  '(http.request.uri.path eq "/.well-known/acme-challenge/ping")',  // Fake health pings
+  '(http.user_agent contains "Bytespider")',
+  '(http.user_agent contains "CCBot")',
+  '(http.user_agent contains "Diffbot")',
+  '(http.user_agent contains "AhrefsBot")',
+  '(http.user_agent contains "SemrushBot")',
+  '(http.user_agent contains "MJ12bot")',
+  '(http.user_agent contains "DotBot")',
+  '(http.user_agent contains "BLEXBot")',
+  '(http.user_agent contains "DataForSeoBot")',
+  '(http.user_agent contains "GPTBot")',
+  '(http.user_agent contains "ClaudeBot")',
+  '(http.user_agent eq "")',
+  '(http.request.uri.path eq "/.well-known/acme-challenge/ping")',
 ].join(' or ');
 
 async function fixStore({ name, token, zoneId }) {
@@ -77,28 +88,25 @@ async function fixStore({ name, token, zoneId }) {
   if (bf.success) console.log(`  ✅ Bot Fight Mode: ON`);
   else console.log(`  ⚠️  Bot Fight Mode: ${bf.errors?.[0]?.message || 'skipped (plan limit)'}`);
 
-  // 2. WAF Rule — delete old + create fresh (idempotent)
+  // 2. WAF Rule via modern Rulesets API (idempotent)
   try {
-    const existing = await cfFetch(token, `/zones/${zoneId}/firewall/rules?per_page=100`);
-    const old = existing.result?.find(r => r.description === WAF_RULE_DESC);
-    if (old) {
-      await cfFetch(token, `/zones/${zoneId}/firewall/rules?id=${old.id}`, 'DELETE');
-      if (old.filter?.id) await cfFetch(token, `/zones/${zoneId}/filters/${old.filter.id}`, 'DELETE');
-    }
-
-    // Create new filter
-    const filterRes = await cfFetch(token, `/zones/${zoneId}/filters`, 'POST', [
-      { expression: WAF_EXPR, description: WAF_RULE_DESC }
-    ]);
-    if (!filterRes.success) throw new Error(filterRes.errors?.[0]?.message);
-    const filterId = filterRes.result?.[0]?.id;
-
-    // Create rule
-    const ruleRes = await cfFetch(token, `/zones/${zoneId}/firewall/rules`, 'POST', [
-      { action: 'block', filter: { id: filterId }, description: WAF_RULE_DESC }
-    ]);
-    if (ruleRes.success) console.log(`  ✅ WAF scanner block rule deployed`);
-    else console.log(`  ⚠️  WAF rule: ${ruleRes.errors?.[0]?.message}`);
+    const wafRes = await cfFetch(
+      token,
+      `/zones/${zoneId}/rulesets/phases/http_request_firewall_custom/entrypoint`,
+      'PUT',
+      {
+        rules: [
+          {
+            description: WAF_RULE_DESC,
+            expression: WAF_EXPR,
+            action: 'block',
+            enabled: true,
+          },
+        ],
+      }
+    );
+    if (wafRes.success) console.log(`  ✅ WAF scanner & scraper block rule deployed`);
+    else console.log(`  ⚠️  WAF rule: ${wafRes.errors?.[0]?.message}`);
   } catch (e) {
     console.log(`  ⚠️  WAF: ${e.message}`);
   }

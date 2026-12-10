@@ -11,6 +11,7 @@ import {
   type ContactMessage,
 } from '@/lib/services/contact-messages';
 import { toast } from 'sonner';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import { buildAdminContactReplyEmailURL } from '@/lib/utils/whatsapp';
 
 export default function AdminMessagesPage() {
@@ -19,18 +20,20 @@ export default function AdminMessagesPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  const load = async () => {
+  const load = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setMessages(await getContactMessages());
     } catch {
       toast.error('Failed to load messages.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => { load(); }, []);
+
+  useAdminPullRefresh(() => load(true));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

@@ -42,6 +42,7 @@ export default function OrderItemCard({
           alt={item.product?.name || 'Product'}
           onPreview={(url) => onPreviewImage?.(url)}
           className="h-14 w-14 rounded-xl flex-shrink-0"
+          quantity={item.quantity}
         />
         
         <div className="flex-1 min-w-0">

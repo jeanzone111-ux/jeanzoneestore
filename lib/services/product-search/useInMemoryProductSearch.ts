@@ -33,6 +33,7 @@ export function productToSearchResult(product: Product): ProductSearchResult {
     images: product.images || [],
     variants: product.variants || [],
     category: product.category!,
+    product_categories: product.product_categories,
     tags: product.tags || [],
     is_active: product.is_active,
     is_featured: product.is_featured,

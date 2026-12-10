@@ -145,10 +145,11 @@ Verified 2026-10. ALL media uploads go through a single system — never a bespo
 - **Mode B (Legacy Vercel Free Mode)**:
   - Vercel Serverless + Supabase Storage `product-images` bucket. Only used when explicitly selected by the user for free-tier setups without R2.
 
-## RULE S11 — Mandatory WebP Conversion & Zero Silent Fallback
-- **Universal WebP Enforcement**: Every single uploaded image (PNG, JPEG, HEIC, WebP) must undergo server/client compression to WebP (target ≤80KB, max dimension 1600px, quality 80–85).
+## RULE S11 — Mandatory WebP Conversion & Zero Silent Fallback (Hard Max ≤100 KB SSOT)
+- **SSOT Server Compression Engine (`lib/platform/imageOptimize.ts`)**: Every image upload, media library drag-and-drop (`/api/media/upload`, `lib/uploadImageServer.ts`), `/api/upload-image`, thumbnail cache (`/api/cache-thumbnail`), catalog import (`app/api/products/import/helpers.ts` `ensureWebPBuffer`), and listing CLI (`scripts/store-list-product.cjs`) MUST pass through `compressImageBufferToWebp` (iterative quality & resolution scaling: target **≤80 KB**, hard cap **≤100 KB**, max dimension `1200px`). Even if an input file is already `.webp`, any file exceeding `80 KB` or `1200px` is re-compressed cleanly.
+- **Client Compression Parity (`lib/utils/imageCompressor.ts`)**: Browser uploads (`useMediaDragAndDropUpload.ts`, `lib/uploadImage.ts`, `lib/services/storage.ts`) MUST target **≤80 KB** WebP (`maxKb = 80`, never `200`).
 - **Favicons Exception**: Favicons convert to PNG ≤128px.
-- **Zero Silent Fallback**: If Sharp conversion fails or image encoding encounters an error, the system must throw a clear, visible error toast instead of silently uploading uncompressed 2MB+ PNGs.
+- **Zero Silent Fallback**: Never silently store uncompressed 2MB+ PNGs/JPEGs or >100 KB images when Sharp/canvas fails or on Edge runtimes (`compressImageBufferToWebp` rejects any non-WebP or >100 KB buffer with an explicit error); and under Mode A R2, client/server code never falls back to Supabase Storage.
 
 ## RULE S12 — Cross-Platform Catalog Import/Export & Media Isolation (Mode A R2 ↔ Mode B Supabase Storage)
 - **Zero External Hotlinks on Catalog Import**: When importing products (whether from another store on Mode A R2, Mode B Supabase, or external sources), media files (product images, variant images, category images) must **never remain hotlinked to the old store**. Every external media file must be fetched, verified/converted to WebP, uploaded into the target store's own active storage (R2 on Mode A, Supabase Storage on Mode B), and registered in `media_library` with the target store's own public URL.

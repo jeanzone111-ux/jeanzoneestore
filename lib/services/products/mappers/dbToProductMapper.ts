@@ -1,23 +1,24 @@
 import { Product, ProductImage, ProductVariant, ProductModifier, Category, ProductCategoryRelation } from '@/lib/types';
 import { DBProductRow, DBProductImage, DBProductVariant, DBProductModifier } from './types';
 
-export const mapProduct = (row: DBProductRow): Product => {
+function mapProductInternal(row: DBProductRow, light = false): Product {
   const images: ProductImage[] = (row.product_images ?? []).map((img: DBProductImage) => ({
     id: img.id,
-    product_id: img.product_id,
+    product_id: light ? '' : (img.product_id || row.id),
     url: img.url,
     alt: img.alt || undefined,
     sort_order: img.sort_order || 0,
     is_primary: img.is_primary ?? false,
-    size: img.size || undefined,
-    mime_type: img.mime_type || undefined,
-    created_at: img.created_at
+    ...(light ? {} : { size: img.size || undefined, mime_type: img.mime_type || undefined }),
+    created_at: light ? '' : (img.created_at || ''),
   })).sort((a: ProductImage, b: ProductImage) => a.sort_order - b.sort_order)
     .map((img, idx) => ({ ...img, is_primary: idx === 0 }));
 
-  const variants: ProductVariant[] = (row.product_variants ?? []).map((v: DBProductVariant) => ({
+  const variants: ProductVariant[] = (row.product_variants ?? [])
+    .filter((v: DBProductVariant) => !light || v.active !== false)
+    .map((v: DBProductVariant) => ({
     id: v.id,
-    product_id: v.product_id,
+    product_id: light ? '' : (v.product_id || row.id),
     color: v.color || undefined,
     size: v.size || undefined,
     material: v.material || undefined,
@@ -29,10 +30,11 @@ export const mapProduct = (row: DBProductRow): Product => {
     stock: v.stock || 0,
     sku: v.sku || undefined,
     image_url: v.image_url || undefined,
-    show_image_swatch: v.show_image_swatch ?? false,
+    ...(light
+      ? (v.show_image_swatch ? { show_image_swatch: true } : {})
+      : { show_image_swatch: v.show_image_swatch ?? false, inventory_threshold: v.inventory_threshold || 0 }),
     active: v.active ?? true,
     sort_order: v.sort_order || 0,
-    inventory_threshold: v.inventory_threshold || 0
   })).sort((a: ProductVariant, b: ProductVariant) => a.sort_order - b.sort_order);
 
   const modifiers: ProductModifier[] = (row.product_modifiers ?? []).map((m: DBProductModifier) => ({
@@ -48,28 +50,36 @@ export const mapProduct = (row: DBProductRow): Product => {
     id: row.categories.id,
     name: row.categories.name,
     slug: row.categories.slug,
-    description: row.categories.description || undefined,
-    image_url: row.categories.image_url || undefined,
+    ...(light
+      ? {}
+      : {
+          description: row.categories.description || undefined,
+          image_url: row.categories.image_url || undefined,
+        }),
     sort_order: row.categories.sort_order || 0,
     active: row.categories.active ?? true,
-    created_at: row.categories.created_at,
-    updated_at: row.categories.updated_at
+    created_at: light ? '' : (row.categories.created_at || ''),
+    updated_at: light ? '' : (row.categories.updated_at || '')
   } : undefined;
 
   const product_categories: ProductCategoryRelation[] = (row.product_categories ?? []).map((pc) => ({
-    product_id: pc.product_id,
+    product_id: light ? '' : (pc.product_id || row.id),
     category_id: pc.category_id,
     position: typeof pc.position === 'number' ? pc.position : null,
     category: pc.categories ? {
       id: pc.categories.id,
       name: pc.categories.name,
       slug: pc.categories.slug,
-      description: pc.categories.description || undefined,
-      image_url: pc.categories.image_url || undefined,
+      ...(light
+        ? {}
+        : {
+            description: pc.categories.description || undefined,
+            image_url: pc.categories.image_url || undefined,
+          }),
       sort_order: pc.categories.sort_order || 0,
       active: pc.categories.active ?? true,
-      created_at: pc.categories.created_at,
-      updated_at: pc.categories.updated_at
+      created_at: light ? '' : (pc.categories.created_at || ''),
+      updated_at: light ? '' : (pc.categories.updated_at || '')
     } : undefined
   }));
 
@@ -126,16 +136,24 @@ export const mapProduct = (row: DBProductRow): Product => {
     modifiers,
     rating: row.rating ? parseFloat(row.rating.toString()) : undefined,
     reviews_count: row.reviews_count !== null && row.reviews_count !== undefined ? row.reviews_count : undefined,
+    ...(light
+      ? {}
+      : {
+          meta_sync_status: (row.meta_sync_status as Product['meta_sync_status']) || 'pending',
+          meta_sync_error: row.meta_sync_error || undefined,
+          meta_last_synced_at: row.meta_last_synced_at || undefined,
+          inventory_threshold: row.inventory_threshold || 0,
+        }),
     sales_count: row.sales_count !== null && row.sales_count !== undefined ? Number(row.sales_count) : 0,
-    meta_sync_status: (row.meta_sync_status as Product['meta_sync_status']) || 'pending',
-    meta_sync_error: row.meta_sync_error || undefined,
-    meta_last_synced_at: row.meta_last_synced_at || undefined,
     sort_order: row.sort_order || 0,
     deleted_at: row.deleted_at || undefined,
-    inventory_threshold: row.inventory_threshold || 0,
     product_categories,
     variation_order: row.variation_order || undefined,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
-};
+}
+
+export const mapProduct = (row: DBProductRow): Product => mapProductInternal(row, false);
+
+export const mapProductLight = (row: DBProductRow): Product => mapProductInternal(row, true);
