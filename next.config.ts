@@ -36,20 +36,10 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    const isProd = process.env.NODE_ENV === 'production';
     const rules: Array<{ source: string; headers: Array<{ key: string; value: string }> }> = [];
 
-    if (isProd) {
-      rules.push({
-        source: '/_next/static/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      });
-    }
+    // NOTE: Do NOT override Cache-Control on /_next/static/* here; Next.js natively applies
+    // "public, max-age=31536000, immutable" only to 200 chunk responses without caching 404s.
 
     rules.push(
       {
