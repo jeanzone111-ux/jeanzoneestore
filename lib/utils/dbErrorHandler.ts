@@ -12,16 +12,51 @@ interface ErrorContext {
   action?: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE' | 'UPSERT' | 'RPC';
 }
 
+interface DbErrorLike {
+  code?: string;
+  statusCode?: string;
+  message?: string;
+  details?: string;
+  hint?: string;
+}
+
+/**
+ * Extracts a human-readable error message from Error instances, strings,
+ * or plain PostgREST/Supabase error objects. Never returns "[object Object]".
+ */
+export function extractErrorMessage(
+  error: unknown,
+  fallback = 'An unexpected error occurred.'
+): string {
+  if (!error) return fallback;
+  if (typeof error === 'string') return error.trim() || fallback;
+  if (error instanceof Error) return error.message || fallback;
+
+  if (typeof error === 'object') {
+    const err = error as DbErrorLike & { error?: unknown };
+    const msg = typeof err.message === 'string' && err.message.trim() ? err.message.trim() : '';
+    const details = typeof err.details === 'string' && err.details.trim() ? err.details.trim() : '';
+    const hint = typeof err.hint === 'string' && err.hint.trim() ? err.hint.trim() : '';
+    if (msg) {
+      return err.code && !msg.includes(err.code) ? `${msg} (${err.code})` : msg;
+    }
+    if (details) return details;
+    if (hint) return hint;
+    if (err.error) return extractErrorMessage(err.error, fallback);
+    try {
+      const json = JSON.stringify(error);
+      if (json && json !== '{}') return json;
+    } catch {
+      // ignore circular stringify
+    }
+  }
+  return fallback;
+}
+
 export function logDbError(context: ErrorContext, error: unknown) {
-  const err = (error ?? {}) as {
-    code?: string;
-    statusCode?: string;
-    message?: string;
-    details?: string;
-    hint?: string;
-  };
+  const err = (error ?? {}) as DbErrorLike;
   const errCode = err.code || err.statusCode || 'UNKNOWN_CODE';
-  const errMsg = err.message || err.details || String(error);
+  const errMsg = extractErrorMessage(error, 'Unknown database error');
   const errHint = err.hint || '';
   const errDetails = err.details || '';
 

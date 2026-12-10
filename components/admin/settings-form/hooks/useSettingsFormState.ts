@@ -11,6 +11,7 @@ import { getPaymentMethods } from '@/lib/services/paymentMethods';
 import { getCoupons } from '@/lib/services/coupons';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { toast } from 'sonner';
+import { extractErrorMessage } from '@/lib/utils/dbErrorHandler';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { TabId } from '../index';
 
@@ -164,7 +165,7 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
 
       const result = await updateSettingsSafe(payload);
       if (result && 'error' in result) {
-        toast.error(`Save failed: ${result.error}`);
+        toast.error(`Save failed: ${extractErrorMessage(result.error, 'Failed to save settings')}`);
         return;
       }
       toast.success('Settings saved successfully!');
@@ -172,7 +173,7 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
       router.refresh();
     } catch (err: unknown) {
       console.error(err);
-      toast.error(`Save failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Save failed: ${extractErrorMessage(err, 'Unknown error')}`);
     } finally {
       setIsSubmitting(false);
     }

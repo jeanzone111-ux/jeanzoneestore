@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isChunkLoadError } from '@/lib/utils/isChunkLoadError';
 
 const RELOAD_TS_KEY = 'chunk_listener_last_reload_at';
 const RELOAD_COUNT_KEY = 'chunk_listener_reload_count';
@@ -53,18 +54,9 @@ export default function ChunkErrorListener() {
       }
     };
 
-    const handleChunkError = (message?: string) => {
-      if (!message) return;
-      const lower = message.toLowerCase();
-      const isChunkError =
-        lower.includes('chunkloaderror') ||
-        lower.includes('loading chunk') ||
-        lower.includes('failed to load chunk') ||
-        lower.includes('failed to fetch dynamically imported module') ||
-        lower.includes('loading css chunk');
-
-      if (!isChunkError) return;
-      triggerSafeReload(message);
+    const handleChunkError = (err: { name?: string | null; message?: string | null; stack?: string | null }) => {
+      if (!isChunkLoadError(err)) return;
+      triggerSafeReload(err.message || err.name || 'chunk mismatch');
     };
 
     const onError = (event: ErrorEvent | Event) => {
@@ -87,20 +79,22 @@ export default function ChunkErrorListener() {
 
       if ('message' in event) {
         const errorEvent = event as ErrorEvent;
-        const errObj = errorEvent.error as { name?: string; message?: string } | undefined;
-        if (errObj?.name === 'ChunkLoadError' || errorEvent.message?.includes('ChunkLoadError')) {
-          handleChunkError(errorEvent.message || errObj?.message);
-        }
+        const errObj = errorEvent.error as { name?: string; message?: string; stack?: string } | undefined;
+        handleChunkError({
+          name: errObj?.name,
+          message: errObj?.message || errorEvent.message,
+          stack: errObj?.stack,
+        });
       }
     };
 
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason;
-      const name = reason?.name;
-      const message = reason?.message || reason?.toString?.();
-      if (name === 'ChunkLoadError' || message?.includes('ChunkLoadError') || message?.includes('Failed to fetch dynamically imported module')) {
-        handleChunkError(message);
-      }
+      const reason = event.reason as { name?: string; message?: string; stack?: string } | undefined;
+      handleChunkError({
+        name: reason?.name,
+        message: reason?.message || reason?.toString?.(),
+        stack: reason?.stack,
+      });
     };
 
     // Use capture=true so non-bubbling <script> and <link> asset errors are caught

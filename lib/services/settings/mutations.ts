@@ -3,12 +3,12 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { StoreSettings } from '@/lib/types';
 import { revalidateSettings, revalidateAfterResponse } from '@/lib/revalidate';
-import { logDbError } from '@/lib/utils/dbErrorHandler';
+import { logDbError, extractErrorMessage } from '@/lib/utils/dbErrorHandler';
 import { safeAction } from '@/lib/utils/serverAction';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { AI_SETTINGS_ID } from '@/lib/config/singleton-ids';
 import { encryptSecret, encryptSecretObject } from '@/lib/utils/secret-crypto';
-import { SETTINGS_ID, mapSettings } from './mappers';
+import { SETTINGS_ID, mapSettings, type SettingsRow } from './mappers';
 import { invalidateMetaSettingsCache } from '@/lib/meta/syncProduct';
 
 export const updateSettings = async (settings: Partial<StoreSettings>): Promise<StoreSettings> => {
@@ -426,14 +426,9 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
     if (settings.postex_whatsapp_note !== undefined) updatePayload.postex_whatsapp_note = settings.postex_whatsapp_note;
     if (settings.postex_auto_download_label !== undefined) updatePayload.postex_auto_download_label = settings.postex_auto_download_label;
 
-    const { data, error } = await supabaseAdmin
-      .from('store_settings')
-      .update(updatePayload)
-      .eq('id', SETTINGS_ID)
-      .select('*')
-      .single();
+    const { data, error } = await updateStoreSettingsWithSchemaFallback(updatePayload);
 
-    if (error) throw error;
+    if (error || !data) throw error ?? new Error('Settings row not found after update');
 
     invalidateMetaSettingsCache();
 
@@ -517,9 +512,75 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
       table: 'store_settings',
       action: 'UPDATE'
     }, error);
-    const message = (error instanceof Error ? error.message : null) || (error != null ? String(error) : null) || 'Failed to update settings';
-    throw new Error(String(message));
+    throw new Error(extractErrorMessage(error, 'Failed to update settings'));
   }
 };
+
+function extractMissingSettingsColumn(error: { code?: string; message?: string }): string | null {
+  const code = error.code || '';
+  const msg = error.message || '';
+  if (code !== 'PGRST204' && code !== '42703' && !msg.includes('schema cache')) {
+    return null;
+  }
+  const pgrstMatch = msg.match(/Could not find the '([a-z0-9_]+)' column of 'store_settings'/i);
+  if (pgrstMatch?.[1]) return pgrstMatch[1];
+  const pgMatch = msg.match(/column "([a-z0-9_]+)"(?: of relation "store_settings")? does not exist/i);
+  return pgMatch?.[1] || null;
+}
+
+function isDefaultOrEmptySettingValue(col: string, val: unknown): boolean {
+  if (val === undefined || val === null || val === '') return true;
+  if (col === 'email_provider' && val === 'gmail') return true;
+  return false;
+}
+
+/**
+ * Persists store_settings while tolerating unmigrated optional default columns on older clone DBs
+ * (e.g. email_provider/resend_* when DB lag leaves default values in the form payload).
+ * Throws explicitly if the admin deliberately supplied non-default config for a missing column.
+ */
+async function updateStoreSettingsWithSchemaFallback(
+  initialPayload: Record<string, unknown>
+): Promise<{ data: SettingsRow | null; error: unknown }> {
+  const payload = { ...initialPayload };
+  const stripped: string[] = [];
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const res = await supabaseAdmin
+      .from('store_settings')
+      .update(payload)
+      .eq('id', SETTINGS_ID)
+      .select('*')
+      .single();
+
+    if (!res.error) {
+      if (stripped.length > 0) {
+        console.warn(
+          `[updateSettings] Saved store_settings after skipping unmigrated column(s): ${stripped.join(', ')}. Run pending Supabase migrations on this store.`
+        );
+      }
+      return { data: res.data as SettingsRow | null, error: null };
+    }
+
+    const missingCol = extractMissingSettingsColumn(res.error as { code?: string; message?: string });
+    if (!missingCol || !(missingCol in payload)) {
+      return { data: null, error: res.error };
+    }
+
+    if (!isDefaultOrEmptySettingValue(missingCol, payload[missingCol])) {
+      return {
+        data: null,
+        error: new Error(
+          `Database column "${missingCol}" is missing on store_settings. Run pending Supabase migrations on this store before saving this option.`
+        ),
+      };
+    }
+
+    delete payload[missingCol];
+    stripped.push(missingCol);
+  }
+
+  return { data: null, error: new Error('Too many missing store_settings columns in database schema.') };
+}
 
 export const updateSettingsSafe = async (settings: Partial<StoreSettings>) => safeAction(updateSettings(settings));
