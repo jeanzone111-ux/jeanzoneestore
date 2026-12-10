@@ -23,6 +23,7 @@ These are always active, on every task, no exceptions.
 13. **Dual-Target Architecture & Strict S5 Supabase Storage Ban (RULE DUAL-TARGET)**:
     - **Mode A (Cloudflare Workers $5 Paid Plan — Primary / Modern)**: 0% Vercel, 0% Supabase Storage. Compute runs 100% on Cloudflare Workers via OpenNext (`totvogue.totvoguepk.workers.dev` bound to apex and www via Zone Routes). Supabase is Postgres Database & Auth ONLY. All images reside on Cloudflare R2 (`img.<domain>`). Silent fallback to Supabase storage is strictly forbidden.
     - **Mode B (Legacy Vercel Free Mode)**: Vercel Serverless + Supabase Storage `product-images` bucket. Used strictly when explicitly requested by user or on unmigrated legacy clones. Full details in [07-deployment-vercel-cloudflare.md](07-deployment-vercel-cloudflare.md) and [11-storage-images.md](11-storage-images.md).
+14. **Short, To-the-Point Responses ALWAYS** — Every reply to the user MUST be concise, crisp, and strictly to the point. Zero walls of text, zero filler, zero repeating obvious steps — bullet points/short tables only unless the user explicitly asks for a deep dive.
 
 ## Reference doc links used across all rule files
 - `docs/SCHEMA_CHANGE_LOG.md`
