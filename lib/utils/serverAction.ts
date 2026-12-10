@@ -1,3 +1,5 @@
+import { extractErrorMessage } from '@/lib/utils/dbErrorHandler';
+
 export type SafeResult<T> = 
   | { success: true; data: T }
   | { success: false; error: string };
@@ -12,10 +14,9 @@ export async function safeAction<T>(promise: Promise<T>): Promise<SafeResult<T>>
     return { success: true, data };
   } catch (error: unknown) {
     console.error('[safeAction error]:', error);
-    // Extract meaningful error message
-    const message = error instanceof Error
-      ? error.message
-      : (typeof error === 'string' ? error : 'An unexpected server error occurred.');
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: extractErrorMessage(error, 'An unexpected server error occurred.'),
+    };
   }
 }

@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { AlertTriangle, RefreshCw, Home } from '@/components/common/Icons';
 import Link from 'next/link';
+import { isChunkLoadError } from '@/lib/utils/isChunkLoadError';
+
+const RELOAD_KEY = 'chunk_boundary_reloaded_once';
 
 export default function GlobalError({
   error,
@@ -11,36 +14,34 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const [isChunkError, setIsChunkError] = useState(false);
+  // Pure derivation — avoids synchronous setState inside useEffect.
+  const canAutoReloadChunk =
+    isChunkLoadError(error) &&
+    typeof window !== 'undefined' &&
+    (() => {
+      try {
+        return !sessionStorage.getItem(RELOAD_KEY);
+      } catch {
+        return false;
+      }
+    })();
 
   useEffect(() => {
     console.error('Storefront Error Boundary caught an error:', error);
 
-    // Only auto-reload on genuine ChunkLoadError (e.g. dynamic import failure after deployment)
-    // NEVER match error.stack or generic chunk paths (which caused infinite reload loops on React error #418).
-    const msg = error.message?.toLowerCase() || '';
-    const isChunkErr =
-      error.name === 'ChunkLoadError' ||
-      msg.includes('chunkloaderror') ||
-      msg.includes('failed to load chunk') ||
-      msg.includes('failed to fetch dynamically imported module');
-
-    if (isChunkErr) {
-      const reloadKey = 'chunk_boundary_reloaded_once';
-      // Only reload once per session to prevent infinite reload loops
-      if (!sessionStorage.getItem(reloadKey)) {
-        sessionStorage.setItem(reloadKey, 'true');
-        setIsChunkError(true);
-        console.warn('Genuine ChunkLoadError detected in Error Boundary. Reloading once...');
-        window.location.reload();
-        return;
+    if (canAutoReloadChunk) {
+      try {
+        sessionStorage.setItem(RELOAD_KEY, 'true');
+      } catch {
+        // ignore storage errors
       }
-      setIsChunkError(false);
+      console.warn('Genuine ChunkLoadError detected in Error Boundary. Reloading once...');
+      window.location.reload();
     }
-  }, [error]);
+  }, [error, canAutoReloadChunk]);
 
-  // For ChunkLoadErrors, show nothing (blank screen while reloading silently)
-  if (isChunkError) {
+  // For first-time deploy chunk skew, show subtle spinner while reloading once
+  if (canAutoReloadChunk) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-gray-300 border-t-[#e94560]" />
