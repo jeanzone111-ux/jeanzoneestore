@@ -108,7 +108,7 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
   const titleClampClass = getSharedTitleClampClass(settings?.title_line_limit);
   const vendor = <div className="el vendor">{p.vendor}</div>;
   const rating = <div className="el rating">{stars}{!!p.rating && <small>({p.reviewCount ?? p.rating})</small>}</div>;
-  const title = <Link className={`el title ttl ${titleClampClass}`} href={p.href} onClick={() => saveScrollPosition(p.id)}>{p.title}</Link>;
+  const title = <Link prefetch={false} className={`el title ttl ${titleClampClass}`} href={p.href} onClick={() => saveScrollPosition(p.id)}>{p.title}</Link>;
   const desc = <div className="el desc">{p.description}</div>;
   const price = (
     <div className={`el price${sale ? ' on-sale' : ''}`}>
@@ -188,7 +188,7 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
         }}
       >
         <div className="pc-media">
-          <Link className="ovl" href={p.href} aria-label={p.title} onClick={() => saveScrollPosition(p.id)} />
+          <Link prefetch={false} className="ovl" href={p.href} aria-label={p.title} onClick={() => saveScrollPosition(p.id)} />
           <ImageLoadingPlaceholder
             style={originalSettings?.image_loading_style}
             logoUrl={originalSettings?.logo_url}

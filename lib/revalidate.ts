@@ -465,13 +465,14 @@ export async function revalidateProduct(
       });
     });
 
-    if (action === 'DELETED') {
-      await notifyGoogleIndexing(productUrl, 'URL_DELETED');
-    } else {
-      await notifyGoogleIndexing(productUrl, 'URL_UPDATED');
+    if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
+      if (action === 'DELETED') {
+        await notifyGoogleIndexing(productUrl, 'URL_DELETED');
+      } else {
+        await notifyGoogleIndexing(productUrl, 'URL_UPDATED');
+      }
+      await pingIndexNow([productUrl], siteUrl);
     }
-
-    await pingIndexNow([productUrl], siteUrl);
     console.log(`[revalidate] Product ${action}: ${slug}`);
   } catch (error) {
     console.error(`Error in revalidateProduct for ${slug}:`, error);
@@ -576,13 +577,14 @@ export async function revalidateCategory(slug: string, action: 'UPDATED' | 'DELE
       });
     });
 
-    if (action === 'DELETED') {
-      await notifyGoogleIndexing(categoryUrl, 'URL_DELETED');
-    } else {
-      await notifyGoogleIndexing(categoryUrl, 'URL_UPDATED');
+    if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
+      if (action === 'DELETED') {
+        await notifyGoogleIndexing(categoryUrl, 'URL_DELETED');
+      } else {
+        await notifyGoogleIndexing(categoryUrl, 'URL_UPDATED');
+      }
+      await pingIndexNow([categoryUrl], siteUrl);
     }
-
-    await pingIndexNow([categoryUrl], siteUrl);
     console.log(`[revalidate] Category ${action}: ${slug}`);
   } catch (error) {
     console.error(`Error in revalidateCategory for ${slug}:`, error);
@@ -613,10 +615,12 @@ export async function revalidateHomepage() {
       urls: [`${dynamicSiteUrl}/`],
     });
 
-    for (const url of urls) {
-      await notifyGoogleIndexing(url, 'URL_UPDATED');
+    if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
+      for (const url of urls) {
+        await notifyGoogleIndexing(url, 'URL_UPDATED');
+      }
+      await pingIndexNow(urls, dynamicSiteUrl);
     }
-    await pingIndexNow(urls, dynamicSiteUrl);
     console.log('[revalidate] Homepage revalidated');
   } catch (error) {
     console.error('Error in revalidateHomepage:', error);

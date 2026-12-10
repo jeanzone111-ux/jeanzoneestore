@@ -171,6 +171,19 @@ function buildCacheRules(options = {}) {
           : {}),
       },
     },
+    {
+      // Public read-only product & review XML feeds (Meta/Google) — cache 1 hour on CF edge
+      // so repeated bot/feed fetches don't invoke origin Serverless Functions every hit.
+      expression:
+        '(http.request.uri.path in {"/api/meta/catalog.xml" "/api/reviews/feed.xml" "/api/reviews/google-product-reviews.xml"})',
+      description: 'public-xml-feeds',
+      action: 'set_cache_settings',
+      action_parameters: {
+        cache: true,
+        edge_ttl: { mode: 'override_origin', default: 3600 },
+        browser_ttl: { mode: 'override_origin', default: 300 },
+      },
+    },
   ];
 }
 

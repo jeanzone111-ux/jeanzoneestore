@@ -141,6 +141,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
           <Link
             key="title"
             href={productUrl}
+            prefetch={false}
             onClick={handleClick}
             className={`product-card-title relative z-[2] font-semibold text-[11px] sm:text-xs text-gray-900 dark:text-white leading-snug ${titleClampClass}`}
           >
@@ -220,6 +221,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
       {/* Sits at z-[1], covers entire card, enables single-tap navigation on mobile */}
       <Link
         href={productUrl}
+        prefetch={false}
         onClick={handleClick}
         className="absolute inset-0 z-[1]"
         aria-label={`View ${product.name}`}

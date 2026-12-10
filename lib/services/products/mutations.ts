@@ -1,4 +1,5 @@
 import { Product, ProductImage, ProductVariant, ProductModifier } from '@/lib/types';
+import { buildProductUpdatePayload, type NullableProductFields } from './updateProductFields';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import { revalidateProduct } from '@/lib/revalidate';
 import { safeAction } from '@/lib/utils/serverAction';
@@ -11,7 +12,7 @@ const cleanSlug = (rawSlug?: string | null, name?: string | null): string =>
   slugify(rawSlug || '') || slugify(name || '') || `product-${Date.now().toString(36)}`;
 
 export const createProduct = async (
-  product: Omit<Product, 'id' | 'images' | 'variants' | 'modifiers' | 'category' | 'created_at' | 'updated_at'>,
+  product: NullableProductFields & { name: string; slug: string; price: number; stock: number; has_variants: boolean; is_service: boolean; is_featured: boolean; is_active: boolean; enable_swatches: boolean; show_swatches_on_archive: boolean; tags: string[] },
   images: Omit<ProductImage, 'id' | 'product_id' | 'created_at'>[],
   variants: Omit<ProductVariant, 'id' | 'product_id'>[],
   modifiers: Omit<ProductModifier, 'id' | 'product_id'>[]
@@ -141,7 +142,7 @@ export const createProduct = async (
 
 export const updateProduct = async (
   id: string,
-  product: Partial<Omit<Product, 'id' | 'images' | 'variants' | 'modifiers' | 'category' | 'created_at' | 'updated_at'>>,
+  product: NullableProductFields,
   images: Omit<ProductImage, 'id' | 'product_id' | 'created_at'>[],
   variants: Omit<ProductVariant, 'id' | 'product_id'>[],
   modifiers: Omit<ProductModifier, 'id' | 'product_id'>[]
@@ -149,42 +150,11 @@ export const updateProduct = async (
   try {
     const supabase = supabaseAdmin;
 
-    const updatePayload: Record<string, unknown> = {};
-    if (product.name !== undefined) updatePayload.name = product.name;
-    if (product.slug !== undefined) updatePayload.slug = cleanSlug(product.slug, product.name);
-    if (product.description !== undefined) updatePayload.description = product.description;
-    if (product.short_description !== undefined) updatePayload.short_description = product.short_description;
-    if (product.price !== undefined) updatePayload.price = product.price;
-    updatePayload.compare_price = product.compare_price ?? null;
-    if (product.cost !== undefined) updatePayload.cost = product.cost;
-    if (product.sku !== undefined) updatePayload.sku = product.sku;
-    if (product.category_id !== undefined) updatePayload.category_id = product.category_id;
-
-    if (product.stock !== undefined) updatePayload.stock = product.stock;
-    if (product.has_variants !== undefined) updatePayload.has_variants = product.has_variants;
-    if (product.is_service !== undefined) updatePayload.is_service = product.is_service;
-    if (product.is_featured !== undefined) updatePayload.is_featured = product.is_featured;
-    if (product.is_active !== undefined) updatePayload.is_active = product.is_active;
-    if (product.enable_swatches !== undefined) updatePayload.enable_swatches = product.enable_swatches;
-    if (product.show_swatches_on_archive !== undefined) updatePayload.show_swatches_on_archive = product.show_swatches_on_archive;
-    if (product.custom_badge_id !== undefined) updatePayload.custom_badge_id = product.custom_badge_id || null;
-    if (product.badge_enabled !== undefined) updatePayload.badge_enabled = product.badge_enabled;
-    if (product.size_guide_id !== undefined) updatePayload.size_guide_id = product.size_guide_id || null;
-    if (product.frequently_bought_together_ids !== undefined) updatePayload.frequently_bought_together_ids = product.frequently_bought_together_ids;
-    if (product.flash_sale_enabled !== undefined) updatePayload.flash_sale_enabled = product.flash_sale_enabled;
-    if (product.flash_sale_start_date !== undefined) updatePayload.flash_sale_start_date = product.flash_sale_start_date || null;
-    if (product.flash_sale_end_date !== undefined) updatePayload.flash_sale_end_date = product.flash_sale_end_date || null;
-    if (product.flash_sale_discount_type !== undefined) updatePayload.flash_sale_discount_type = product.flash_sale_discount_type;
-    if (product.flash_sale_discount_value !== undefined) updatePayload.flash_sale_discount_value = product.flash_sale_discount_value;
-    if (product.is_preorder !== undefined) updatePayload.is_preorder = product.is_preorder;
-    if (product.preorder_end_date !== undefined) updatePayload.preorder_end_date = product.preorder_end_date || null;
-    if (product.preorder_dispatch_date !== undefined) updatePayload.preorder_dispatch_date = product.preorder_dispatch_date || null;
-    if (product.preorder_limit !== undefined) updatePayload.preorder_limit = product.preorder_limit ?? null;
-    if (product.tags !== undefined) updatePayload.tags = product.tags;
-    if (product.rating !== undefined) updatePayload.rating = product.rating;
-    if (product.reviews_count !== undefined) updatePayload.reviews_count = product.reviews_count;
-    if (product.inventory_threshold !== undefined) updatePayload.inventory_threshold = product.inventory_threshold;
-    if (product.variation_order !== undefined) updatePayload.variation_order = product.variation_order;
+    const updatePayload = buildProductUpdatePayload(
+      product,
+      (rawSlug, name) => cleanSlug(rawSlug, name),
+      { includeNullComparePrice: true }
+    );
 
     const { error: prodError } = await supabase
       .from('products')

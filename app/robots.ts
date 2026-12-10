@@ -27,9 +27,28 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     '/api/',
     '/*?*sort=',
     '/*?*page=',
+    '/*?*filter=',
+    '/*?*search=',
+    '/*?*q=',
+    '/*?*_rsc=',
+    '/*?*fbclid=',
+    '/*?*utm_',
   ];
 
-  const aiBots = [
+  // Search engines & social link preview bots only — no heavy AI/SEO scraper bots
+  const allowedBots = [
+    'Googlebot',
+    'Googlebot-Image',
+    'Bingbot',
+    'Applebot',
+    'facebookexternalhit',
+    'Facebot',
+    'Twitterbot',
+    'WhatsApp',
+  ];
+
+  // Block heavy AI training / SEO scraper crawlers that drain serverless CPU
+  const blockedScraperBots = [
     'GPTBot',
     'OAI-SearchBot',
     'ChatGPT-User',
@@ -39,20 +58,19 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     'ClaudeBot',
     'anthropic-ai',
     'Claude-Web',
-    'Applebot',
-    'Applebot-Extended',
-    'Bingbot',
-    'Googlebot',
-    'Googlebot-Image',
-    'DuckAssistBot',
     'Amazonbot',
-    'meta-externalagent',
-    'FacebookBot',
     'CCBot',
     'cohere-ai',
     'YouBot',
+    'DuckAssistBot',
     'Bytespider',
     'Diffbot',
+    'AhrefsBot',
+    'SemrushBot',
+    'MJ12bot',
+    'DotBot',
+    'BLEXBot',
+    'DataForSeoBot',
   ];
 
   return {
@@ -62,11 +80,14 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         allow: '/',
         disallow: disallowedPaths,
       },
-      // Explicitly allow all major AI / answer-engine crawlers for storefront, but strictly disallow /admin
-      ...aiBots.map((bot) => ({
+      ...allowedBots.map((bot) => ({
         userAgent: bot,
         allow: '/',
         disallow: disallowedPaths,
+      })),
+      ...blockedScraperBots.map((bot) => ({
+        userAgent: bot,
+        disallow: '/',
       })),
     ],
     sitemap: `${siteUrl}/sitemap.xml`,
