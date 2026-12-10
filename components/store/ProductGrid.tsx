@@ -16,6 +16,7 @@ interface ProductGridProps {
   columnsMode?: CatalogColumnsMode;
   minCardDesktop?: number;
   gridGap?: GridGapOption;
+  prioritizeFirstRow?: boolean;
 }
 
 export default function ProductGrid({
@@ -29,16 +30,17 @@ export default function ProductGrid({
   columnsMode,
   minCardDesktop,
   gridGap,
+  prioritizeFirstRow = false,
 }: ProductGridProps) {
-  if (products.length === 0) {
-    return <EmptyState />;
-  }
-
   const effectiveGap = gridGap || settings?.shop_grid_gap || 'normal';
 
   const ellaVariant = getEllaCardVariant(settings?.card_style);
   const productMap = React.useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const cardProducts = React.useMemo(() => products.map((p) => toCardProduct(p, settings)), [products, settings]);
+
+  if (products.length === 0) {
+    return <EmptyState />;
+  }
 
   if (ellaVariant) {
     return (
@@ -84,7 +86,7 @@ export default function ProductGrid({
   return (
     <div className={grid.className} data-mode={grid.mode} style={grid.style}>
       {products.map((product, index) => (
-        <ProductCard key={product.id} product={product} currencySymbol={currencySymbol} settings={settings} priority={index < 6} />
+        <ProductCard key={product.id} product={product} currencySymbol={currencySymbol} settings={settings} priority={prioritizeFirstRow && index < 2} />
       ))}
     </div>
   );

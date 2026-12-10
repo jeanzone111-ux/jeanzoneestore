@@ -195,16 +195,18 @@ export async function checkLowStock(items: CartItem[]) {
                : globalThreshold);
 
           if (variant.stock <= threshold) {
-            const variantInfo = [variant.color, variant.size, variant.material].filter(Boolean).join(' / ');
+            const variantInfo = [variant.color, variant.size, variant.material, variant.custom_value].filter(Boolean).join(' / ');
             const displayName = variantInfo ? `${product.name} (${variantInfo})` : product.name;
             console.log(`[Email Trigger] Low stock alert triggered for variant '${displayName}' (Stock: ${variant.stock}, Threshold: ${threshold})`);
-            
-            const mockProduct = {
-              ...product,
-              name: displayName,
-              stock: variant.stock
-            };
-            await sendTemplatedEmail('admin_low_stock', adminEmail, { product: mockProduct });
+
+            await sendTemplatedEmail('admin_low_stock', adminEmail, {
+              product: {
+                ...product,
+                name: displayName,
+                stock: variant.stock,
+                variant,
+              },
+            });
           }
         }
       } else {

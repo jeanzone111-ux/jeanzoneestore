@@ -310,11 +310,20 @@ async function ensureWebpR2(rawUrl, config) {
       return rawUrl;
     }
 
-    const webpBuffer = await sharp(inputBuffer)
-      .rotate()
-      .resize(1200, 1200, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 80, effort: 4 })
-      .toBuffer();
+    const meta = await sharp(inputBuffer, { failOnError: false }).metadata();
+    let maxDim = 1200;
+    let quality = 80;
+    let webpBuffer = inputBuffer;
+    for (let pass = 0; pass < 8; pass++) {
+      webpBuffer = await sharp(inputBuffer, { failOnError: false })
+        .rotate()
+        .resize(maxDim, maxDim, { fit: "inside", withoutEnlargement: true })
+        .webp({ quality, effort: 5 })
+        .toBuffer();
+      if (webpBuffer.length <= 80 * 1024) break;
+      quality = Math.max(20, quality - 10);
+      if (pass >= 2) maxDim = Math.max(480, Math.round((meta.width || maxDim) * Math.pow(0.82, pass - 1)));
+    }
 
     let baseName = "image";
     try {

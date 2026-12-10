@@ -809,10 +809,11 @@ export default function AbandonedCartDetailCanvas({
                         onPreview={(url) => setLightboxImage(url)}
                         className="w-11 h-11 sm:w-13 sm:h-13 rounded-lg flex-shrink-0"
                         fallbackIcon={<ShoppingBag className="h-5 w-5 text-gray-400" />}
+                        quantity={qty}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start gap-1.5">
-                          <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-2">
+                          <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text" title={item.product?.name || item.name || 'Product'}>
                             {item.product?.name || item.name || 'Product'}
                           </span>
                           {productId && (
@@ -947,7 +948,15 @@ export default function AbandonedCartDetailCanvas({
                 <textarea
                   value={staffNoteInput}
                   onChange={(e) => setStaffNoteInput(e.target.value)}
-                  placeholder="Leave a comment..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      if (staffNoteInput.trim() && !isUpdating) {
+                        handleSaveStaffNote();
+                      }
+                    }
+                  }}
+                  placeholder="Leave a comment... (Enter to post, Shift+Enter for new line)"
                   className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2.5 text-xs text-gray-900 dark:text-white"
                 />
                 {staffNoteInput.trim() && (
@@ -1016,6 +1025,16 @@ export default function AbandonedCartDetailCanvas({
                             <textarea
                               value={editingCommentText}
                               onChange={(e) => setEditingCommentText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  if (editingCommentText.trim() && !isUpdating) {
+                                    handleUpdateTimelineComment(log.id);
+                                  }
+                                } else if (e.key === 'Escape') {
+                                  setEditingCommentId(null);
+                                }
+                              }}
                               className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white"
                             />
                             <div className="flex items-center gap-1.5">

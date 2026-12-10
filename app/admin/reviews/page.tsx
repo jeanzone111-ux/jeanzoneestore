@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { getClientSiteUrl } from '@/lib/site-url';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import ReviewDetailSheet from '@/components/admin/ReviewDetailSheet';
 import PostReviewModal from '@/components/admin/PostReviewModal';
 import ReviewImageZoomModal from '@/components/store/ReviewImageZoomModal';
@@ -51,8 +52,8 @@ function AdminReviewsPageInner() {
     }));
   });
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [revs, proofs] = await Promise.all([
         getAllReviews(),
@@ -64,13 +65,15 @@ function AdminReviewsPageInner() {
       console.error('Failed to load reviews:', err);
       toast.error('Failed to load reviews');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useAdminPullRefresh(() => loadData(true));
 
   const handleToggleApprove = async (id: string, currentApproved: boolean) => {
     try {

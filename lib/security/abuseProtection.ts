@@ -32,14 +32,15 @@ export async function getClientIp(): Promise<string> {
     const cfIp = headersList.get('cf-connecting-ip');
     if (cfIp) return cfIp.trim();
 
+    // Caddy sets X-Real-IP from {remote_host} (not client-spoofable); prefer it before X-Forwarded-For
+    const xReal = headersList.get('x-real-ip');
+    if (xReal) return xReal.trim();
+
     const xForwarded = headersList.get('x-forwarded-for');
     if (xForwarded) {
       const parts = xForwarded.split(',');
       if (parts[0]) return parts[0].trim();
     }
-
-    const xReal = headersList.get('x-real-ip');
-    if (xReal) return xReal.trim();
   } catch {
     // Edge/SSR fallback
   }

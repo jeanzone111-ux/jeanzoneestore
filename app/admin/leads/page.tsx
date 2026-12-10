@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { Mail, MessageSquare, Send } from '@/components/common/Icons';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
@@ -10,6 +10,7 @@ import { WhatsAppSubscriber, EmailSubscriber } from '@/lib/types';
 import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
+import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import { LeadsStatsGrid, WhatsAppLeadsTab, EmailSubscribersTab } from './components';
 
 type ActiveTab = 'whatsapp' | 'email';
@@ -24,25 +25,28 @@ function AdminLeadsPageInner() {
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month'>('month');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'wheel' | 'exit_intent' | 'checkout' | 'order'>('all');
 
-  useEffect(() => {
-    async function loadLeads() {
-      try {
-        setLoading(true);
-        const [waData, emailData] = await Promise.all([
-          getWhatsAppSubscribers(),
-          getEmailSubscribers(),
-        ]);
-        setLeads(waData);
-        setEmailSubs(emailData);
-      } catch (err) {
-        console.error('Failed to load leads:', err);
-        toast.error('Failed to load leads.');
-      } finally {
-        setLoading(false);
-      }
+  const loadLeads = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      const [waData, emailData] = await Promise.all([
+        getWhatsAppSubscribers(),
+        getEmailSubscribers(),
+      ]);
+      setLeads(waData);
+      setEmailSubs(emailData);
+    } catch (err) {
+      console.error('Failed to load leads:', err);
+      toast.error('Failed to load leads.');
+    } finally {
+      if (!silent) setLoading(false);
     }
-    loadLeads();
   }, []);
+
+  useEffect(() => {
+    loadLeads();
+  }, [loadLeads]);
+
+  useAdminPullRefresh(() => loadLeads(true));
 
   // Filtered WhatsApp Leads
   const filteredLeads = useMemo(() => {

@@ -1,4 +1,4 @@
-import type { ProductModifier } from '@/lib/types';
+import type { ProductCategoryRelation, ProductModifier } from '@/lib/types';
 
 export interface ProductSearchConfig {
   includeDraft?: boolean;
@@ -48,6 +48,7 @@ export interface ProductSearchResult {
     sort_order: number;
   }>;
   category?: { id: string; name: string; slug: string; sort_order: number; active: boolean; created_at: string; updated_at: string; parent_id?: string | null; description?: string | null; image_url?: string | null; meta_title?: string; meta_description?: string; deleted_at?: string | null };
+  product_categories?: ProductCategoryRelation[];
   tags: string[];
   is_active: boolean;
   is_featured: boolean;
@@ -114,14 +115,14 @@ export type SearchRankWeights = {
 
 export const DEFAULT_SEARCH_WEIGHTS: SearchRankWeights = {
   titleExact: 300,
-  titlePrefix: 200,
+  titlePrefix: 220,
   titleKeyword: 150,
   titlePartial: 20,
-  variantExact: 80,
-  variantPartial: 25,
+  variantExact: 35,
+  variantPartial: 15,
   short_description: 20,
   tags: 25,
-  category: 20,
+  category: 30,
   long_description: 10,
   sku: 120,
   ageExact: 40,

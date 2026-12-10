@@ -56,10 +56,10 @@ export const uploadImage = async (file: File | Blob, bucket: string, customName?
         : new File([file], `${sanitizedName}.${fileExtension}`, { type: file.type });
 
       try {
-        webpFile = await compressImage(fileToCompress, 200);
+        webpFile = await compressImage(fileToCompress, 80);
         fileExtension = 'webp';
       } catch (err) {
-        console.warn('[uploadImage] Client side compression failed, using original:', err);
+        console.warn('[uploadImage] Client compression failed (server Sharp will compress):', err);
         webpFile = fileToCompress;
       }
     }
@@ -95,13 +95,8 @@ export const uploadReviewImage = async (file: File): Promise<string> => {
       throw new Error('uploadReviewImage() is browser-only — use uploadReviewImageServer() on the server');
     }
 
-    let webpFile: File | Blob = file;
     const { compressImage } = await import('@/lib/utils/imageCompressor');
-    try {
-      webpFile = await compressImage(file, 50);
-    } catch (err) {
-      console.warn('[uploadReviewImage] Compression fallback used:', err);
-    }
+    const webpFile = await compressImage(file, 80);
 
     try {
       const formData = new FormData();
@@ -117,6 +112,10 @@ export const uploadReviewImage = async (file: File): Promise<string> => {
       }
     } catch (e) {
       console.warn('[uploadReviewImage] API upload failed, falling back to client SDK:', e);
+    }
+
+    if (process.env.NEXT_PUBLIC_R2_PUBLIC_BASE) {
+      throw new Error('Review image upload failed (R2 mode active — Supabase fallback is banned)');
     }
 
     const supabase = createBrowserClient();

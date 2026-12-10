@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { loadSharp } from '@/lib/platform/sharp-loader';
+import { compressImageBufferToWebp } from '@/lib/platform/imageOptimize';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
 
 /**
@@ -37,27 +37,14 @@ function nameParts(file: File | Blob, customName?: string): { extension: string;
   return { extension, originalName, sanitizedName };
 }
 
-/** Sharp → WebP (no-op when Sharp is unavailable, e.g. Cloudflare Workers). */
+/** Sharp → WebP strictly under 80 KB (hard cap 100 KB). Never falls back to uncompressed raw files. */
 async function toWebp(file: File | Blob): Promise<{ blob: File | Blob; extension: string }> {
-  const sharp = await loadSharp();
-  if (!sharp) {
-    console.warn('[uploadImageServer] Sharp unavailable on this runtime; preserving uploaded file');
-    return { blob: file, extension: file instanceof File ? (file.name.split('.').pop()?.toLowerCase() || 'webp') : 'webp' };
-  }
-
-  try {
-    const arrayBuffer = await file.arrayBuffer();
-    const webpBuffer = await sharp(Buffer.from(arrayBuffer))
-      .rotate()
-      .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 80, effort: 4 })
-      .toBuffer();
-    return { blob: new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' }), extension: 'webp' };
-  } catch (err) {
-    const sourceIsWebp = file.type === 'image/webp' || (file instanceof File && file.name.toLowerCase().endsWith('.webp'));
-    if (sourceIsWebp) return { blob: file, extension: 'webp' };
-    throw new Error('WebP image compression failed: ' + (err instanceof Error ? err.message : String(err)));
-  }
+  const arrayBuffer = await file.arrayBuffer();
+  const optimized = await compressImageBufferToWebp(Buffer.from(arrayBuffer));
+  return {
+    blob: new Blob([new Uint8Array(optimized.buffer)], { type: optimized.contentType }),
+    extension: optimized.format,
+  };
 }
 
 async function storeObject(
@@ -111,7 +98,7 @@ export const uploadImageServer = async (
       finalExtension = converted.extension;
     }
 
-    const fileName = `${sanitizedName}-${Date.now()}.${finalExtension}`;
+    const fileName = `${sanitizedName}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${finalExtension}`;
     const fileUrl = await storeObject(bucket, fileName, webpFile);
 
     try {

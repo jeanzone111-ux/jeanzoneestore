@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { createClient } from '@supabase/supabase-js';
-import { loadSharp } from '@/lib/platform/sharp-loader';
-
-const MAX_KB = 50;
-const MAX_DIM = 1200;
+import { compressImageBufferToWebp } from '@/lib/platform/imageOptimize';
+import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
 
 async function getInstagramThumbnail(code: string): Promise<string> {
   const embedUrl = `https://www.instagram.com/p/${code}/embed/`;
@@ -120,69 +118,32 @@ export async function POST(request: NextRequest) {
     const arrayBuffer = await fetchResponse.arrayBuffer();
     const inputBuffer = Buffer.from(arrayBuffer);
 
-    // Process with Sharp (Node only — edge runtimes store the original)
-    const sharp = await loadSharp();
-    if (!sharp) {
-      return NextResponse.json(
-        { error: 'Image processing is unavailable on this runtime' },
-        { status: 501 }
-      );
-    }
-
-    // Get metadata for dimension checks
-    const meta = await sharp(inputBuffer, { failOnError: false }).metadata();
-    const origW = meta.width ?? 800;
-    const origH = meta.height ?? 800;
-
-    // Compute target dimensions
-    let targetW = origW;
-    let targetH = origH;
-    if (targetW > MAX_DIM || targetH > MAX_DIM) {
-      if (targetW >= targetH) {
-        targetH = Math.round((targetH * MAX_DIM) / targetW);
-        targetW = MAX_DIM;
-      } else {
-        targetW = Math.round((targetW * MAX_DIM) / targetH);
-        targetH = MAX_DIM;
-      }
-    }
-
-    // Iterative quality reduction to hit < MAX_KB
-    let quality = 85;
-    let outputBuffer: Buffer | null = null;
-
-    for (let pass = 0; pass < 8; pass++) {
-      const passW = pass >= 3 ? Math.max(80, Math.round(targetW * Math.pow(0.8, pass - 2))) : targetW;
-      const passH = pass >= 3 ? Math.max(80, Math.round(targetH * Math.pow(0.8, pass - 2))) : targetH;
-
-      const buf = await sharp(inputBuffer, { failOnError: false })
-        .rotate()
-        .resize(passW, passH, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality, effort: 4 })
-        .toBuffer();
-
-      outputBuffer = buf;
-
-      if (buf.length / 1024 <= MAX_KB) {
-        break;
-      }
-
-      quality = Math.max(10, quality - 12);
-    }
-
-    if (!outputBuffer) {
-      return NextResponse.json({ error: 'Conversion failed' }, { status: 500 });
-    }
+    // Compress strictly to WebP <= 80 KB (hard cap 100 KB) via SSOT engine
+    const optimized = await compressImageBufferToWebp(inputBuffer);
+    const outputBuffer = optimized.buffer;
 
     // Generate unique file path
     const hash = Math.random().toString(36).substring(2, 10);
-    const fileName = `${folder}/cached_thumb_${Date.now()}_${hash}.webp`;
+    const fileName = `${folder}/cached_thumb_${Date.now()}_${hash}.${optimized.format}`;
 
-    // Upload to Supabase Storage
+    if (isR2UploadEnabled()) {
+      const r2 = await uploadObjectToR2({
+        key: `product-images/${fileName}`,
+        body: new Uint8Array(outputBuffer),
+        contentType: optimized.contentType,
+      });
+      if (!r2.ok) {
+        return NextResponse.json({ error: `R2 upload failed: ${r2.error}` }, { status: 500 });
+      }
+      const finalSizeKb = Math.round(outputBuffer.length / 1024);
+      return NextResponse.json({ url: r2.url, sizeKb: finalSizeKb });
+    }
+
+    // Legacy Mode B fallback: Upload to Supabase Storage
     const { error: uploadError } = await supabaseAdmin.storage
       .from('product-images')
       .upload(fileName, outputBuffer, {
-        contentType: 'image/webp',
+        contentType: optimized.contentType,
         upsert: true,
       });
 

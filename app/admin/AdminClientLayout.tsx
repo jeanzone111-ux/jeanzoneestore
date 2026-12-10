@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense, useCallback } from 'react';
+import React, { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import { AdminMobileDrawer } from '@/components/admin/layout/AdminMobileDrawer';
 import { AdminMobileBottomBar } from '@/components/admin/layout/AdminMobileBottomBar';
 import { AdminHeader } from '@/components/admin/layout/AdminHeader';
 import { AdminCommandPalette } from '@/components/admin/layout/AdminCommandPalette';
+import { AdminPullToRefresh } from '@/components/admin/layout/AdminPullToRefresh';
 import { resetBodyScrollLock } from '@/lib/hooks/useBodyScrollLock';
 import { subscribeAdminCountsRefresh } from '@/lib/utils/adminCountsSync';
 
@@ -25,6 +26,7 @@ function AdminLayoutContent({
   const searchParams = useSearchParams();
   const router = useRouter();
   const supabase = createClient();
+  const mainContentRef = useRef<HTMLElement | null>(null);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -381,10 +383,15 @@ function AdminLayoutContent({
         />
 
         <main
+          ref={mainContentRef}
           id="admin-main-content"
           className="flex-1 min-h-0 w-full max-w-full px-3 sm:px-4 md:px-5 pt-3 sm:pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 overflow-y-auto overflow-x-clip overscroll-y-none bg-slate-50 text-gray-900 transition-colors duration-200"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
+          <AdminPullToRefresh
+            scrollContainerRef={mainContentRef}
+            onRefresh={() => router.refresh()}
+          />
           {children}
         </main>
       </div>

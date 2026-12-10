@@ -31,6 +31,13 @@ interface InventoryManagerProps {
 export default function InventoryManager({ products: initialProducts, categories }: InventoryManagerProps) {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [prevInitialProducts, setPrevInitialProducts] = useState<Product[]>(initialProducts);
+
+  // Sync updated server props on router.refresh() (e.g. PWA Pull-to-Refresh)
+  if (prevInitialProducts !== initialProducts) {
+    setPrevInitialProducts(initialProducts);
+    setProducts(initialProducts);
+  }
   const [searchQuery, setSearchQuery] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = getAdminNavContext('/admin/inventory');

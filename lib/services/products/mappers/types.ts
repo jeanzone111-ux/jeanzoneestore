@@ -12,19 +12,19 @@ export const staticSupabase = createSupabaseClient(supabaseUrl, supabaseServiceK
 
 export interface DBProductImage {
   id: string;
-  product_id: string;
+  product_id?: string;
   url: string;
   alt?: string | null;
   sort_order?: number | null;
   is_primary?: boolean | null;
   size?: number | null;
   mime_type?: string | null;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface DBProductVariant {
   id: string;
-  product_id: string;
+  product_id?: string;
   color?: string | null;
   size?: string | null;
   material?: string | null;
@@ -59,8 +59,8 @@ export interface DBCategory {
   image_url?: string | null;
   sort_order?: number | null;
   active?: boolean | null;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface DBBadge {
@@ -79,7 +79,7 @@ export interface DBSizeGuide {
 }
 
 export interface DBProductCategoryRelation {
-  product_id: string;
+  product_id?: string;
   category_id: string;
   position?: number | null;
   categories?: DBCategory | null;

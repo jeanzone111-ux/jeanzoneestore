@@ -137,8 +137,12 @@ export async function validateCartItemsStock(items: CartItem[]): Promise<{
     const variants = dbProduct.product_variants || [];
 
     if (Array.isArray(variants) && variants.length > 0) {
+      const itemColor = item.selected_variant?.color || null;
       const dbVariant =
         (variantId ? variants.find((v) => v.id === variantId) : undefined) ||
+        (itemColor && variantLabel
+          ? variants.find((v) => v.color === itemColor && (v.size === variantLabel || v.custom_value === variantLabel))
+          : undefined) ||
         (variantLabel
           ? variants.find((v) => v.size === variantLabel || v.custom_value === variantLabel)
           : undefined);

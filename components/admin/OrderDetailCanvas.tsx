@@ -470,6 +470,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                       alt={item.product?.name || 'Product'}
                       onPreview={(url) => setLightboxImage(url)}
                       className="w-11 h-11 sm:w-13 sm:h-13 rounded-lg flex-shrink-0"
+                      quantity={item.quantity}
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start gap-1.5">
@@ -699,11 +700,26 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                 <textarea
                   value={staffNoteInput}
                   onChange={(e) => setStaffNoteInput(e.target.value)}
-                  placeholder="Leave a comment..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      if (staffNoteInput.trim() && !isUpdating) {
+                        handleSaveStaffNote();
+                      }
+                    }
+                  }}
+                  placeholder="Leave a comment... (Enter to post, Shift+Enter for new line)"
                   className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2.5 text-xs text-gray-900 dark:text-white"
                 />
-                {staffNoteInput && (
-                  <button onClick={handleSaveStaffNote} className="px-3 py-1 bg-blue-600 text-white text-xs font-bold rounded">Post</button>
+                {staffNoteInput.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleSaveStaffNote}
+                    disabled={isUpdating}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded cursor-pointer disabled:opacity-50"
+                  >
+                    Post
+                  </button>
                 )}
               </div>
 
@@ -760,6 +776,16 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                               <textarea
                                 value={editingCommentText}
                                 onChange={(e) => setEditingCommentText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    if (editingCommentText.trim() && !isUpdating) {
+                                      handleUpdateTimelineComment(log.id);
+                                    }
+                                  } else if (e.key === 'Escape') {
+                                    setEditingCommentId(null);
+                                  }
+                                }}
                                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white"
                               />
                               <div className="flex items-center gap-1.5">

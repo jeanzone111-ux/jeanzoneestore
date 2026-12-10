@@ -75,10 +75,10 @@ export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData 
         const { error: prodErr } = await supabase
           .from('products')
           .update({
-            description: form.long_description,
-            short_description: form.meta_description,
-            meta_title: form.seo_title,
-            meta_description: form.meta_description,
+            description: form.long_description?.trim() || null,
+            short_description: form.meta_description?.trim() || null,
+            meta_title: form.seo_title?.trim() || null,
+            meta_description: form.meta_description?.trim() || null,
             tags: tagsArray,
             meta_sync_status: 'synced',
             meta_last_synced_at: new Date().toISOString()

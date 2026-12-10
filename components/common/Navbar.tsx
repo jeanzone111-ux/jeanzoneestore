@@ -23,6 +23,7 @@ import {
   NavMobileMenuButton,
 } from './store-navbar';
 import { useNavbarState } from './store-navbar/useNavbarState';
+import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 
 interface NavbarProps {
   storeName?: string;
@@ -46,7 +47,8 @@ export default function Navbar({
   const storeName = settings?.store_name ?? propStoreName;
   const settingsTimestamp = settings?.updated_at ? new Date(settings.updated_at).getTime() : '';
   const rawLogoUrl = settings?.logo_url ?? propLogoUrl;
-  const logoUrl = rawLogoUrl && settingsTimestamp ? `${rawLogoUrl}?v=${settingsTimestamp}` : rawLogoUrl;
+  const cdnLogoUrl = rawLogoUrl ? getPresetImageUrl(rawLogoUrl, 'logo') : rawLogoUrl;
+  const logoUrl = cdnLogoUrl && settingsTimestamp ? `${cdnLogoUrl}?v=${settingsTimestamp}` : cdnLogoUrl;
   const logoWidth = settings?.logo_width ?? propLogoWidth;
 
   // Header options defaults

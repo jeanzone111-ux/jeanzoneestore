@@ -90,6 +90,7 @@ export const ProductCardShowcaseContent: React.FC<ProductCardShowcaseContentProp
               <Link
                 key="title"
                 href={productUrl}
+                prefetch={false}
                 onClick={onCardClick as React.MouseEventHandler}
                 className={`card-title product-card-title relative z-[2] text-[11px] sm:text-xs font-semibold normal-case tracking-normal leading-snug pb-0.5 ${titleClampClass}`}
                 style={{ fontFamily: 'var(--font-body, system-ui, sans-serif)' }}
