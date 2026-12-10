@@ -14,12 +14,12 @@ async function getCacheMethods(): Promise<{ revalidateTag: RevalidateTagFn; reva
     };
   }
   try {
-    let mod: any;
+    let mod: { revalidateTag?: (tag: string, ...args: unknown[]) => void; revalidatePath?: RevalidatePathFn };
     try {
-      mod = await import('next/cache');
+      mod = (await import('next/cache')) as unknown as typeof mod;
     } catch {
       // In Node ESM runtime Next.js exports next/cache.js
-      mod = await import('next/cache.js' as string);
+      mod = (await import('next/cache.js' as string)) as unknown as typeof mod;
     }
     const safeTag: RevalidateTagFn = (tag: string) => {
       try {
@@ -51,14 +51,33 @@ async function getCacheMethods(): Promise<{ revalidateTag: RevalidateTagFn; reva
   }
 }
 
+interface R2BucketBinding {
+  list?: (opts: { limit: number; cursor?: string }) => Promise<{
+    objects?: Array<{ key: string }>;
+    truncated?: boolean;
+    cursor?: string;
+  }>;
+  delete?: (keys: string[]) => Promise<void>;
+}
+
+interface CloudflareEnv {
+  CLOUDFLARE_ZONE_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  MULTI_STORE_CLOUDFLARE_CONFIG?: string;
+  NEXT_INC_CACHE_R2_BUCKET?: R2BucketBinding;
+  [key: string]: unknown;
+}
+
 export function getCloudflareRuntimeContext(): {
-  env?: Record<string, any>;
-  ctx?: { waitUntil: (p: Promise<any>) => void };
+  env?: CloudflareEnv;
+  ctx?: { waitUntil: (p: Promise<unknown>) => void };
 } | null {
   try {
     const sym = Symbol.for('__cloudflare-context__');
-    const ctx = (globalThis as any)[sym];
-    if (ctx && typeof ctx === 'object') return ctx;
+    const ctx = (globalThis as Record<symbol, unknown>)[sym];
+    if (ctx && typeof ctx === 'object') {
+      return ctx as { env?: CloudflareEnv; ctx?: { waitUntil: (p: Promise<unknown>) => void } };
+    }
   } catch {}
   return null;
 }
@@ -152,6 +171,21 @@ function getCloudflareConfigs(): Array<{ zoneId: string; apiToken: string; name?
  * Purges specified Cache-Tags AND specific file URLs with automatic retry (up to 3 attempts).
  * Next.js cache has ALREADY been refreshed before this is called.
  */
+async function purgeOriginRamCache(urls: string[] = []): Promise<void> {
+  const endpoint = (process.env.VPS_RAM_CACHE_PURGE_URL || '').trim();
+  const secret = (process.env.REVALIDATE_SECRET || '').trim();
+  if (!endpoint || !secret) return;
+  try {
+    await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-revalidate-secret': secret },
+      body: JSON.stringify({ urls }),
+    });
+  } catch (err) {
+    console.warn('[revalidate] VPS RAM cache purge warning:', err);
+  }
+}
+
 export async function purgeCloudflareTargeted({
   tags = [],
   urls = [],
@@ -161,6 +195,7 @@ export async function purgeCloudflareTargeted({
   urls?: string[];
   prefixes?: string[];
 }): Promise<void> {
+  await purgeOriginRamCache(urls);
   if (isCloudflarePurgeDisabled()) {
     console.log('[revalidate] SKIP_CLOUDFLARE_PURGE=true — skipping targeted Cloudflare purge');
     return;
@@ -254,13 +289,13 @@ export async function purgeR2IncrementalCache(): Promise<void> {
     const r2Binding = cfCtx?.env?.NEXT_INC_CACHE_R2_BUCKET;
 
     // Mode A: Worker runtime with native R2 binding
-    if (r2Binding && typeof r2Binding.list === 'function') {
+    if (r2Binding && typeof r2Binding.list === 'function' && typeof r2Binding.delete === 'function') {
       let truncated = true;
       let cursor: string | undefined = undefined;
       while (truncated) {
-        const list: any = await r2Binding.list({ limit: 1000, cursor });
+        const list = await r2Binding.list({ limit: 1000, cursor });
         if (list.objects && list.objects.length > 0) {
-          const keys = list.objects.map((o: any) => o.key);
+          const keys = list.objects.map((o) => o.key);
           await r2Binding.delete(keys);
         }
         truncated = Boolean(list.truncated);
@@ -298,7 +333,7 @@ export async function purgeR2IncrementalCache(): Promise<void> {
         await s3.send(
           new DeleteObjectsCommand({
             Bucket: bucketName,
-            Delete: { Objects: contents.map((c: any) => ({ Key: c.Key })), Quiet: true },
+            Delete: { Objects: contents.map((c) => ({ Key: c.Key })), Quiet: true },
           })
         );
         hasMore = Boolean(listRes.IsTruncated);
@@ -311,6 +346,7 @@ export async function purgeR2IncrementalCache(): Promise<void> {
 }
 
 async function purgeCloudflareEverything() {
+  await purgeOriginRamCache([]);
   if (isCloudflarePurgeDisabled()) {
     console.log('[revalidate] SKIP_CLOUDFLARE_PURGE=true — skipping full Cloudflare/R2 purge');
     return;
