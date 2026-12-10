@@ -12,6 +12,7 @@ import {
   HeroSlideItem,
   HeroAnimationStyle,
 } from './hero-banner';
+import { withCacheBuster } from '@/lib/utils/imageUrl';
 
 export { parseVideoUrl };
 
@@ -19,10 +20,7 @@ export function HeroBannerSection({ section, settings }: HeroBannerSectionProps)
   const styles = useHeroBannerStyles(section);
 
   const settingsTimestamp = settings?.updated_at ? new Date(settings.updated_at).getTime() : '';
-  const bannerUrl =
-    settings?.banner_url && settingsTimestamp
-      ? `${settings.banner_url}?v=${settingsTimestamp}`
-      : settings?.banner_url || '';
+  const bannerUrl = withCacheBuster(settings?.banner_url, settingsTimestamp);
 
   // Carousel & Animation options
   const isAutoplay = section.settings?.autoplay ?? true;

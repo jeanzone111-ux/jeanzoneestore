@@ -67,6 +67,31 @@ export const getPresetImageUrl = (url: string, preset: ImagePreset): string => {
   return getOptimizedImageUrl(url, p.width, p.quality);
 };
 
+/**
+ * Appends a cache-busting `v` param to an image/asset URL WITHOUT breaking
+ * existing query strings (e.g. Supabase transform params `?width=&quality=`).
+ *
+ * BUG THIS PREVENTS: naive `${url}?v=${ts}` produced
+ * `...webp?width=250&quality=90?v=123` → Supabase returns 400
+ * `querystring/quality must be integer` → broken logo/image icon.
+ */
+export const withCacheBuster = (
+  url: string | null | undefined,
+  version?: string | number | null
+): string => {
+  const base = (url || '').trim();
+  if (!base) return '';
+  if (base.startsWith('data:') || base.startsWith('blob:')) return base;
+  const v = version === null || version === undefined ? '' : String(version).trim();
+  if (!v) return base;
+
+  const hashIndex = base.indexOf('#');
+  const hash = hashIndex >= 0 ? base.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? base.slice(0, hashIndex) : base;
+  const separator = withoutHash.includes('?') ? '&' : '?';
+  return `${withoutHash}${separator}v=${v}${hash}`;
+};
+
 export const getOptimizedImageUrl = (url: string, width: number, quality = 80): string => {
   if (!url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) return url || '';
   const rewritten = rewriteToEdgeMediaCdn(url);

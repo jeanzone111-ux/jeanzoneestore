@@ -25,6 +25,7 @@ const getFaviconType = (url: string) => {
 };
 
 import { stripHtmlTags } from "@/lib/utils/stripHtml";
+import { withCacheBuster } from '@/lib/utils/imageUrl';
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
@@ -39,17 +40,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
     const timestamp = settings.updated_at ? new Date(settings.updated_at).getTime() : Date.now();
 
-    const fav = settings.favicon_url
-      ? `${settings.favicon_url}?v=${timestamp}`
-      : settings.logo_url
-        ? `${settings.logo_url}?v=${timestamp}`
-        : `/favicon.ico?v=${timestamp}`;
+    const fav = withCacheBuster(
+      settings.favicon_url || settings.logo_url || '/favicon.ico',
+      timestamp
+    );
 
-    const appleTouchIcon = settings.logo_url
-      ? `${settings.logo_url}?v=${timestamp}`
-      : settings.favicon_url
-        ? `${settings.favicon_url}?v=${timestamp}`
-        : `/favicon.ico?v=${timestamp}`;
+    const appleTouchIcon = withCacheBuster(
+      settings.logo_url || settings.favicon_url || '/favicon.ico',
+      timestamp
+    );
 
     const ogImage = settings.banner_url
       ? settings.banner_url
