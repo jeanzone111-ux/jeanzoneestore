@@ -46,6 +46,7 @@ export function SeasonalEffectsLayer({ config, ignoreSchedule = false }: Seasona
         opacity={settings.opacity}
         autoLite={normalized.auto_lite}
         className="seasonal-effect-canvas"
+        refreshKey={pathname ?? ''}
       />
     </div>
   );

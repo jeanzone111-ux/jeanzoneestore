@@ -33,13 +33,26 @@ const mod = await import(`data:text/javascript;base64,${Buffer.from(bundle.outpu
 
 // ── DOM / canvas stubs ──────────────────────────────────────────────────────
 function makeContext() {
-  const calls = { drawImage: 0, fillRect: 0, clearRect: 0 };
+  const calls = { drawImage: 0, fillRect: 0, clearRect: 0, xs: [] };
   const gradient = { addColorStop() {} };
   const state = {};
+  // Absolute x of the current draw: rotating sprites are translated with
+  // setTransform, so the drawImage offset alone would always be ~0.
+  let translatedX = null;
   const ctx = new Proxy(state, {
     get(target, prop) {
       if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradient;
-      if (prop === 'drawImage') return () => { calls.drawImage += 1; };
+      if (prop === 'setTransform') {
+        return (...args) => {
+          translatedX = args.length === 6 && !(args[4] === 0 && args[5] === 0) ? args[4] : null;
+        };
+      }
+      if (prop === 'drawImage') {
+        return (_sprite, dx) => {
+          calls.drawImage += 1;
+          calls.xs.push(translatedX === null ? dx : translatedX);
+        };
+      }
       if (prop === 'fillRect') return () => { calls.fillRect += 1; };
       if (prop === 'clearRect') return () => { calls.clearRect += 1; };
       if (prop === 'setLineDash') return () => {};
@@ -135,6 +148,61 @@ for (const definition of mod.SEASONAL_EFFECT_LIST) {
     calls.drawImage > 0 || calls.fillRect > 0,
     `${definition.id}: produced zero particle draws`
   );
+
+  // Regression guard: the first frames must cover the full width, never a
+  // single edge/strip (this is the "particles only on the left" bug).
+  if (calls.xs.length > 0) {
+    const minX = Math.min(...calls.xs);
+    const maxX = Math.max(...calls.xs);
+    assert(
+      maxX - minX > 180,
+      `${definition.id}: particles clumped horizontally (spread ${(maxX - minX).toFixed(0)}px of 360px)`
+    );
+  }
+}
+
+// ── Zero-size first frame must defer the pool, then fill the full width ─────
+{
+  const { element, calls } = makeCanvas(0, 0);
+  rafQueue = [];
+  frameTime = 0;
+
+  const engine = new mod.SeasonalEffectEngine(element, {
+    effectId: 'snow',
+    density: 40,
+    speed: 3,
+    size: 3,
+    opacity: 100,
+    autoLite: true,
+  });
+
+  engine.start();
+  drain(3, 16.67);
+  assert(calls.drawImage === 0, 'zero-size: drew particles before the viewport size was known');
+
+  element.clientWidth = 360;
+  element.clientHeight = 300;
+  engine.refresh();
+  calls.xs.length = 0;
+  drain(2, 16.67);
+
+  const minX = Math.min(...calls.xs);
+  const maxX = Math.max(...calls.xs);
+  assert(calls.xs.length > 0, 'zero-size: no particles after the viewport became measurable');
+  assert(maxX - minX > 180, `zero-size: particles did not spread after resize (spread ${(maxX - minX).toFixed(0)}px)`);
+
+  // Resize while running must rescale, not re-clump.
+  element.clientWidth = 180;
+  element.clientHeight = 300;
+  engine.refresh();
+  calls.xs.length = 0;
+  drain(2, 16.67);
+  const resizedMin = Math.min(...calls.xs);
+  const resizedMax = Math.max(...calls.xs);
+  assert(resizedMax <= 200, `resize: particles left the canvas (max x ${resizedMax.toFixed(0)})`);
+  assert(resizedMax - resizedMin > 60, `resize: particles re-clumped (spread ${(resizedMax - resizedMin).toFixed(0)}px)`);
+
+  engine.destroy();
 }
 
 // ── Auto-lite degrades under load and recovers ──────────────────────────────

@@ -13,6 +13,12 @@ export interface SeasonalEffectCanvasProps {
   autoLite: boolean;
   className?: string;
   onStats?: (stats: SeasonalEngineStats) => void;
+  /**
+   * Changes whenever the route changes. The overlay survives navigation (it
+   * lives in the layout), so the engine re-measures instead of keeping a stale
+   * viewport size.
+   */
+  refreshKey?: string;
 }
 
 /**
@@ -28,6 +34,7 @@ export function SeasonalEffectCanvas({
   autoLite,
   className,
   onStats,
+  refreshKey,
 }: SeasonalEffectCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<SeasonalEffectEngine | null>(null);
@@ -44,6 +51,11 @@ export function SeasonalEffectCanvas({
     configRef.current = { effectId, density, speed, size, opacity, autoLite };
     engineRef.current?.setConfig({ density, speed, size, opacity, autoLite });
   }, [effectId, density, speed, size, opacity, autoLite]);
+
+  // Route changes / hydration: re-measure the viewport and keep the pool.
+  useEffect(() => {
+    engineRef.current?.refresh();
+  }, [refreshKey]);
 
   // Mount / remount per effect → zero leftover particles when switching.
   useEffect(() => {
