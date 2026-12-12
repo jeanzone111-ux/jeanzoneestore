@@ -9,6 +9,7 @@ import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { AI_SETTINGS_ID } from '@/lib/config/singleton-ids';
 import { encryptSecret, encryptSecretObject } from '@/lib/utils/secret-crypto';
 import { SETTINGS_ID, mapSettings, type SettingsRow } from './mappers';
+import { isPristineSeasonalEffectsConfig, validateSeasonalEffectsConfig } from '@/lib/effects/config';
 import { invalidateMetaSettingsCache } from '@/lib/meta/syncProduct';
 
 export const updateSettings = async (settings: Partial<StoreSettings>): Promise<StoreSettings> => {
@@ -283,6 +284,15 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
     if (settings.flash_sale_enabled !== undefined) updatePayload.flash_sale_enabled = settings.flash_sale_enabled;
     if (settings.flash_sale_start_date !== undefined) updatePayload.flash_sale_start_date = settings.flash_sale_start_date;
     if (settings.flash_sale_end_date !== undefined) updatePayload.flash_sale_end_date = settings.flash_sale_end_date;
+    if (settings.seasonal_effects !== undefined) {
+      // Strict server-side validation (ranges + schedule order) before persisting.
+      const validated = validateSeasonalEffectsConfig(settings.seasonal_effects);
+      // Skip pristine defaults so clones that have not run the migration keep
+      // saving other settings (the column is only required once an effect is used).
+      if (!isPristineSeasonalEffectsConfig(validated)) {
+        updatePayload.seasonal_effects = validated;
+      }
+    }
     if (settings.global_flash_sale_discount_type !== undefined) updatePayload.global_flash_sale_discount_type = settings.global_flash_sale_discount_type;
     if (settings.global_flash_sale_discount_value !== undefined) updatePayload.global_flash_sale_discount_value = settings.global_flash_sale_discount_value;
     if (settings.social_feeds_enabled !== undefined) updatePayload.social_feeds_enabled = settings.social_feeds_enabled;

@@ -273,6 +273,7 @@ export interface SettingsRow {
   flash_sale_enabled?: boolean | null;
   flash_sale_start_date?: string | null;
   flash_sale_end_date?: string | null;
+  seasonal_effects?: unknown;
   global_flash_sale_discount_type?: string | null;
   global_flash_sale_discount_value?: number | string | null;
   social_feeds_enabled?: boolean | null;

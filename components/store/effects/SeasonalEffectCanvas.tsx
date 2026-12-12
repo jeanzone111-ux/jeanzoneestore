@@ -1,0 +1,71 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import type { SeasonalEffectId } from '@/lib/effects/types';
+import type { SeasonalEffectEngine, SeasonalEngineConfig, SeasonalEngineStats } from '@/lib/effects/engine';
+
+export interface SeasonalEffectCanvasProps {
+  effectId: SeasonalEffectId;
+  density: number;
+  speed: number;
+  size: number;
+  opacity: number;
+  autoLite: boolean;
+  className?: string;
+  onStats?: (stats: SeasonalEngineStats) => void;
+}
+
+/**
+ * Canvas host for the shared engine. The engine module is loaded lazily so the
+ * storefront never ships/parses it unless an effect is actually rendered.
+ */
+export function SeasonalEffectCanvas({
+  effectId,
+  density,
+  speed,
+  size,
+  opacity,
+  autoLite,
+  className,
+  onStats,
+}: SeasonalEffectCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<SeasonalEffectEngine | null>(null);
+  const statsRef = useRef<((stats: SeasonalEngineStats) => void) | undefined>(undefined);
+  const configRef = useRef<SeasonalEngineConfig>({ effectId, density, speed, size, opacity, autoLite });
+
+  // Publish callbacks before the mount effect runs.
+  useEffect(() => {
+    statsRef.current = onStats;
+  }, [onStats]);
+
+  // Live control updates — no remount, no flicker.
+  useEffect(() => {
+    configRef.current = { effectId, density, speed, size, opacity, autoLite };
+    engineRef.current?.setConfig({ density, speed, size, opacity, autoLite });
+  }, [effectId, density, speed, size, opacity, autoLite]);
+
+  // Mount / remount per effect → zero leftover particles when switching.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let cancelled = false;
+
+    void import('@/lib/effects/engine').then(({ SeasonalEffectEngine: Engine }) => {
+      if (cancelled) return;
+      const engine = new Engine(canvas, { ...configRef.current, effectId }, (stats) => statsRef.current?.(stats));
+      engineRef.current = engine;
+      engine.start();
+    });
+
+    return () => {
+      cancelled = true;
+      engineRef.current?.destroy();
+      engineRef.current = null;
+    };
+    // Mount once per effect id — control changes are applied by setConfig above.
+  }, [effectId]);
+
+  return <canvas ref={canvasRef} aria-hidden="true" className={className} />;
+}

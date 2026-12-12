@@ -1023,6 +1023,9 @@ CREATE TABLE IF NOT EXISTS store_settings (
   resend_from_email TEXT DEFAULT '',
   resend_from_name TEXT DEFAULT '',
 
+  -- Seasonal & event particle effects (JSONB — see lib/effects/*)
+  seasonal_effects JSONB,
+
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 

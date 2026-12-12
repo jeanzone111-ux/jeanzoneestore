@@ -11,6 +11,7 @@
     "check:redirects": "node scripts/check-redirects.mjs",
     "check:schema": "node scripts/check-master-schema.mjs",
     "check:setup": "node scripts/check-setup-sync.mjs",
+    "verify:effects": "node scripts/verify-seasonal-effects.mjs",
     "setup:hooks": "git config core.hooksPath .githooks && echo 'Git hooks enabled (.githooks)'",
     "clone:setup": "node scripts/clone-setup.mjs",
     "db:schema": "node scripts/init-db.mjs",

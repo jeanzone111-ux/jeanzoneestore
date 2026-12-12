@@ -2448,3 +2448,17 @@ ALTER TABLE public.products ENABLE TRIGGER ALL;
 - Removed stray root duplicate `storefront_sections_masterplan.md` (SSOT; canonical copy stays in `docs/`).
 
 **Not changed (deliberate):** user-data emoji seed values in `value_props` icon field (editable free-text; changing would require an icon-key picker + data migration — left to avoid breaking saved data).
+
+---
+
+## 2026-12-12 — Seasonal & event particle effects
+
+**Migration:** `supabase/migrations/20261212000000_add_seasonal_effects.sql`
+
+- Adds `store_settings.seasonal_effects JSONB` (nullable, additive): master switch, auto-lite, single `active_effect`, and per-effect controls + optional start/end schedule.
+- Recreates `store_settings_public` so the storefront can read it; grants unchanged.
+- Server validation in `updateSettings` (`validateSeasonalEffectsConfig`) rejects out-of-range values and end-before-start schedules.
+- Customizer gains a **Seasonal Effects** page; storefront overlay mounts in `app/(store)/layout.tsx`, preview in the customizer iframe.
+- No legacy snow setting existed in code/DB — no data migration required; defaults keep every store unchanged (master switch off).
+
+**Files:** `lib/effects/*`, `components/store/effects/*`, `components/admin/customizer/effects/*`, `components/admin/shared/ScheduleRangeFields.tsx`, `lib/types/settings.ts`, `lib/services/settings/mappers/{types,dbToSettingsMapper}.ts`, `lib/services/settings/mutations.ts`, customizer editor page wiring, `docs/SEASONAL_EFFECTS.md`.

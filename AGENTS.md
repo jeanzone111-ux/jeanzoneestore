@@ -97,6 +97,7 @@ Full-system audit + permanent fixes are documented in `docs/AUDIT_PASS{0..10}_*.
 - `docs/SAMPLE_INSPIRED_PRODUCT_LISTING_GUIDE.md` — Dynamic multi-store sample-inspired product cloning, size chart inheritance, mutual cross-linking, zero hardcoded domains, and instant cache revalidation.
 - `docs/UI_RULES.md` — design-system UI reference. **§9 popup/modal/bottom-sheet scroll standard** (shared `lib/hooks/useBodyScrollLock.ts`, `flex-1 min-h-0 overflow-y-auto overscroll-contain`) and **§10 product-card interaction trigger** (Shopify-style: touch = single scroll-focused card plays hover image + spawns icons via shared `lib/hooks/useMobileCardFocus.ts`; hover devices use CSS `@media (hover:hover)`; full-card overlay `Link` = single-tap opens product, icons win at `z-[25]`) live here.
 - `docs/UI_CARDS.md` — master product card system, controls, modules, base themes protection & Elessi archetype reference.
+- `docs/SEASONAL_EFFECTS.md` — seasonal/event particle effects system (19 effects, one shared canvas engine, per-effect controls + schedule, `store_settings.seasonal_effects` JSONB, Customizer → Seasonal Effects page).
 - `docs/SCHEMA_CHANGE_LOG.md` — every DB change, dated
 - `docs/STORE_GUIDE.md` — GitHub & Supabase credentials
 - `docs/CLOUDFLARE_WORKERS_SEPARATION_PLAN.md` — Workers migration + store/admin separation plan (universal, zero hardcoded domains; `lib/config/worker-role.ts` + `scripts/gen-worker-config.mjs`)

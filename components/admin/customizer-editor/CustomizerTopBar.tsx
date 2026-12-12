@@ -4,11 +4,12 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { StoreSettings } from '@/lib/types';
 import { ChevronLeft, Monitor, Tablet, Smartphone, Check, RefreshCw, ChevronDown, RotateCcw } from '@/components/common/Icons';
+import { CUSTOMIZER_PAGES, type CustomizerPage } from './types';
 
 interface CustomizerTopBarProps {
   storeSettings: StoreSettings;
-  activePage: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance';
-  setActivePage: (page: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance') => void;
+  activePage: CustomizerPage;
+  setActivePage: (page: CustomizerPage) => void;
   setActiveSectionId: (id: string | null) => void;
   setActiveSubTab: (tab: string) => void;
   viewportMode: 'desktop' | 'tablet' | 'mobile';
@@ -69,7 +70,7 @@ export function CustomizerTopBar({
             <select
               value={activePage}
               onChange={(e) => {
-                const newPage = e.target.value as 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance';
+                const newPage = e.target.value as CustomizerPage;
                 setActivePage(newPage);
                 if (newPage === 'home') {
                   setActiveSectionId(sectionsFirstId);
@@ -85,6 +86,9 @@ export function CustomizerTopBar({
                 } else if (newPage === 'product_card') {
                   setActiveSectionId(null);
                   setActiveSubTab('style');
+                } else if (newPage === 'effects') {
+                  setActiveSectionId(null);
+                  setActiveSubTab('');
                 } else if (newPage === 'global') {
                   setActiveSectionId(null);
                   setActiveSubTab('branding');
@@ -101,12 +105,11 @@ export function CustomizerTopBar({
               }}
               className="customizer-page-select appearance-none bg-black/30 text-white font-bold cursor-pointer outline-none border border-white/20 rounded-lg pl-2.5 pr-6 py-1 text-base sm:text-xs truncate max-w-[110px] sm:max-w-[140px] md:max-w-[170px] min-h-[44px] sm:min-h-0"
             >
-              <option value="home" className="bg-[#1a1a2e] text-white">Home Page</option>
-              <option value="shop" className="bg-[#1a1a2e] text-white">Shop Page</option>
-              <option value="product_detail" className="bg-[#1a1a2e] text-white">Product Details</option>
-              <option value="product_card" className="bg-[#1a1a2e] text-white">Product Cards</option>
-              <option value="global" className="bg-[#1a1a2e] text-white">Global Settings</option>
-              <option value="appearance" className="bg-[#1a1a2e] text-white">Appearance / Presets</option>
+              {CUSTOMIZER_PAGES.map((page) => (
+                <option key={page.value} value={page.value} className="bg-[#1a1a2e] text-white">
+                  {page.label}
+                </option>
+              ))}
             </select>
             <ChevronDown className="h-3 w-3 text-white/80 absolute right-1.5 pointer-events-none" />
           </div>

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { HomepageSection, StoreSettings, Product } from '@/lib/types';
+import type { CustomizerPage } from '../types';
 
 interface UseCustomizerIframeSyncProps {
   sections: HomepageSection[];
@@ -9,9 +10,9 @@ interface UseCustomizerIframeSyncProps {
   localProducts: Product[];
   activeProductSlug: string | null;
   activeSectionId: string | null;
-  activePage: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance';
+  activePage: CustomizerPage;
   viewportMode: 'desktop' | 'tablet' | 'mobile';
-  setActivePage: (page: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance') => void;
+  setActivePage: (page: CustomizerPage) => void;
   setActiveSectionId: (id: string | null) => void;
   setActiveSubTab: (subTab: string) => void;
   setActiveProductSlug: (slug: string) => void;

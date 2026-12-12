@@ -5,6 +5,7 @@ import Footer from '@/components/common/Footer';
 import MobileBottomNav from '@/components/common/MobileBottomNav';
 import FloatingContacts from '@/components/common/FloatingContacts';
 import PremiumFeaturesProvider from '@/components/store/PremiumFeaturesProvider';
+import { SeasonalEffectsLayer } from '@/components/store/effects/SeasonalEffectsLayer';
 import ScrollRestorer from '@/components/store/ScrollRestorer';
 import TrafficBeacon from '@/components/store/TrafficBeacon';
 import { getSettings } from '@/lib/services/settings';
@@ -45,6 +46,7 @@ export default async function StoreLayout({
       />
       <FloatingContacts settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
+      <SeasonalEffectsLayer config={settings.seasonal_effects} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { StoreSettings } from '@/lib/types';
+import { normalizeSeasonalEffectsConfig } from '@/lib/effects/config';
 import type { SettingsRow } from './types';
 
 export const mapSettings = (row: SettingsRow): StoreSettings => ({
@@ -262,6 +263,7 @@ export const mapSettings = (row: SettingsRow): StoreSettings => ({
   stock_urgency_enabled: row.stock_urgency_enabled ?? true,
   flash_sale_enabled: row.flash_sale_enabled ?? false,
   flash_sale_start_date: row.flash_sale_start_date || undefined,
+  seasonal_effects: normalizeSeasonalEffectsConfig(row.seasonal_effects),
   flash_sale_end_date: row.flash_sale_end_date || undefined,
   global_flash_sale_discount_type: (row.global_flash_sale_discount_type as StoreSettings["global_flash_sale_discount_type"]) || 'percentage',
   global_flash_sale_discount_value: row.global_flash_sale_discount_value ? parseFloat(row.global_flash_sale_discount_value.toString()) : 0,

@@ -9,6 +9,8 @@ import MobileBottomNav from '@/components/common/MobileBottomNav';
 import FloatingContacts from '@/components/common/FloatingContacts';
 import CartBar from '@/components/store/CartBar';
 import PremiumFeaturesProvider from '@/components/store/PremiumFeaturesProvider';
+import { SeasonalEffectsLayer } from '@/components/store/effects/SeasonalEffectsLayer';
+import type { CustomizerPage } from '@/components/admin/customizer-editor/types';
 import ShopPage from '@/components/store/ShopPage';
 import ThemeStyleRegistry from '@/components/common/ThemeStyleRegistry';
 import { 
@@ -36,7 +38,7 @@ export default function PreviewClient({
 }: PreviewClientProps) {
   const [sections, setSections] = useState<HomepageSection[]>(initialSections);
   const [settings, setSettings] = useState<StoreSettings>(initialSettings);
-  const [activePage, setActivePage] = useState<'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance'>('home');
+  const [activePage, setActivePage] = useState<CustomizerPage>('home');
   const [productsList, setProductsList] = useState<Product[]>(products);
   const [activeProductSlug, setActiveProductSlug] = useState<string | null>(null);
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export default function PreviewClient({
     };
 
     const handleLinkClick = (e: MouseEvent) => {
-      let target = e.target as HTMLElement | null;
+      const target = e.target as HTMLElement | null;
       let anchor: HTMLAnchorElement | null = null;
       let curr = target;
       while (curr) {
@@ -240,7 +242,7 @@ export default function PreviewClient({
       <ThemeStyleRegistry settings={settings} />
       <Navbar settings={settings} storeName={settings?.store_name || 'Store'} logoUrl={settings?.logo_url} logoWidth={settings?.logo_width} />
       <main className="flex-grow bg-gray-50 dark:bg-[#0f0f1b] transition-colors duration-200 w-full overflow-x-clip">
-        {(activePage === 'home' || activePage === 'global') && (
+        {(activePage === 'home' || activePage === 'global' || activePage === 'effects') && (
           <StoreFront
             initialProducts={liveProducts}
             categories={categories}
@@ -283,6 +285,7 @@ export default function PreviewClient({
       />
       <FloatingContacts settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
+      <SeasonalEffectsLayer config={settings.seasonal_effects} ignoreSchedule />
     </div>
   );
 }

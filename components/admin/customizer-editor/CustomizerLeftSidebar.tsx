@@ -1,14 +1,19 @@
 'use client';
 
 import React from 'react';
-import { HomepageSection, StoreSettings, ThemeConfig } from '@/lib/types';
+import { HomepageSection, StoreSettings } from '@/lib/types';
 import { X } from '@/components/common/Icons';
 import HomeSectionsStack from './sidebar/HomeSectionsStack';
 import ProductDetailBlocksStack from './sidebar/ProductDetailBlocksStack';
 import { AppearancePresetsList } from '../customizer/pages/appearance/AppearancePresetsList';
+import { SeasonalEffectPicker } from '../customizer/effects';
+import { normalizeSeasonalEffectsConfig } from '@/lib/effects/config';
+import { selectEffect } from '@/lib/effects/configActions';
+import { useScheduleNow } from '@/components/store/effects/hooks/useScheduleNow';
+import type { CustomizerPage } from './types';
 
 interface CustomizerLeftSidebarProps {
-  activePage: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance';
+  activePage: CustomizerPage;
   mobileTab: 'preview' | 'sections' | 'settings';
   setMobileTab: (tab: 'preview' | 'sections' | 'settings') => void;
   storeSettings: StoreSettings;
@@ -16,7 +21,7 @@ interface CustomizerLeftSidebarProps {
   sections: HomepageSection[];
   activeSectionId: string | null;
   setActiveSectionId: (id: string | null) => void;
-  setActivePage: (page: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance') => void;
+  setActivePage: (page: CustomizerPage) => void;
   activeSubTab: string;
   setActiveSubTab: (tab: string) => void;
   handleAddSection: (type: string) => void;
@@ -65,11 +70,21 @@ export function CustomizerLeftSidebar({
       setMobileTab('settings');
     }
   };
+
+  const scheduleNow = useScheduleNow();
+  const effectsConfig = normalizeSeasonalEffectsConfig(storeSettings.seasonal_effects);
+  const selectSeasonalEffect = (id: Parameters<typeof selectEffect>[1]) => {
+    setStoreSettings((prev) => ({
+      ...prev,
+      seasonal_effects: selectEffect(normalizeSeasonalEffectsConfig(prev.seasonal_effects), id),
+    }));
+    selectSubTab('');
+  };
   return (
     <aside className={`w-full md:w-80 flex-shrink-0 flex flex-col bg-white dark:bg-[#16162a] border-r border-gray-200 dark:border-gray-800 overflow-hidden h-full ${mobileTab === 'sections' ? 'fixed inset-x-0 top-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40' : 'hidden'} md:flex md:static md:z-auto md:bottom-auto md:inset-auto`}>
       <div className="p-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-white/2 bg-surface-2 flex-shrink-0 flex items-center justify-between">
         <h3 className="font-extrabold text-xs tracking-wider text-gray-900 dark:text-white uppercase">
-          {activePage === 'home' ? 'Sections Stack' : `${activePage.replace('_', ' ')} Properties`}
+          {activePage === 'home' ? 'Sections Stack' : activePage === 'effects' ? 'Seasonal Effects' : `${activePage.replace('_', ' ')} Properties`}
         </h3>
         <button
           onClick={() => setMobileTab('preview')}
@@ -171,6 +186,12 @@ export function CustomizerLeftSidebar({
               ))}
             </div>
           </div>
+        ) : activePage === 'effects' ? (
+          <SeasonalEffectPicker
+            config={effectsConfig}
+            now={scheduleNow}
+            onSelect={selectSeasonalEffect}
+          />
         ) : activePage === 'appearance' ? (
           <div className="space-y-4">
             <div className="p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-200 dark:border-gray-800">

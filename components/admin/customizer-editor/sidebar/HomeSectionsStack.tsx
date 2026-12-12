@@ -27,13 +27,14 @@ import { toast } from 'sonner';
 import { useLongPress } from '@/lib/hooks/useLongPress';
 import { ReorderMoveModal } from '@/components/common/reorder';
 import SectionStackRow from './SectionStackRow';
+import type { CustomizerPage } from '../types';
 
 interface HomeSectionsStackProps {
   storeSettings: StoreSettings;
   sections: HomepageSection[];
   activeSectionId: string | null;
   setActiveSectionId: (id: string | null) => void;
-  setActivePage: (page: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance') => void;
+  setActivePage: (page: CustomizerPage) => void;
   handleAddSection: (type: string) => void;
   handleUpdateSection: (id: string, updates: Partial<HomepageSection>) => void;
   handleMoveSection: (idx: number, dir: 'up' | 'down') => void;

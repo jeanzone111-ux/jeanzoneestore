@@ -1,3 +1,5 @@
+import type { SeasonalEffectsConfig } from '@/lib/effects/types';
+
 export interface NavigationItem {
   id: string;
   label: string;
@@ -551,5 +553,9 @@ export interface StoreSettings {
   abandoned_cart_email_template?: string;
 
   popular_searches?: string;
+
+  /** Seasonal & event particle effects (single JSONB config — SSOT). */
+  seasonal_effects?: SeasonalEffectsConfig | null;
+
   updated_at: string;
 }

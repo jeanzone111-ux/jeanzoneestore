@@ -13,8 +13,10 @@ import { updateSettings } from '@/lib/services/settings/mutations';
 import { updateProductFieldsAction as updateProductFields } from '@/lib/services/products/actions';
 import { toast } from 'sonner';
 import { resolveDefaultTitle, buildSectionDefaults } from '@/lib/theme-schema';
+import { validateSeasonalEffectsConfig } from '@/lib/effects/config';
 import { arrayMove, moveItemInArray } from '@/lib/utils/arrayMove';
 import { useCustomizerIframeSync } from './useCustomizerIframeSync';
+import type { CustomizerPage } from '../types';
 
 interface UseCustomizerStateProps {
   initialSections: HomepageSection[];
@@ -44,7 +46,7 @@ export function useCustomizerState({
   const [mobileTab, setMobileTab] = useState<'preview' | 'sections' | 'settings'>('preview');
   const [isPending, startTransition] = useTransition();
 
-  const [activePage, setActivePage] = useState<'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance'>('home');
+  const [activePage, setActivePage] = useState<CustomizerPage>('home');
   const [activeSubTab, setActiveSubTab] = useState<string>('');
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(settings!);
 
@@ -74,6 +76,9 @@ export function useCustomizerState({
       setActiveSectionId('details');
     } else if (activePage === 'product_card') {
       setActiveSubTab('style');
+    } else if (activePage === 'effects') {
+      setActiveSectionId(null);
+      setActiveSubTab('');
     } else if (activePage === 'global') {
       setActiveSubTab('branding');
     }
@@ -108,7 +113,7 @@ export function useCustomizerState({
   useEffect(() => {
     if (!previewContainerRef.current) return;
     const observer = new ResizeObserver((entries) => {
-      for (let entry of entries) {
+      for (const entry of entries) {
         setContainerWidth(entry.contentRect.width);
         setContainerHeight(entry.contentRect.height);
       }
@@ -359,6 +364,15 @@ export function useCustomizerState({
   const handleSaveLayout = () => {
     startTransition(async () => {
       try {
+        // Client-side schedule/range validation before writing (the server
+        // validates the same rules again in updateSettings).
+        try {
+          validateSeasonalEffectsConfig(storeSettings.seasonal_effects);
+        } catch (validationErr) {
+          toast.error(validationErr instanceof Error ? validationErr.message : 'Invalid seasonal effect settings');
+          return;
+        }
+
         // Persist the FULL draft layout in one reconcile call (insert new,
         // update changed, delete removed, write sort_order) — then settings.
         await saveHomepageSections(sections);

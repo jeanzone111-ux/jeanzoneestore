@@ -1,0 +1,32 @@
+/* Seasonal effects overlay — layout only. All motion is drawn on one canvas. */
+
+.seasonal-effects-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50; /* above page content, below header (100), drawers (999) & modals (1000) */
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+.seasonal-effect-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.seasonal-effect-stage {
+  position: relative;
+  overflow: hidden;
+  contain: strict;
+}
+
+.seasonal-effect-stage__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

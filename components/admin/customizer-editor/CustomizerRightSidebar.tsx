@@ -28,6 +28,8 @@ import { AppearanceCustomizePanel } from '../customizer/pages/AppearanceSettings
 import ProductCardSettings from '../customizer/pages/ProductCardSettings';
 import { AnnouncementBarSettings } from './sidebar/AnnouncementBarSettings';
 import { TickerSectionSettings } from './sidebar/TickerSectionSettings';
+import { SeasonalEffectsPanel } from '../customizer/effects';
+import type { CustomizerPage } from './types';
 
 interface MediaUploadTarget {
   sectionId: string;
@@ -42,7 +44,7 @@ interface MediaUploadTarget {
 interface CustomizerRightSidebarProps {
   mobileTab: 'preview' | 'sections' | 'settings';
   setMobileTab: (tab: 'preview' | 'sections' | 'settings') => void;
-  activePage: 'home' | 'shop' | 'product_detail' | 'product_card' | 'global' | 'appearance';
+  activePage: CustomizerPage;
   activeSectionId: string | null;
   activeSection: HomepageSection | null;
   storeSettings: StoreSettings;
@@ -88,7 +90,9 @@ export function CustomizerRightSidebar({
   // title, else a readable page label.
   const paneTitle = activePage === 'home'
     ? (activeSection?.title || (activeSectionId === 'announcement_bar' ? 'Announcement Bar' : 'Section Settings'))
-    : `${activePage.replace('_', ' ')} Settings`;
+    : activePage === 'effects'
+      ? 'Seasonal Effects'
+      : `${activePage.replace('_', ' ')} Settings`;
   return (
     <aside className={`w-full md:w-96 flex-shrink-0 flex flex-col bg-white dark:bg-[#16162a] border-l border-gray-200 dark:border-gray-800 overflow-hidden h-full ${mobileTab === 'settings' ? 'fixed inset-x-0 top-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40' : 'hidden'} md:flex md:static md:z-auto md:bottom-auto md:inset-auto`}>
       <div className="p-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-white/2 bg-surface-2 flex-shrink-0 flex items-center justify-between gap-2 min-w-0">
@@ -387,6 +391,11 @@ export function CustomizerRightSidebar({
           />
         ) : activePage === 'appearance' ? (
           <AppearanceCustomizePanel
+            settings={storeSettings}
+            onUpdateSettings={(updates) => setStoreSettings(prev => ({ ...prev, ...updates }))}
+          />
+        ) : activePage === 'effects' ? (
+          <SeasonalEffectsPanel
             settings={storeSettings}
             onUpdateSettings={(updates) => setStoreSettings(prev => ({ ...prev, ...updates }))}
           />
