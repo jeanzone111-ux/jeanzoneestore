@@ -1,0 +1,19 @@
+# minimahal — cache
+
+| Item | Value |
+|---|---|
+| Platform cache | Vercel (Mode B) |
+| Cloudflare zone | 6acd493022cd0f2d5a9c290088b5327a |
+| Static archive | /opt/<store>/static-archive |
+| Image cache dir | /opt/<store>/image-cache |
+| Revalidate endpoint | `/api/revalidate` (secret header) |
+| Purge secret | stored in `env-backups/minimahal.env.local` → `REVALIDATE_SECRET` (**must be unique to this store**) |
+| CF purge skip | `false` |
+
+## Rules
+
+1. Purge only this zone's tags/URLs; a purge that touches another store's zone is an incident.
+2. ISR + tag revalidation must land within one request after a write (RULE C12).
+3. Checkout/order writes never purge (RULE C15).
+4. `html-pages` rule TTL is 30 days by design; do not "tune" it per store without measuring.
+5. Verify with a HIT → edit → purge → MISS → HIT cycle on this store only.

@@ -115,11 +115,49 @@ A store may be hosted on **one** of three targets. Whichever it is, the store ow
 
 ---
 
+## RULE PER-STORE-DOCS1 — every store owns its own guide, storage, cache & deploy (HARD)
+
+Each store is a **separate product**, not a folder inside another product. Its operations knowledge lives in its **own** files, and its storage/cache/deploy are **its own** resources.
+
+### 1. One guide per store — `docs/stores/<store>/`
+Every store in `env-backups/*.env.local` must have a directory (auto-generated, then hand-edited as facts change):
+
+| File | Holds |
+|---|---|
+| `docs/stores/<store>/README.md` | identity: domain(s), region, app dir, ports, media base, deploy target, which platform it runs on |
+| `docs/stores/<store>/DEPLOY.md` | its repo, workflow file, GHCR image, blue/green ports, smoke host, rollback |
+| `docs/stores/<store>/STORAGE.md` | its media backend (VPS disk root / R2 bucket / Supabase bucket), public base, upload path |
+| `docs/stores/<store>/CACHE.md` | its CF zone + rule summary, ISR revalidate, purge secret **location** (never the value) |
+| `docs/stores/<store>/SECRETS.md` | **where** each credential comes from (panel path), never the value |
+
+Regenerate the skeleton from the store's own env:
+`npm run stores:docs` → `scripts/gen-store-docs.mjs` (never overwrites a file you edited by hand; use `--force` deliberately).
+
+### 2. Never borrow another store's facts
+- A command, path, port, bucket, zone, SSH key, GHCR token, database, workflow secret, or `.env` value from store A may **never** appear in store B's guide, env, script, or deploy.
+- Copying a runbook is allowed only as a *structure*; every value is re-derived from that store's own panels and recorded in that store's `env-backups/<store>.env.local`.
+- Shared generic procedure = `docs/VPS_PER_STORE_SETUP_GUIDE.md` (one file, `<store>` placeholders). Shared procedure is fine; shared **values** are not.
+- Cross-store change to the shared codebase = repo-guard/flag change (RULE DEPLOY-INFRA1). Never edit another store's env, DNS, bucket, rule, workflow secret, or directory to "fix" this one.
+
+### 3. Separate by default, on every target
+| Concern | Per store, always separate |
+|---|---|
+| Storage | VPS disk `/opt/<store>/media` (served `img.<domain>`) **or** its own R2 bucket — never both, never another store's |
+| Cache | its own CF zone + rules; purge reaches only its URLs/tags; own cache dirs (`/opt/<store>/{static-archive,image-cache}`) |
+| Deploy | own repo, own workflow file, own GHCR image tag space, own SSH key, own ports/containers on its own host |
+| Data | own Supabase project/DB, own service-role key, own `REVALIDATE_SECRET`, own cron/webhook |
+| Docs | the four files above, plus its own AGENT-LOG section |
+
+### 4. Enforcement (part of Definition of Done)
+- `npm run isolation:verify` must be green **and** must report no missing `docs/stores/<store>/README.md`.
+- Any PR/task that touches a store's infra updates **that store's** docs in the same task; a generic doc update alone is not enough.
+- If a rule conflict appears between a store guide and this file, **this file wins**, then the store guide is corrected.
+
+---
+
 ## Per-store inventory (fill on provisioning; one row per store, never merged)
 
-| Store | Order ID | VPS host | Region | Plan | App dir | Ports | Media | Cache | DB | Workflow |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `<store>` | — | — | — | Cloud VPS 6 NVMe (2026) | `/opt/<store>` | 3001/3002 | `/opt/<store>/media` | ISR + Caddy + CF | own Supabase project | own repo, repo-guarded |
+The live table lives in `docs/VPS_PER_STORE_SETUP_GUIDE.md` §2 (one row per store, never merged). Do not duplicate it here — duplicated inventories drift and cause mix-ups.
 
 > Hardcoded IPs/domains do not belong in this file — keep them in `env-backups/` and in the guide's example table only as `<placeholders>`.
 

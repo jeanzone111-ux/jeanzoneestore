@@ -168,6 +168,18 @@ for (const { store, env } of stores) {
   }
 }
 
+// Per-store guide presence (RULE PER-STORE-DOCS1): every store in env-backups
+// must own docs/stores/<store>/README.md — no shared/borrowed guide.
+for (const { store } of stores) {
+  if (!existsSync(join('docs', 'stores', store, 'README.md'))) {
+    violations.push({
+      key: 'docs/stores/<store>/README.md',
+      value: '(missing)',
+      stores: [store],
+    });
+  }
+}
+
 // Same host + same app dir pair must never repeat (already covered by both hard
 // keys, but report the pair explicitly for a clearer message).
 const hostDirPairs = new Map();
