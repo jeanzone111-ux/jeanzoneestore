@@ -1,0 +1,106 @@
+# 36 — VPS Per-Store Isolation (RULE VPS-*) — production servers, zero mixing
+
+**Scope:** every store deployed on a Contabo VPS (Ubuntu 24.04 + Docker + Caddy, blue-green).
+**Companion runbook:** [`docs/VPS_PER_STORE_SETUP_GUIDE.md`](../../VPS_PER_STORE_SETUP_GUIDE.md) — the step-by-step provisioning + deploy + storage + cache + backup guide.
+
+> **Prime law of this file: one store = one VPS = one directory = one env file = one SSH key = one database = one media root.** Nothing is shared between stores. Ever. If a task cannot be completed without touching another store's server, STOP and ask.
+
+---
+
+## RULE VPS-ONE1 — One VPS per store (hard separation, never co-host by accident)
+
+1. **Default:** each production store runs on its **own** Contabo VPS instance (own IPv4/IPv6, own root, own snapshots). Same Contabo *account* is fine and preferred (one invoice, one panel) — the **instances** must be separate.
+2. **Never** put two stores in one VPS directory tree, one Docker network, one container name space, or one Caddy site block unless the user **explicitly** approves co-hosting in writing.
+3. **Never** reuse another store's VPS "temporarily" (hotfix, preview, migration test). Temporary sharing becomes permanent and guarantees a mix-up.
+4. A store's VPS identity lives ONLY in `env-backups/<store>.env.local` (`VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_SSH_KEY_PATH`, `VPS_APP_DIR`, `VPS_DOMAIN`, `VPS_MEDIA_DIR`). No store list, IP, or path is hardcoded in docs, scripts, or rules (RULE 18).
+5. Watermark rule: every VPS belongs to exactly one store; a VPS with no `env-backups/<store>.env.local` entry is **unassigned** and may not receive traffic.
+
+## RULE VPS-DIR1 — Per-store filesystem + container + port layout (identical shape, disjoint values)
+
+| Item | Pattern | Example (illustrative) |
+|---|---|---|
+| App dir | `/opt/<store>/` | `/opt/<store>/` |
+| Env file | `/opt/<store>/.env` (root:deploy, 0640) | — |
+| Static archive | `/opt/<store>/static-archive/` | keeps old `_next/static` for open tabs |
+| Media root | `/opt/<store>/media/` | uploaded images, WebP only |
+| Media cache | `/opt/<store>/image-cache/` | derived/optimized variants |
+| Active colour | `/opt/<store>/active_color` (`blue`\|`green`) | — |
+| Containers | `<store>-blue`, `<store>-green` | never `totvogue-green` on another box |
+| Ports | `3001` / `3002` bound to `127.0.0.1` only | ports may repeat **across** boxes, never **within** one |
+| Caddy upstream | `/etc/caddy/<store>-app-proxy.caddy`, `/etc/caddy/<store>-static-proxy.caddy` | imported by the site block |
+| Deploy lock | `/tmp/<store>-deploy.lock` | prevents concurrent deploys |
+
+1. `<store>` is the lowercase slug used in `env-backups/<store>.env.local`.
+2. All state is **inside** `/opt/<store>/`; nothing writable outside it except Docker + Caddy config.
+3. Deleting `<store>` = delete that directory + its containers + its Caddy blocks. No other path may be affected (RULE DEPLOY-INFRA1 still forbids deleting shared repo files).
+
+## RULE VPS-CRED1 — Credentials are per store, never ambient
+
+1. **SSH:** one dedicated key pair per store (`~/.ssh/<store>_vps_ed25519`), public key installed for the `deploy` user on **that** box only. Never copy one store's private key to another store's config, CI secret, or shell history.
+2. **`.env`:** each VPS has its own `/opt/<store>/.env`. No symlinks to another store's env, no shared "common.env" that carries secrets.
+3. **CI:** each GitHub repository stores its own `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT`, `GHCR_READ_TOKEN`. Repo-guard every VPS workflow (`if: github.repository == '<owner>/<repo>'`) so a clone can never deploy to the flagship's box.
+4. **Database / Supabase:** one Supabase project per store. Never point store A's VPS at store B's Supabase URL/keys.
+5. **Cloudflare:** per-store API token + zone (RULE DEPLOY-CRED1). Inject explicitly into the child process/CI step; never rely on an ambient token.
+6. Rotating a key = update that store's `env-backups/<store>.env.local` + its GitHub secret + the box's `authorized_keys` in the same session.
+
+## RULE VPS-STORAGE1 — Media lives on the store's own VPS disk and is served from `img.<domain>`
+
+1. Uploads go to `/opt/<store>/media/<bucket>/<yyyymm>/<file>.webp` on that store's VPS, mounted into the app container read-write. **Supabase Storage is not used** (RULE S10 stays in force: 0% Supabase Storage in VPS mode).
+2. Public URL shape: `https://img.<domain>/<bucket>/<yyyymm>/<file>.webp`, served by **Caddy `file_server`** (not by Next.js) with `Cache-Control: public, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff`, and `Access-Control-Allow-Origin` per brand.
+3. Format policy is unchanged (RULE S11): WebP, ≤ 80 KB for cards, no silent fallback to another backend. If the media root is unavailable, the upload **fails loudly** — it never writes to Supabase.
+4. The media root is the only backup-critical store state besides the database: nightly snapshot + `rsync` of `/opt/<store>/media/` to storage off the box.
+5. Existing Supabase-hosted URLs must be migrated (dual-write → copy → URL rewrite → verify), never re-pointed by guessing paths. Migration steps live in the guide (§7).
+6. Cross-store media is forbidden: store A's VPS may not read, proxy, or mirror store B's media root.
+
+## RULE VPS-CACHE1 — Same cache architecture everywhere, isolated per store
+
+1. Every VPS store runs the flagship cache stack: Next.js ISR + on-disk Next cache (`/app/.next/cache`), `<store>/static-archive` fallback for `_next/static`, Caddy `encode zstd gzip`, Cloudflare edge cache rules (HTML 30 days by design, RULE CF-MANDATORY), Supabase DB triggers → `https://<domain>/api/revalidate`.
+2. Targets after a blue-green switch: HTML TTFB < 400 ms from edge, `x-nextjs-cache: HIT` on storefront pages, `img.<domain>` responses `cf-cache-status: HIT`.
+3. Cache keys, `REVALIDATE_SECRET`, purge endpoints and Cloudflare zones are **per store**. A purge call for store A must never reach store B's domain or zone.
+4. Cache dirs, image-cache dirs, and nginx/Caddy cache zones are per store (`/opt/<store>/…`). Never share a cache directory between boxes or stores.
+5. Any cache-rule or ISR change is HIGH-IMPACT → RULE ROLLOUT1 (one store at a time, 5 verification gates).
+
+## RULE VPS-MIX0 — Zero mix-up: mandatory pre-flight before touching any VPS
+
+Run this checklist **every** time, before the first command of any VPS task:
+
+1. `--store=<store>` (or the task's store) is explicit; open `env-backups/<store>.env.local` and read `VPS_HOST`, `VPS_APP_DIR`, `VPS_DOMAIN`.
+2. SSH fingerprint/IP printed by the connection matches that file — never assume "the only VPS in the panel".
+3. `docker ps --format '{{.Names}} {{.Ports}}'` shows only that store's containers.
+4. `cat /opt/<store>/active_color` exists (proves you are in the right app dir).
+5. Any command containing a domain, bucket, container name, or path is double-checked against `<store>`.
+6. If two stores would be affected, or the IP/dir does not match — **abort**, report, do nothing else.
+
+## RULE VPS-PROVISION1 — Provisioning is sequential and evidence-based
+
+1. Order → payment → provisioning email is a **wait state**. Never start partial setup, never assume an IP, never reuse another store's box "until it arrives".
+2. Required inputs before first login: order ID, public IP, region, root password (or cloud-init key), and the store slug. Until the instance appears in `Compute → VPS → All instances`, the task is blocked (not "in progress").
+3. Cloud VPS provisioning is typically **~30 minutes** (up to **3 hours** exceptional); dedicated servers **48 h** on working days. Nothing to do but wait for the email.
+4. First login = `deploy/vps-setup.sh <deploy-pubkey>` shape (Docker + Caddy + UFW + fail2ban + 2 G swap + `deploy` user). It must be **templated for `<store>`** before running — the shipped copies are flagship-hardcoded.
+5. After setup: verification gates (guide §10) must pass on the staging hostname before DNS cutover. Cutover = `GO CUTOVER` approval.
+6. Rollback is `<store>/vps-rollback.sh <previous-image-sha> <smoke_host>` — per store, no shared script state.
+
+## RULE VPS-DOC1 — Docs stay true
+
+1. Every new store VPS, port change, media-root change, or cache change updates **both** this rule file's table (if shape changed) and `docs/VPS_PER_STORE_SETUP_GUIDE.md` (inventory matrix + commands) in the same task.
+2. `docs/AGENT-LOG.md` gets one line per VPS change. Secrets never appear in any doc — only key **names** and file paths.
+3. `env-backups/<store>.env.local` is the canonical registry (RULE CRED-ENVBACKUP). Adding a store without that file is forbidden.
+
+---
+
+## Per-store inventory (fill on provisioning; one row per store, never merged)
+
+| Store | Order ID | VPS host | Region | Plan | App dir | Ports | Media | Cache | DB | Workflow |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `<store>` | — | — | — | Cloud VPS 6 NVMe (2026) | `/opt/<store>` | 3001/3002 | `/opt/<store>/media` | ISR + Caddy + CF | own Supabase project | own repo, repo-guarded |
+
+> Hardcoded IPs/domains do not belong in this file — keep them in `env-backups/` and in the guide's example table only as `<placeholders>`.
+
+## Definition of done for any VPS task
+
+- [ ] Store slug explicit and `env-backups/<store>.env.local` read before any command
+- [ ] No path, container, port, key, bucket, zone, or secret from another store is referenced
+- [ ] `tsc --noEmit` = 0 errors and the build gate (`npm run check:setup`) passes for code changes
+- [ ] Deploy passes: health `?deep=1`, storefront smoke, admin login, checkout → order row, media 200 from `img.<domain>`
+- [ ] Cache verified: HTML HIT, media HIT, purge reaches only this store
+- [ ] `docs/AGENT-LOG.md` updated; guide + this file updated if the shape changed

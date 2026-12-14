@@ -433,4 +433,15 @@ done
 4. A missing token/account for a Mode A store is a hard, explicit error — no silent fallback to another store's credentials.
 5. After any credential or account change, prove it: list that account's Workers/R2 via the API before deploying.
 
+## RULE VPS-ISO1 — VPS-hosted stores are physically isolated (cross-ref)
+
+Stores running on Contabo VPS (Ubuntu + Docker + Caddy, blue-green) follow **RULE VPS-ONE1 … VPS-DOC1** in [36-vps-per-store-isolation.md](36-vps-per-store-isolation.md):
+
+1. **One store per VPS** — no co-hosting, no borrowed box, no shared `/opt`, container name space, port, key, env, database, media root, or cache dir.
+2. **Per-store CI** — each repo has its own `VPS_HOST` / `VPS_USER` / `VPS_SSH_KEY` / `GHCR_READ_TOKEN`, and every VPS workflow is repo-guarded (RULE DEPLOY-INFRA1). Never edit/delete a workflow to differentiate stores.
+3. **Media on the store's own disk** at `/opt/<store>/media`, served by Caddy from `img.<domain>` (immutable) — Supabase Storage stays banned (RULE S10), R2 only where explicitly configured.
+4. **Same cache stack everywhere** (ISR + `<store>/static-archive` + CF edge rules) but zone-, secret- and directory-isolated per store.
+5. Provisioning order is fixed: pay → wait for IP → templated `vps-setup.sh` for `<store>` → staging gates (5) → `GO CUTOVER`. Runbook: [`docs/VPS_PER_STORE_SETUP_GUIDE.md`](../VPS_PER_STORE_SETUP_GUIDE.md).
+
+
 
