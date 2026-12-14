@@ -37,6 +37,9 @@ async function uploadViaClient(file: File, fileName: string): Promise<string> {
   if (process.env.NEXT_PUBLIC_R2_PUBLIC_BASE) {
     throw new Error('Server upload failed under R2 mode — fallback to Supabase Storage is disabled');
   }
+  if (process.env.NEXT_PUBLIC_MEDIA_PUBLIC_BASE) {
+    throw new Error('Server upload failed under VPS disk media mode — fallback to Supabase Storage is disabled');
+  }
   const supabase = createClient();
   const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(file.name);
   const rawOrCompressed = isVideo ? file : await compressImage(file, 80);
@@ -122,6 +125,13 @@ export const isOwnStorageUrl = (url: string) => {
   if (r2Base) {
     const cleanR2 = r2Base.replace(/^https?:\/\//, '').toLowerCase().replace(/\/+$/, '');
     if (cleanR2 && cleanUrl.startsWith(cleanR2)) return true;
+  }
+
+  // 1a. VPS disk media base (RULE VPS-STORAGE1) — e.g. https://img.<domain>
+  const mediaBase = process.env.MEDIA_PUBLIC_BASE || process.env.NEXT_PUBLIC_MEDIA_PUBLIC_BASE;
+  if (mediaBase) {
+    const cleanMedia = mediaBase.replace(/^https?:\/\//, '').toLowerCase().replace(/\/+$/, '');
+    if (cleanMedia && cleanUrl.startsWith(cleanMedia)) return true;
   }
 
   // 1b. Check current store's brand domain (e.g. img.totvogue.pk if brand is totvogue.pk)

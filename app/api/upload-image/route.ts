@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
+import { isLocalMediaEnabled, saveLocalMedia } from '@/lib/platform/localMedia';
 import { compressImageBufferToWebp, STRICT_IMAGE_MAX_DIM, STRICT_IMAGE_MAX_KB } from '@/lib/platform/imageOptimize';
 import { revalidateStorefrontEdge } from '@/lib/revalidate';
 
@@ -87,6 +88,69 @@ async function propagateReplacedImageUrl(
   if (anyUpdated) {
     await revalidateStorefrontEdge('products', 'categories', 'banners', 'collections');
   }
+}
+
+interface RecordMediaParams {
+  supabaseAdmin: SupabaseClient;
+  url: string;
+  file: File;
+  fileName: string;
+  baseName: string;
+  customName?: string;
+  contentType: string;
+  bytes: number;
+  isOverwrite: boolean;
+  mediaId: string | null;
+  oldRelativeKeyForReplace: string | null;
+}
+
+/**
+ * Single bookkeeping path for EVERY storage backend (R2, VPS disk, Supabase):
+ * updates the replaced row + propagates the new URL, or registers a new copy in
+ * `media_library`. Returns the media row id when known.
+ */
+async function recordMediaUpload(p: RecordMediaParams): Promise<string | null> {
+  let mediaRecordId = p.mediaId || null;
+  const seoFilename = p.fileName.split('/').pop() || p.fileName;
+
+  if (p.isOverwrite) {
+    if (p.mediaId && !p.mediaId.startsWith('virtual-')) {
+      try {
+        await p.supabaseAdmin.from('media_library').update({
+          file_size: p.bytes,
+          seo_filename: seoFilename,
+          file_url: p.url,
+          mime_type: p.contentType,
+          updated_at: new Date().toISOString(),
+        }).eq('id', p.mediaId);
+      } catch (dbErr) {
+        console.warn('[api/upload-image] Media library replace update notice:', dbErr);
+      }
+    }
+    if (p.oldRelativeKeyForReplace) {
+      await propagateReplacedImageUrl(p.supabaseAdmin, p.oldRelativeKeyForReplace, p.url);
+    }
+    return mediaRecordId;
+  }
+
+  try {
+    const { data: newRow } = await p.supabaseAdmin.from('media_library').insert({
+      original_filename: p.file.name,
+      seo_filename: seoFilename,
+      file_url: p.url,
+      alt_text: (p.customName || p.baseName).replace(/[-_]/g, ' '),
+      title: (p.customName || p.baseName).replace(/[-_]/g, ' '),
+      bucket: 'product-images',
+      ai_generated: false,
+      ai_enabled: true,
+      file_size: p.bytes,
+      mime_type: p.contentType,
+    }).select('id').single();
+    if (newRow?.id) mediaRecordId = newRow.id;
+  } catch (dbErr) {
+    console.warn('[api/upload-image] Media library copy insert notice:', dbErr);
+  }
+  return mediaRecordId;
 }
 
 export async function POST(request: NextRequest) {
@@ -187,45 +251,19 @@ export async function POST(request: NextRequest) {
         const finalSizeKb = Math.round(outputBuffer.length / 1024);
         console.log(`[api/upload-image] ✓ →R2 (${isOverwrite ? 'VERSIONED-REPLACE' : 'NEW'}): ${file.name} → ${r2.key} (${finalSizeKb} KB)`);
 
-        let mediaRecordId = mediaId || null;
-        if (isOverwrite) {
-          // Update existing row with new unique URL + propagate to product/category/banner refs
-          if (mediaId && !mediaId.startsWith('virtual-')) {
-            try {
-              await supabaseAdmin.from('media_library').update({
-                file_size: outputBuffer.length,
-                seo_filename: fileName.split('/').pop() || fileName,
-                file_url: r2.url,
-                mime_type: contentType,
-                updated_at: new Date().toISOString(),
-              }).eq('id', mediaId);
-            } catch (dbErr) {
-              console.warn('[api/upload-image] Media library replace update notice:', dbErr);
-            }
-          }
-          if (oldRelativeKeyForReplace) {
-            await propagateReplacedImageUrl(supabaseAdmin, oldRelativeKeyForReplace, r2.url);
-          }
-        } else {
-          // Register in media_library as a new copy
-          try {
-            const { data: newRow } = await supabaseAdmin.from('media_library').insert({
-              original_filename: file.name,
-              seo_filename: fileName.split('/').pop() || fileName,
-              file_url: r2.url,
-              alt_text: (customName || baseName).replace(/[-_]/g, ' '),
-              title: (customName || baseName).replace(/[-_]/g, ' '),
-              bucket: 'product-images',
-              ai_generated: false,
-              ai_enabled: true,
-              file_size: outputBuffer.length,
-              mime_type: contentType,
-            }).select('id').single();
-            if (newRow?.id) mediaRecordId = newRow.id;
-          } catch (dbErr) {
-            console.warn('[api/upload-image] Media library copy insert notice:', dbErr);
-          }
-        }
+        const mediaRecordId = await recordMediaUpload({
+          supabaseAdmin,
+          url: r2.url,
+          file,
+          fileName,
+          baseName,
+          customName,
+          contentType,
+          bytes: outputBuffer.length,
+          isOverwrite,
+          mediaId: mediaId || null,
+          oldRelativeKeyForReplace,
+        });
 
         return NextResponse.json({
           url: r2.url,
@@ -246,6 +284,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // VPS mode (RULE VPS-STORAGE1): write to this store's own disk, served by Caddy.
+    if (isLocalMediaEnabled()) {
+      const saved = await saveLocalMedia({
+        key: r2StorageKey,
+        body: new Uint8Array(outputBuffer),
+      });
+
+      if (!saved.ok || !saved.url) {
+        // No silent fallback to Supabase Storage in VPS mode.
+        console.error('[api/upload-image] Local disk media write failed:', saved.error);
+        return NextResponse.json(
+          { error: `Media storage failed: ${saved.error || 'Unknown disk error'}` },
+          { status: 500 }
+        );
+      }
+
+      const finalSizeKb = Math.round(outputBuffer.length / 1024);
+      console.log(`[api/upload-image] ✓ →Disk (${isOverwrite ? 'VERSIONED-REPLACE' : 'NEW'}): ${file.name} → ${saved.key} (${finalSizeKb} KB)`);
+
+      const mediaRecordId = await recordMediaUpload({
+        supabaseAdmin,
+        url: saved.url,
+        file,
+        fileName,
+        baseName,
+        customName,
+        contentType,
+        bytes: outputBuffer.length,
+        isOverwrite,
+        mediaId: mediaId || null,
+        oldRelativeKeyForReplace,
+      });
+
+      return NextResponse.json({
+        url: saved.url,
+        replacedUrl: Boolean(isOverwrite && exactKey),
+        sizeKb: finalSizeKb,
+        format: outputFormat,
+        storage: 'disk',
+        processed,
+        mediaId: mediaRecordId,
+      });
+    }
+
     // Mode B (Legacy Vercel Free Mode only): Fallback to Supabase Storage
     const { error: uploadError } = await supabaseAdmin.storage
       .from('product-images')
@@ -264,43 +346,19 @@ export async function POST(request: NextRequest) {
     const finalSizeKb = Math.round(outputBuffer.length / 1024);
     console.log(`[api/upload-image] ✓ →Supabase (${isOverwrite ? 'VERSIONED-REPLACE' : 'NEW'}): ${file.name} → ${supabaseStoragePath} (${finalSizeKb} KB)`);
 
-    let mediaRecordId = mediaId || null;
-    if (isOverwrite) {
-      if (mediaId && !mediaId.startsWith('virtual-')) {
-        try {
-          await supabaseAdmin.from('media_library').update({
-            file_size: outputBuffer.length,
-            seo_filename: fileName.split('/').pop() || fileName,
-            file_url: data.publicUrl,
-            mime_type: contentType,
-            updated_at: new Date().toISOString(),
-          }).eq('id', mediaId);
-        } catch (dbErr) {
-          console.warn('[api/upload-image] Media library replace update notice:', dbErr);
-        }
-      }
-      if (oldRelativeKeyForReplace) {
-        await propagateReplacedImageUrl(supabaseAdmin, oldRelativeKeyForReplace, data.publicUrl);
-      }
-    } else {
-      try {
-        const { data: newRow } = await supabaseAdmin.from('media_library').insert({
-          original_filename: file.name,
-          seo_filename: fileName.split('/').pop() || fileName,
-          file_url: data.publicUrl,
-          alt_text: (customName || baseName).replace(/[-_]/g, ' '),
-          title: (customName || baseName).replace(/[-_]/g, ' '),
-          bucket: 'product-images',
-          ai_generated: false,
-          ai_enabled: true,
-          file_size: outputBuffer.length,
-          mime_type: contentType,
-        }).select('id').single();
-        if (newRow?.id) mediaRecordId = newRow.id;
-      } catch (dbErr) {
-        console.warn('[api/upload-image] Media library copy insert notice:', dbErr);
-      }
-    }
+    const mediaRecordId = await recordMediaUpload({
+      supabaseAdmin,
+      url: data.publicUrl,
+      file,
+      fileName,
+      baseName,
+      customName,
+      contentType,
+      bytes: outputBuffer.length,
+      isOverwrite,
+      mediaId: mediaId || null,
+      oldRelativeKeyForReplace,
+    });
 
     return NextResponse.json({
       url: data.publicUrl,
