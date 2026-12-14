@@ -41,3 +41,24 @@ Isolation rules: [`docs/agent-rules/36-vps-per-store-isolation.md`](../../agent-
 3. Deploy only through this store's own workflow/key; no manual edits to another store's box.
 4. Cache purge must reach **this** zone only.
 5. Any infra change updates this folder in the same task.
+
+## Current status (2026-12-15)
+
+| Item | State |
+|---|---|
+| VPS | Contabo `Cloud VPS 6 NVMe` · Ubuntu 24.04.5 · 6 vCPU / 11 GB / 96 GB · Docker 29 · Caddy 2.11 · UFW 22/80/443 · fail2ban · 2 GB swap |
+| Filesystem | `/opt/jeanzone/{store.conf,vps-deploy.sh,vps-rollback.sh,scripts/switch-caddy.sh,static-archive,image-cache,media}` |
+| DNS (this store's own zone) | `www.jeanzon.com` + `jeanzon.com` → VPS (DNS-only) · `vps.` / `img.` / `api.` → VPS (DNS-only) |
+| TLS | Caddy + ZeroSSL RSA2048 per host; apex 301 → `www` |
+| App | blue-green, live on **green (3002)**, commit `25d4c48`, health `deep=1` ok |
+| Media | Supabase Storage → `/opt/jeanzone/media/product-images` (57 files) · DB URLs rewritten by `deploy/migrations/jeanzone/20261215_media_urls_supabase_to_vps.sql` · uploads now return `storage: "disk"` |
+| Secret isolation | `REVALIDATE_SECRET` rotated to a jeanzone-only value (`npm run isolation:verify` no longer lists jeanzone) |
+| Rollback | Vercel project `jeanzoneestore` untouched — revert the two DNS records to Vercel if the VPS fails; `vps-rollback.sh` for app versions |
+
+### Pending for this store
+
+- [ ] Place one real test order end-to-end on the live domain (checkout → order row → WhatsApp link)
+- [ ] Daily DB + `/opt/jeanzone/media` backup job (own cron/target, never shared with another store)
+- [ ] Cloudflare edge rules only if this zone is switched to proxied (today it is deliberately DNS-only, same as the flagship)
+- [ ] Google Search Console / sitemap submission for the new host
+

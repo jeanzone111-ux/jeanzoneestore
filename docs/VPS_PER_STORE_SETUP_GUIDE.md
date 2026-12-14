@@ -103,7 +103,7 @@ Flagship differences are **values only** (UK host, `/opt/totvogue`, R2 enabled) 
 | Store | VPS | Region | App dir | Ports | Media root | Container names | Domain set | Status |
 |---|---|---|---|---|---|---|---|---|
 | `totvogue` | see `env-backups/totvogue.env.local` | UK | `/opt/totvogue` | 3001/3002 | `/opt/totvogue/media` (R2 today) | `totvogue-blue/green` | `www.totvogue.pk`, `img.totvogue.pk` | live |
-| `jeanzone` | see `env-backups/jeanzone.env.local` | hub-europe | `/opt/jeanzone` | 3001/3002 | `/opt/jeanzone/media` → `img.jeanzon.com` | `jeanzone-blue/green` | `www.jeanzon.com`, `img.jeanzon.com` | **provisioning** (root access pending) |
+| `jeanzone` | see `env-backups/jeanzone.env.local` | hub-europe | `/opt/jeanzone` | 3001/3002 | `/opt/jeanzone/media` → `img.jeanzon.com` | `jeanzone-blue/green` | `www.jeanzon.com`, `img.jeanzon.com`, `api.jeanzon.com` | **live** (media on disk) |
 | new store | _pending order_ | India/Singapore | `/opt/<store>` | 3001/3002 | `/opt/<store>/media` | `<store>-blue/green` | `<domain>`, `img.<domain>` | **payment pending** |
 
 Ports may repeat **across** servers. They must never repeat **inside** one server (blue on 3001, green on 3002, bound to `127.0.0.1`).
@@ -376,12 +376,14 @@ Notes:
 
 | Store | Item | State | Blocked on |
 |---|---|---|---|
-| jeanzone (`15829699`) | root access → key install → harden | **waiting** | root password / pubkey install |
-| jeanzone | setup: Docker/Caddy/UFW/swap/deploy user + `/opt/jeanzone` | waiting | root access |
-| jeanzone | repo-guarded workflow + secrets (own SSH key + GHCR) | waiting | box ready |
-| jeanzone | media on disk `/opt/jeanzone/media` + `img.jeanzon.com` Caddy | waiting | DNS + Caddy ready |
-| jeanzone | Supabase Storage → VPS disk migration (7-step, guide §7) | waiting | media root live |
-| jeanzone | cache stack + CF rules on own zone + verification | waiting | site live |
+| jeanzone (`15829699`) | root access → key install → harden | **done** (key-only root, `deploy` user, sudo limited) | — |
+| jeanzone | setup: Docker/Caddy/UFW/swap/deploy user + `/opt/jeanzone` | **done** | — |
+| jeanzone | repo-guarded workflow + secrets (own SSH key + GHCR) | **done** (`.github/workflows/jeanzone-vps-deploy.yml`, 12 secrets) | — |
+| jeanzone | media on disk `/opt/jeanzone/media` + `img.jeanzon.com` Caddy | **done** (57 files, 2.7 MB, HTTP 200) | — |
+| jeanzone | Supabase Storage → VPS disk migration (7-step, guide §7) | **done** (files + DB URLs; uploads return `storage: "disk"`) | — |
+| jeanzone | cache stack + CF rules on own zone + verification | **done** (ISR + Caddy static archive; zone stays DNS-only by design) | — |
+| jeanzone | unique `REVALIDATE_SECRET` | **done** (rotated; `isolation:verify` clean for jeanzone) | — |
+| jeanzone | live checkout test order + daily backup job | **pending** | user smoke test / backup target |
 | **all stores** | `REVALIDATE_SECRET` unique per store (currently shared — `npm run isolation:verify` fails) | **open** | per-store rotation window (DB trigger + env + purge) |
 | new store | payment → provisioning | **payment pending** | Contabo payment (`pending_orders`) |
 | new store | setup: Docker/Caddy/UFW/swap/deploy user | waiting | server IP + first email |
