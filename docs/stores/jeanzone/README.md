@@ -58,7 +58,8 @@ Isolation rules: [`docs/agent-rules/36-vps-per-store-isolation.md`](../../agent-
 ### Pending for this store
 
 - [ ] Place one real test order end-to-end on the live domain (checkout → order row → WhatsApp link)
-- [ ] Daily DB + `/opt/jeanzone/media` backup job (own cron/target, never shared with another store)
+- [x] Daily `/opt/jeanzone/media` backup job → `/etc/cron.d/jeanzone-media-backup`, 03:15, 7-day retention in `/opt/jeanzone/backups`
+- [ ] Daily DB backup: needs the project DB password (or Supabase automated backups) — `DATABASE_URL` still empty in this store's env
 - [ ] Cloudflare edge rules only if this zone is switched to proxied (today it is deliberately DNS-only, same as the flagship)
 - [ ] Google Search Console / sitemap submission for the new host
 
