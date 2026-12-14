@@ -10,7 +10,16 @@ import type { ShippingZone } from '@/lib/types';
  *  3. Otherwise null (caller falls back to the flat shipping-method cost — legacy behaviour).
  */
 export function normalizeCity(city: string): string {
-  return (city || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return (city || '')
+    .trim()
+    .toLowerCase()
+    // Region suffixes are display-only: "Muzaffarabad (AJK)" === "Muzaffarabad",
+    // "Mirpur (AJK)" === "Mirpur" — so an existing zone keeps matching after the
+    // canonical list adds the region tag.
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function resolveShippingZone(zones: ShippingZone[], city: string): ShippingZone | null {

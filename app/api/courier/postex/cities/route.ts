@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { PK_CITIES } from '@/lib/data/pk-cities';
 
 const POSTEX_BASE = 'https://api.postex.pk/services/integration/api';
 
 // Hardcoded PostEx-approved city spellings — guaranteed to work
-const FALLBACK_CITIES: string[] = [
+const POSTEX_KNOWN_CITIES: string[] = [
   'ABBOTTABAD', 'AHMEDPUR EAST', 'ARIFWALA', 'ATTOCK', 'BADIN',
   'BAHAWALNAGAR', 'BAHAWALPUR', 'BANNU', 'BATTAGRAM', 'BHAKKAR',
   'BHAWALPUR', 'BUREWALA', 'CHAKWAL', 'CHARSADDA', 'CHICHAWATNI',
@@ -29,7 +30,21 @@ const FALLBACK_CITIES: string[] = [
   'SIALKOT', 'SIBI', 'SILANWALI', 'SUKKUR', 'SWAT',
   'TAXILA', 'TIMARGARA', 'TOBA TEK SINGH', 'TURBAT', 'UMERKOT',
   'VEHARI', 'WAH CANTT', 'WAZIRABAD',
+  // AJK + newer delivery towns (must appear in every city dropdown)
+  'LIAQATPUR', 'TANDO ALLAHYAR', 'SWAT SHAHPUR SADDAR', 'MIRPUR (AJK)',
+  'MUZAFFARABAD (AJK)', 'BHIMBER', 'KOTLI (AJK)', 'DADYAL', 'ISLAM GARH',
+  'BAGH (AJK)', 'DAGHONI BALGAR JATLAN', 'MANGLA', 'MANGLA CANTT', 'POONCH',
+  'SUDHNOTI', 'WAPDA COLONY', 'CHAK SWARI', 'RAWALAKOT', 'HATTIAN BALA',
 ];
+
+/**
+ * Fallback SSOT = PostEx-known names + every canonical PK city (uppercased),
+ * so a newly added city in `lib/data/pk-cities.ts` automatically shows up in
+ * the admin booking manifest without touching this file again.
+ */
+const FALLBACK_CITIES: string[] = Array.from(
+  new Set([...POSTEX_KNOWN_CITIES, ...PK_CITIES.map((c) => c.toUpperCase())])
+).sort();
 
 async function fetchPostexCities(token: string, baseUrl: string): Promise<string[]> {
   const endpoints = [

@@ -408,4 +408,29 @@ done
    - NEVER hardcode specific store domains in markdown documentation or rule files.
    - Always use universal placeholders: `<domain>`, `<domain>.pk`, `img.<domain>`, and `<store>`.
 
+---
+
+## RULE DEPLOY-INFRA1 — Shared Deploy Infrastructure is UNTOUCHABLE (one-store "fix" must never delete a global pipeline)
+
+**Incident (2026-12):** a commit deleted `.github/workflows/vps-deploy.yml` on clone remotes to keep the flagship-only VPS workflow out of clones. Because ONE branch serves ALL remotes, the next merge + `stores:push` propagated that deletion to every remote — silently disabling the flagship store's production blue-green CI (nobody noticed until a deploy never ran). This class of mistake must NEVER happen again.
+
+1. **Never delete, disable, or rename a shared deploy artifact to fix one store:** `.github/workflows/*`, `deploy/` (`vps-deploy.sh`, `switch-caddy.sh`, `Caddyfile`, `vps-setup.sh`, `vps-monitor.sh`), `Dockerfile`, `worker-config/` generators, `scripts/stores-bulk-ops.mjs`, `scripts/update-cf-cache-rules.mjs`.
+2. Store-specific behaviour goes **inside** the shared file as a repo/runtime guard — e.g. `if: github.repository == '<owner>/<repo>'` — so the file stays on every remote and only runs where it belongs. Deletion is never the answer.
+3. **Deletion of any deploy pipeline file = STOP POINT:** explicit user confirmation required, and it may only be applied to the intended remote — never via the shared branch merge.
+4. **Pre-push gate:** after any `git merge` of another remote and before `stores:push`, run `git diff --stat <remote>/main..HEAD` and confirm there are **zero** deletions under `.github/workflows/`, `deploy/`, `Dockerfile`, `worker-config/`, `next.config.ts`. If a deletion appears → `git checkout <good-sha> -- <path>` and re-verify.
+5. **Post-push verification (mandatory):** for every remote, confirm the store's own pipeline files still exist:
+   `git ls-tree origin/main .github/workflows/` (flagship must still list its VPS workflow), plus `git ls-tree <remote>/main .github/workflows/`.
+6. Deletions/modifications of deploy infra are **HIGH-IMPACT** → they follow RULE ROLLOUT1 (one store at a time, all verification gates) and must be named explicitly in the commit body so reviewers see them.
+7. **Tokens with `workflow` scope:** editing `.github/workflows/*` in a push requires a PAT with `workflow` scope. If a store's token lacks it, the push is rejected — never "solve" this by deleting the workflow; either use a `workflow`-scoped token for that remote or keep the change flagship-only with a guard.
+
+## RULE DEPLOY-CRED1 — Per-Store Credentials Only (never an ambient/shared token)
+
+**Incident (2026-12):** all five Worker deploys failed with `Authentication error [code: 10000]` because Wrangler inherited one shared `CLOUDFLARE_API_TOKEN` (another store's account) while each `wrangler.jsonc` targeted a different Cloudflare account.
+
+1. Every Cloudflare / Wrangler / Vercel / Supabase call runs with **that store's own token + account id**, injected explicitly into the child-process env (`env: { ...process.env, CLOUDFLARE_API_TOKEN: store.cfToken, CLOUDFLARE_ACCOUNT_ID: store.cfAccount }`).
+2. Never rely on (or inherit) an ambient/shared credential. Sources of truth = `env-backups/<store>.env.local` only (RULE CRED-ENVBACKUP).
+3. Deploy Workers **only** for Mode A stores (R2 enabled + bucket configured). Mode B (legacy Vercel) stores must be skipped with a log line, never attempted and failed noisily.
+4. A missing token/account for a Mode A store is a hard, explicit error — no silent fallback to another store's credentials.
+5. After any credential or account change, prove it: list that account's Workers/R2 via the API before deploying.
+
 

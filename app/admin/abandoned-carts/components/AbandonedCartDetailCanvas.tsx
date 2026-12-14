@@ -28,6 +28,7 @@ import {
 import { getItemVariant } from '@/lib/utils/formatVariant';
 import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
+import CityDatalist, { PK_CITY_LIST_ID } from '@/components/common/CityDatalist';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
 import { AbandonedCart } from './AbandonedCartTypes';
@@ -1242,10 +1243,12 @@ export default function AbandonedCartDetailCanvas({
                         <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">City</label>
                         <input
                           type="text"
+                          list={PK_CITY_LIST_ID}
                           value={editCity}
                           onChange={(e) => setEditCity(e.target.value)}
                           className="w-full text-[13px] rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5"
                         />
+                        <CityDatalist />
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Postal Code</label>

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Search, Loader2 } from '@/components/common/Icons';
+import CityDatalist, { PK_CITY_LIST_ID } from '@/components/common/CityDatalist';
 
 export interface CustomerSearchResult {
   id?: string;
@@ -128,6 +129,7 @@ export function OrderCreateCustomerSection({
           <input
             type="text"
             required
+            list={PK_CITY_LIST_ID}
             placeholder="Islamabad"
             value={customerCity}
             onChange={(e) => setCustomerCity(e.target.value)}
@@ -135,6 +137,8 @@ export function OrderCreateCustomerSection({
           />
         </div>
       </div>
+
+      <CityDatalist />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { Edit } from '@/components/common/Icons';
 import { buildOrderEmailURL, buildOrderWhatsAppURL, extractStructuredNotesFields } from '@/lib/utils/whatsapp';
 import { getCustomerOrderCount } from '@/lib/services/orders/read';
 import { AdminCustomerInfoBody } from '@/components/admin/shared/AdminCustomerInfoBody';
+import CityDatalist, { PK_CITY_LIST_ID } from '@/components/common/CityDatalist';
 
 interface OrderCustomerCardProps {
   order: Order;
@@ -144,10 +145,12 @@ export function OrderCustomerCard({
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">City</label>
                 <input
                   type="text"
+                  list={PK_CITY_LIST_ID}
                   value={editCity}
                   onChange={e => setEditCity(e.target.value)}
                   className="w-full text-[13px] rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
+                <CityDatalist />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Postal Code</label>

@@ -46,6 +46,11 @@ export default function CitySelect({
     return cities.filter(c => c.toLowerCase().includes(q));
   }, [cities, query]);
 
+  /** The full list is ~900 towns — render a slice so mobile stays smooth. */
+  const MAX_VISIBLE = 80;
+  const visible = useMemo(() => filtered.slice(0, MAX_VISIBLE), [filtered]);
+  const hiddenCount = filtered.length - visible.length;
+
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
@@ -103,9 +108,11 @@ export default function CitySelect({
               className="w-full pl-9 pr-3 py-2.5 text-sm font-medium bg-transparent text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
             />
           </div>
+          <p className="px-3 py-1.5 text-[10px] leading-snug text-gray-400 border-b border-gray-100 dark:border-gray-800">
+            City list mein naam na ho? Type kar ke &quot;Use …&quot; dabaein — order phir bhi ho jayega.
+          </p>
           <div className="max-h-56 overflow-y-auto overscroll-contain p-1">
-            {query.trim() && !cities.some(c => c.toLowerCase() === query.trim().toLowerCase()) && (
-              <button
+            {query.trim() && !cities.some(c => c.toLowerCase() === query.trim().toLowerCase()) && (              <button
                 type="button"
                 onClick={() => select(query.trim())}
                 className="w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-[#e94560] hover:bg-[#e94560]/10 cursor-pointer"
@@ -113,7 +120,7 @@ export default function CitySelect({
                 Use &quot;{query.trim()}&quot;
               </button>
             )}
-            {filtered.map((c) => (
+            {visible.map((c) => (
               <button
                 key={c}
                 type="button"
@@ -127,6 +134,11 @@ export default function CitySelect({
                 {c}
               </button>
             ))}
+            {hiddenCount > 0 && (
+              <p className="text-[11px] text-gray-400 italic text-center py-2 border-t border-gray-100 dark:border-gray-800 mt-1">
+                +{hiddenCount} more — type to narrow
+              </p>
+            )}
             {filtered.length === 0 && !query.trim() && (
               <p className="text-xs text-gray-400 italic text-center py-4">No cities</p>
             )}

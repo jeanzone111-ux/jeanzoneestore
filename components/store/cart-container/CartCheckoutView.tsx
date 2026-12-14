@@ -211,6 +211,9 @@ export default function CartCheckoutView({
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">City<span className="text-red-500 ml-0.5">*</span></label>
                   <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Karachi" />
+                  <p className="mt-1 text-[10px] leading-snug text-gray-400">
+                    City list mein naam na ho? Type kar ke &quot;Use …&quot; dabaein — manual enter kar ke order phir bhi place ho jayega.
+                  </p>
                 </div>
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Postal Code<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>

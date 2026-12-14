@@ -1,5 +1,6 @@
 import React from 'react';
 import { MerchantAddress } from './types';
+import CityDatalist, { PK_CITY_LIST_UPPER_ID } from '@/components/common/CityDatalist';
 
 interface PostExAddressesConfigProps {
   pickupAddresses: MerchantAddress[];
@@ -103,11 +104,13 @@ export default function PostExAddressesConfig({
         <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1.5">Return City</label>
         <input
           type="text"
+          list={PK_CITY_LIST_UPPER_ID}
           value={returnCity}
           onChange={(e) => setReturnCity(e.target.value.toUpperCase())}
           placeholder="e.g. KARACHI"
           className="w-full border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
         />
+        <CityDatalist id={PK_CITY_LIST_UPPER_ID} uppercase />
         <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">Enter the city name in uppercase. Auto-filled when you select a return address above.</p>
       </div>
 

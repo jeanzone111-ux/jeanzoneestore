@@ -10,6 +10,7 @@ import {
   deleteShippingZone,
 } from '@/lib/services/shipping-zones';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
+import CityDatalist, { PK_CITY_LIST_ID } from '@/components/common/CityDatalist';
 import { toast } from 'sonner';
 
 /**
@@ -173,8 +174,10 @@ export default function ShippingZonesCard({ currencySymbol = 'Rs.' }: { currency
         </div>
         <input
           type="text" value={citiesText} onChange={e => setCitiesText(e.target.value)} placeholder="Cities (comma-separated, e.g. Karachi, Hyderabad)"
+          list={PK_CITY_LIST_ID}
           className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-3 py-2.5 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:outline-none"
         />
+        <CityDatalist />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="number" inputMode="decimal" value={freeThreshold} onChange={e => setFreeThreshold(e.target.value)} placeholder="Free shipping over (optional)"
