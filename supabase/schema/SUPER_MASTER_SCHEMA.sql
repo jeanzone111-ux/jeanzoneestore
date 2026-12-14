@@ -593,6 +593,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
   ticker_text TEXT DEFAULT 'Free returns within 30 days' || CHR(10) || 'Unlimited delivery for only $175',
   product_detail_enable_ticker BOOLEAN DEFAULT false,
   product_detail_ticker_text TEXT DEFAULT 'Free returns within 30 days' || CHR(10) || 'Unlimited delivery for only $175',
+  product_detail_show_short_description BOOLEAN DEFAULT true,
   swatch_limit INTEGER DEFAULT 8,
   default_variant_index INTEGER DEFAULT 1,
   image_hover_style TEXT DEFAULT 'second_image',

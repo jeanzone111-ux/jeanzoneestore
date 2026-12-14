@@ -115,6 +115,8 @@ export interface StoreSettings {
   ticker_text: string;
   product_detail_enable_ticker: boolean;
   product_detail_ticker_text: string;
+  /** Product Detail → show the product's Short Description above the variations (default true). */
+  product_detail_show_short_description?: boolean;
   enable_variant_swatches: boolean;
   swatch_shape: 'circle' | 'square';
   swatch_size: 'sm' | 'md' | 'lg'; // Deprecated but kept

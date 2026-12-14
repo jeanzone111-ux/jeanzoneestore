@@ -62,6 +62,7 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
     if (settings.ticker_text !== undefined) updatePayload.ticker_text = settings.ticker_text;
     if (settings.product_detail_enable_ticker !== undefined) updatePayload.product_detail_enable_ticker = settings.product_detail_enable_ticker;
     if (settings.product_detail_ticker_text !== undefined) updatePayload.product_detail_ticker_text = settings.product_detail_ticker_text;
+    if (settings.product_detail_show_short_description !== undefined) updatePayload.product_detail_show_short_description = settings.product_detail_show_short_description;
     if (settings.enable_variant_swatches !== undefined) updatePayload.enable_variant_swatches = settings.enable_variant_swatches;
     if (settings.swatch_shape !== undefined) updatePayload.swatch_shape = settings.swatch_shape;
     if (settings.swatch_size !== undefined) updatePayload.swatch_size = settings.swatch_size;

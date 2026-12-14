@@ -376,6 +376,33 @@ export default function ProductDetailPageSettings({
         </span>
       </div>
 
+      {/* Group 0: Product Content */}
+      <div className="space-y-4">
+        <label className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest block">
+          Product Content
+        </label>
+
+        <div className="bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 space-y-3.5">
+          <div className="flex justify-between items-center gap-3">
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-gray-700 dark:text-gray-300 block">Show Short Description</span>
+              <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">
+                Brief overview of the product (shown above variations)
+              </span>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer select-none flex-shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.product_detail_show_short_description !== false}
+                onChange={(e) => onUpdateSettings({ product_detail_show_short_description: e.target.checked })}
+                className="sr-only peer"
+              />
+              <div className="w-10 h-5 bg-gray-200 dark:bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#e94560]" />
+            </label>
+          </div>
+        </div>
+      </div>
+
       {/* Group 1: Action Buttons & Tactile Click Animation */}
       <div className="space-y-4">
         <label className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest block">

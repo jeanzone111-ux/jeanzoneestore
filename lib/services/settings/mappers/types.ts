@@ -63,6 +63,7 @@ export interface SettingsRow {
   ticker_text?: string | null;
   product_detail_enable_ticker?: boolean | null;
   product_detail_ticker_text?: string | null;
+  product_detail_show_short_description?: boolean | null;
   enable_variant_swatches?: boolean | null;
   swatch_shape?: string | null;
   swatch_size?: string | null;

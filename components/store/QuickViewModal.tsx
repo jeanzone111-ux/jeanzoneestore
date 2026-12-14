@@ -315,7 +315,7 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
               </div>
 
               {/* Short description */}
-              {product.short_description && (
+              {settings?.product_detail_show_short_description !== false && product.short_description && (
                 <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
                   {product.short_description}
                 </p>

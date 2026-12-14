@@ -134,7 +134,7 @@ export default function ProductDetailInfo({
         />
 
         {/* Short Description */}
-        {product.short_description && (
+        {settings.product_detail_show_short_description !== false && product.short_description && (
           <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
             {product.short_description}
           </p>

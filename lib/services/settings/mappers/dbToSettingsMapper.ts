@@ -53,6 +53,7 @@ export const mapSettings = (row: SettingsRow): StoreSettings => ({
   ticker_text: row.ticker_text ?? 'Free returns within 30 days\nUnlimited delivery for only $175',
   product_detail_enable_ticker: row.product_detail_enable_ticker ?? false,
   product_detail_ticker_text: row.product_detail_ticker_text ?? 'Free returns within 30 days\nUnlimited delivery for only $175',
+  product_detail_show_short_description: row.product_detail_show_short_description ?? true,
   enable_variant_swatches: row.enable_variant_swatches ?? true,
   swatch_shape: (row.swatch_shape as 'circle' | 'square') ?? 'circle',
   swatch_size: (row.swatch_size as 'sm' | 'md' | 'lg') ?? 'md',

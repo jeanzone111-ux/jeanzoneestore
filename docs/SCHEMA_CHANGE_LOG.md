@@ -2462,3 +2462,17 @@ ALTER TABLE public.products ENABLE TRIGGER ALL;
 - No legacy snow setting existed in code/DB — no data migration required; defaults keep every store unchanged (master switch off).
 
 **Files:** `lib/effects/*`, `components/store/effects/*`, `components/admin/customizer/effects/*`, `components/admin/shared/ScheduleRangeFields.tsx`, `lib/types/settings.ts`, `lib/services/settings/mappers/{types,dbToSettingsMapper}.ts`, `lib/services/settings/mutations.ts`, customizer editor page wiring, `docs/SEASONAL_EFFECTS.md`.
+
+---
+
+## 2026-12-15 — Product Detail: Show Short Description toggle
+
+**Migration:** `supabase/migrations/20261215000000_add_product_detail_show_short_description.sql`
+
+- Adds `store_settings.product_detail_show_short_description BOOLEAN DEFAULT true` (additive, nullable-safe).
+- `true` = current behaviour (product short description renders above the variations); `false` = hidden on the product page and Quick View.
+- Backfills `NULL` → `true`, then recreates `store_settings_public` so anon/storefront reads include the new column (grants unchanged).
+- No data removed; no other table touched. Customizer control lives in **Product Detail → Product Content** (`ProductDetailPageSettings.tsx`).
+- Applied + verified on all 5 stores (aze-collection, jeanzone, minimahal, totvogue, zaynahs).
+
+**Files:** `lib/types/settings.ts`, `lib/services/settings/{mutations.ts,mappers/types.ts,mappers/dbToSettingsMapper.ts}`, `components/admin/customizer/pages/ProductDetailPageSettings.tsx`, `components/store/product-detail/ProductDetailInfo.tsx`, `components/store/QuickViewModal.tsx`, `supabase/schema/SUPER_MASTER_SCHEMA.sql`.
