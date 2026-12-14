@@ -41,6 +41,7 @@ Store the values **only** in `env-backups/<store>.env.local` (chmod 600). Never 
 | Credential | Where to get it | Scope / notes |
 |---|---|---|
 | **VPS root password** | Contabo **login email** ("password: as chosen by you during order process"); forgotten → panel **VPS → More → Reset password**, or VNC console | first login only — immediately replaced by the store's SSH key |
+| **Root access without any password** (fastest, recommended) | panel → **Compute → VPS → <instance> → More → Reset password** → switch to the **`SSH-Key`** tab → paste the store's `VPS_DEPLOY_PUBKEY` → **Apply** | password-free cutover; `root` gets the key, then install it for `deploy` and set `PermitRootLogin prohibit-password` |
 | **Store SSH key pair** | generated locally: `node scripts/gen-ssh-key.mjs --out ~/.ssh/<store>_vps_ed25519` (`ssh-keygen` fails in sandboxes without a passwd entry) | one key per store, pubkey → `/home/deploy/.ssh/authorized_keys` |
 | **Contabo customer/order id** | order + login emails, panel header | registry only (`VPS_CUSTOMER_ID`, `VPS_ORDER_ID`) |
 | **VPS IP / IPv6** | provisioning email + `Compute → VPS → All instances` | `VPS_HOST`, `VPS_IPV6_SUBNET` |
@@ -57,6 +58,43 @@ Store the values **only** in `env-backups/<store>.env.local` (chmod 600). Never 
 
 **Rule:** a value that exists in the panel of a *different* store is not a shortcut — it is a mix-up (RULE ISO-ALL1).
 
+### 1.4 Complete env block (every store, same keys, different values)
+
+Copy this block into `env-backups/<store>.env.local` and fill it from that store's own panels. `npm run isolation:verify` must be green afterwards.
+
+```ini
+# --- identity / host ---
+VPS_PROVIDER=contabo
+VPS_CUSTOMER_ID=            # account-level (may match across stores)
+VPS_ORDER_ID=               # this instance's order
+VPS_HOST=                   # this instance's IP
+VPS_IPV6_SUBNET=            # this instance's /64
+VPS_REGION=
+VPS_USER=deploy
+VPS_PORT=22
+VPS_ADMIN_SSH_KEY_PATH=~/.ssh/<store>_vps_ed25519
+VPS_SSH_KEY_PATH=~/.ssh/<store>_vps_ed25519
+VPS_DEPLOY_PUBKEY="ssh-ed25519 AAAA… <store>-vps"
+VPS_APP_DIR=/opt/<store>
+VPS_DOMAIN=www.<domain>
+VPS_STAGING_HOST=vps.<domain>
+VPS_MEDIA_DIR=/opt/<store>/media
+VPS_MEDIA_PUBLIC_BASE=https://img.<domain>
+VPS_APP_PORT_BLUE=3001
+VPS_APP_PORT_GREEN=3002
+
+# --- media backend (VPS mode = disk, never Supabase/R2) ---
+MEDIA_ROOT=/var/lib/<store>/media        # container path (host: /opt/<store>/media)
+MEDIA_PUBLIC_BASE=https://img.<domain>
+NEXT_PUBLIC_MEDIA_PUBLIC_BASE=https://img.<domain>
+NEXT_OUTPUT_STANDALONE=true
+
+# --- first login only (delete once the key works) ---
+VPS_ROOT_PASSWORD=
+```
+
+Flagship differences are **values only** (UK host, `/opt/totvogue`, R2 enabled) — never structure. A store on Mode A (Worker) omits `MEDIA_*` and uses its own R2 bucket instead.
+
 
 ---
 
@@ -64,17 +102,42 @@ Store the values **only** in `env-backups/<store>.env.local` (chmod 600). Never 
 
 | Store | VPS | Region | App dir | Ports | Media root | Container names | Domain set | Status |
 |---|---|---|---|---|---|---|---|---|
-| `<store-a>` | `<ip-a>` | `<region>` | `/opt/<store-a>` | 3001/3002 | `/opt/<store-a>/media` | `<store-a>-blue/green` | `<domain-a>`, `img.<domain-a>` | live |
-| `<store-b>` | `<ip-b>` | `<region>` | `/opt/<store-b>` | 3001/3002 | `/opt/<store-b>/media` | `<store-b>-blue/green` | `<domain-b>`, `img.<domain-b>` | provisioning |
+| `totvogue` | see `env-backups/totvogue.env.local` | UK | `/opt/totvogue` | 3001/3002 | `/opt/totvogue/media` (R2 today) | `totvogue-blue/green` | `www.totvogue.pk`, `img.totvogue.pk` | live |
+| `jeanzone` | see `env-backups/jeanzone.env.local` | hub-europe | `/opt/jeanzone` | 3001/3002 | `/opt/jeanzone/media` → `img.jeanzon.com` | `jeanzone-blue/green` | `www.jeanzon.com`, `img.jeanzon.com` | **provisioning** (root access pending) |
 | new store | _pending order_ | India/Singapore | `/opt/<store>` | 3001/3002 | `/opt/<store>/media` | `<store>-blue/green` | `<domain>`, `img.<domain>` | **payment pending** |
 
 Ports may repeat **across** servers. They must never repeat **inside** one server (blue on 3001, green on 3002, bound to `127.0.0.1`).
 
-> Right now (2026-12) one production VPS is visible in the Contabo panel and one order (`15829408`) is **awaiting payment** — until it provisions, no work on that store may start (RULE VPS-PROVISION1).
+> Never copy a host/IP/dir from one row into another. The authoritative values are always that store's `env-backups/<store>.env.local` (RULE ISO-ALL1).
+
+> Right now (2026-12) **two** instances exist in the Contabo account (`totvogue` live, `jeanzone` provisioning) plus one older order (`15829408`) **awaiting payment** — until an order provisions, no work on that store may start (RULE VPS-PROVISION1). Same account ≠ same access: each instance has its own root password/key, and the flagship's credentials never open another box.
 
 ---
 
 ## 3. Step 1 — Provision & harden the box (once per store)
+
+### 3.0 First access (pick ONE, in this order)
+
+**A. Panel SSH-key reset — fastest, no password at all (recommended)**
+
+1. Read the pubkey from the store's env: `grep '^VPS_DEPLOY_PUBKEY=' env-backups/<store>.env.local`
+2. Contabo panel → **Compute → VPS** → the store's instance → **More ▼ → Reset password**
+3. In the dialog switch to the **`SSH-Key`** tab (the `Password` tab rejects weak values with a red `✖` — that dialog does **not** validate the key tab)
+4. Paste the **whole** `ssh-ed25519 AAAA… <comment>` line → **Apply**
+5. Verify from here (never with the broken local `ssh` binary):
+   `node scripts/vps-exec.mjs --store=<store> --root --cmd="whoami; uname -srm"`
+
+**B. VNC console** — open the instance console, log in as `root`, then:
+
+```sh
+mkdir -p /root/.ssh && chmod 700 /root/.ssh
+echo '<VPS_DEPLOY_PUBKEY>' >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+```
+
+**C. Password reset** — only if A/B are impossible: reset in the panel, put it in `VPS_ROOT_PASSWORD`, connect, then **delete that line** the moment the key works.
+
+> The panel's account password (My Account → Access & Security) is **not** a server password and resetting it changes nothing on the box. A password that shows `✖` was never applied — do not keep retrying it.
+
 
 Run as `root` on the **new** box only. The shipped `deploy/vps-setup.sh` is written for the flagship (`/opt/totvogue`, `totvogue-*` Caddy imports) — **template it for `<store>` first**, then run:
 
