@@ -34,6 +34,8 @@
     "snapshot:compare": "node scripts/snapshot.mjs --compare=scratch/snapshots/baseline",
     "security:lock": "node scripts/apply-security-lock.mjs",
     "security:verify": "node scripts/apply-security-lock.mjs --verify-only",
+    "isolation:verify": "node scripts/verify-store-isolation.mjs",
+    "isolation:strict": "node scripts/verify-store-isolation.mjs --strict",
     "stores:all": "node scripts/stores-bulk-ops.mjs all",
     "deploy:all": "node scripts/stores-bulk-ops.mjs all",
     "deploy:workers": "node scripts/stores-bulk-ops.mjs all --skip-vercel",

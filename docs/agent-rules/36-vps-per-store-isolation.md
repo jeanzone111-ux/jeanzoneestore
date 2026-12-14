@@ -88,6 +88,33 @@ Run this checklist **every** time, before the first command of any VPS task:
 
 ---
 
+## RULE ISO-ALL1 — STRICT isolation across EVERY deployment target (VPS · Worker · Vercel)
+
+A store may be hosted on **one** of three targets. Whichever it is, the store owns its own everything — mixing is a production incident, not a style issue.
+
+| Target | Runtime | Media | Cache | Deploy credential | Isolation unit |
+|---|---|---|---|---|---|
+| **VPS** (Contabo, Mode S5-VPS) | Docker `<store>-blue/green` on its own host | `/opt/<store>/media` → `img.<domain>` (Caddy) | ISR + `<store>/static-archive` + CF zone rules | own SSH key + own GHCR token | one host + `/opt/<store>` |
+| **Worker** (Mode A, Cloudflare) | `<store>-worker` on that store's CF account | R2 bucket `<store>-images` only | CF cache rules on that zone | own CF API token + account id | one CF account + worker name |
+| **Vercel** (Mode B, legacy) | own Vercel project | Supabase `product-images` bucket | Vercel edge + CF | own Vercel token/project | one project id |
+
+### Never shared between stores (hard failures)
+
+`VPS_HOST` · `VPS_IPV6_SUBNET` · `VPS_APP_DIR` (`/opt/<store>`) · `VPS_MEDIA_DIR` · `VPS_SSH_KEY_PATH` · `VPS_DOMAIN` · `DATABASE_URL` / `NEXT_PUBLIC_SUPABASE_URL` / project ref · service-role key · media bucket (`R2_IMAGES_BUCKET`, Supabase bucket names) · R2 key pair + endpoint · **`REVALIDATE_SECRET`** · `CLOUDFLARE_ZONE_ID` · `VERCEL_PROJECT_NAME` · `GITHUB_REPO` · `NEXT_PUBLIC_SITE_URL` · ports inside one host · container names · cache dirs · deploy lock files.
+
+### Allowed to match (account-level, still reviewed)
+
+`VPS_CUSTOMER_ID` (one Contabo account, separate instances) · `CF_ACCOUNT_ID` (one CF account, separate zones/workers) · `R2_ACCOUNT_ID` · `GEMINI_API_KEY` (if billing is shared by choice) · `META_ACCESS_TOKEN` (only if a single business manager is intended). Tokens that grant **write** access (`CLOUDFLARE_API_TOKEN`, `VERCEL_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`) must be scoped per project where the provider supports it, and are always a warning when shared.
+
+1. **One target per store, recorded in `env-backups/<store>.env.local`.** A store never straddles two targets for the same artifact (e.g. images on R2 *and* VPS disk, or two Workers).
+2. **Changing target = planned migration** (`pending register` in the VPS guide), never a hotfix.
+3. **A "fix" for one store may not edit another store's env, DNS record, bucket, zone rule, workflow secret, or directory.** If the shared repo is involved, it is a repo-guard/flag change (RULE DEPLOY-INFRA1), not a deletion.
+4. **Verifier is part of the definition of done:** `npm run isolation:verify` (add `--strict` to fail on account-level warnings too) must be green before any multi-store push/deploy, and after adding a store.
+5. **Rotation runbook (per store, same session):** generate a new value → update `env-backups/<store>.env.local` → update the live runtime (VPS `.env` / Vercel env / Worker secret) → update the **caller** (Supabase DB trigger/webhook) → redeploy/purge → verify one revalidation lands. Never rotate two stores at once.
+6. **Known gap (open):** `REVALIDATE_SECRET` is currently identical across all five stores (`npm run isolation:verify` reports it). Closing it = one store at a time: new secret → VPS/Vercel env → Supabase trigger/webhook → verify purge. Tracked in the guide's pending-work register.
+
+---
+
 ## Per-store inventory (fill on provisioning; one row per store, never merged)
 
 | Store | Order ID | VPS host | Region | Plan | App dir | Ports | Media | Cache | DB | Workflow |

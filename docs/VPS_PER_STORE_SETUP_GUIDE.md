@@ -36,6 +36,28 @@
 
 Store the values **only** in `env-backups/<store>.env.local` (chmod 600). Never in docs, chat, or code.
 
+### 1.3 Where each credential comes from (authoritative map)
+
+| Credential | Where to get it | Scope / notes |
+|---|---|---|
+| **VPS root password** | Contabo **login email** ("password: as chosen by you during order process"); forgotten → panel **VPS → More → Reset password**, or VNC console | first login only — immediately replaced by the store's SSH key |
+| **Store SSH key pair** | generated locally: `node scripts/gen-ssh-key.mjs --out ~/.ssh/<store>_vps_ed25519` (`ssh-keygen` fails in sandboxes without a passwd entry) | one key per store, pubkey → `/home/deploy/.ssh/authorized_keys` |
+| **Contabo customer/order id** | order + login emails, panel header | registry only (`VPS_CUSTOMER_ID`, `VPS_ORDER_ID`) |
+| **VPS IP / IPv6** | provisioning email + `Compute → VPS → All instances` | `VPS_HOST`, `VPS_IPV6_SUBNET` |
+| **Cloudflare API token** | dash.cloudflare.com → My Profile → **API Tokens** → Create (Zone:Edit + Cache Purge for that zone) | one token per store where possible (`CLOUDFLARE_API_TOKEN`) |
+| **Cloudflare zone id** | zone Overview → right sidebar **Zone ID** | `CLOUDFLARE_ZONE_ID` (must be unique per store) |
+| **R2 credentials (Mode A only)** | R2 → **Manage R2 API Tokens** (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), bucket + public base | per-store bucket |
+| **Supabase URL / anon / service-role** | project → Settings → **API** | per-store project; service-role stays server-side |
+| **Supabase management token** | supabase.com/dashboard/account/tokens | optional, automation only |
+| **GitHub PAT** | GitHub → Settings → Developer settings → **Personal access tokens** (`repo` + `workflow` for pipeline edits) | one repo per store |
+| **Vercel token / project** | Vercel → Account Settings → **Tokens**; project → Settings → General for project name/id | Mode B only |
+| **GHCR read token** | GitHub → PAT with `read:packages` (falls back to `GITHUB_TOKEN`) | stored as the repo's `GHCR_READ_TOKEN` secret |
+| **`REVALIDATE_SECRET`** | generated per store (`openssl rand -hex 32`) | **must be unique per store**; caller = that store's Supabase trigger/webhook |
+| **WhatsApp / Meta / Gemini** | Meta Business settings / Google AI Studio | share only if explicitly intended |
+
+**Rule:** a value that exists in the panel of a *different* store is not a shortcut — it is a mix-up (RULE ISO-ALL1).
+
+
 ---
 
 ## 2. Per-store inventory matrix (keep this table honest)
@@ -291,12 +313,18 @@ Notes:
 
 | Store | Item | State | Blocked on |
 |---|---|---|---|
-| new store (order `15829408`) | payment → provisioning | **payment pending** | Contabo payment (`pending_orders`) |
+| jeanzone (`15829699`) | root access → key install → harden | **waiting** | root password / pubkey install |
+| jeanzone | setup: Docker/Caddy/UFW/swap/deploy user + `/opt/jeanzone` | waiting | root access |
+| jeanzone | repo-guarded workflow + secrets (own SSH key + GHCR) | waiting | box ready |
+| jeanzone | media on disk `/opt/jeanzone/media` + `img.jeanzon.com` Caddy | waiting | DNS + Caddy ready |
+| jeanzone | Supabase Storage → VPS disk migration (7-step, guide §7) | waiting | media root live |
+| jeanzone | cache stack + CF rules on own zone + verification | waiting | site live |
+| **all stores** | `REVALIDATE_SECRET` unique per store (currently shared — `npm run isolation:verify` fails) | **open** | per-store rotation window (DB trigger + env + purge) |
+| new store | payment → provisioning | **payment pending** | Contabo payment (`pending_orders`) |
 | new store | setup: Docker/Caddy/UFW/swap/deploy user | waiting | server IP + first email |
 | new store | repo workflow + secrets (repo-guarded) | waiting | server IP + own SSH key |
 | new store | media root + `img.<domain>` Caddy block | waiting | DNS zone + server |
 | new store | cache rules (own zone) + ISR verification | waiting | live host |
-| vault store (Supabase Storage today) | migrate media → own VPS disk, enable VPS cache stack | planned | own VPS |
 
 Each line closes only with evidence (command output / HTTP header / DB row), logged in `docs/AGENT-LOG.md`.
 
