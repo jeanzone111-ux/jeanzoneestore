@@ -10,6 +10,8 @@
  * Wire format: base64url(JSON) → `/cart?share=<token>`
  */
 
+import { asShareId, decodeSharePayload, encodeSharePayload } from '@/lib/share/token';
+
 export const SHARED_CART_VERSION = 1;
 export const MAX_SHARED_CART_LINES = 50;
 export const MAX_SHARED_LINE_QTY = 99;
@@ -21,12 +23,8 @@ export interface SharedCartLine {
   quantity: number;
 }
 
-/** Permissive: UUID PKs today, but clones/imports must never break a link. */
-const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
-function asString(value: unknown): string | null {
-  return typeof value === 'string' && ID_RE.test(value) ? value : null;
-}
+/** Id validation lives in `lib/share/token.ts` (one rule for every share link). */
+const asString = asShareId;
 
 function clampQty(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -79,18 +77,9 @@ export function sanitizeSharedCartLines(input: unknown): SharedCartLine[] {
   return [...merged.values()];
 }
 
-function toBase64Url(json: string): string {
-  return Buffer.from(json, 'utf8').toString('base64url');
-}
-
-function fromBase64Url(token: string): string {
-  return Buffer.from(token, 'base64url').toString('utf8');
-}
-
 /** Encodes validated lines into a URL-safe token. */
 export function encodeSharedCartToken(lines: SharedCartLine[]): string {
-  const payload = { v: SHARED_CART_VERSION, l: lines };
-  return toBase64Url(JSON.stringify(payload));
+  return encodeSharePayload({ v: SHARED_CART_VERSION, l: lines });
 }
 
 /**
@@ -98,12 +87,7 @@ export function encodeSharedCartToken(lines: SharedCartLine[]): string {
  * must treat an empty result as "this link has nothing usable".
  */
 export function decodeSharedCartToken(token: string): SharedCartLine[] {
-  if (!token || token.length > 8_000) return [];
-  try {
-    const parsed = JSON.parse(fromBase64Url(token)) as { v?: unknown; l?: unknown };
-    if (!parsed || typeof parsed !== 'object') return [];
-    return sanitizeSharedCartLines(parsed.l);
-  } catch {
-    return [];
-  }
+  const parsed = decodeSharePayload<{ v?: unknown; l?: unknown }>(token);
+  if (!parsed) return [];
+  return sanitizeSharedCartLines(parsed.l);
 }

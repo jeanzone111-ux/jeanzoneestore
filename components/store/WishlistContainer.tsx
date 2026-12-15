@@ -6,6 +6,8 @@ import { Heart, ShoppingBag } from '@/components/common/Icons';
 import { Product, StoreSettings } from '@/lib/types';
 import ProductGrid from './ProductGrid';
 import WishlistRecommendations from '@/components/store/wishlist/WishlistRecommendations';
+import WishlistShareButton from '@/components/store/wishlist/WishlistShareButton';
+import { useSharedWishlistRestore } from '@/components/store/wishlist/useSharedWishlistRestore';
 
 interface WishlistContainerProps {
   products: Product[];
@@ -16,6 +18,9 @@ export default function WishlistContainer({ products, settings }: WishlistContai
   const [mounted, setMounted] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [wishlistedProducts, setWishlistedProducts] = useState<Product[]>([]);
+
+  // Shared-wishlist link (`/wishlist?share=…`) → merge live items into this list.
+  const { isRestoring } = useSharedWishlistRestore();
 
   useEffect(() => {
     setMounted(true);
@@ -59,15 +64,25 @@ export default function WishlistContainer({ products, settings }: WishlistContai
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 min-h-[60vh]">
-      <div className="flex items-center gap-3 border-b border-gray-100 dark:border-gray-800 pb-4">
-        <Heart className="h-6 w-6 text-red-500 fill-red-500" />
-        <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">
+      <div className="flex items-center gap-2.5 sm:gap-3 border-b border-gray-100 dark:border-gray-800 pb-4">
+        <Heart className="h-6 w-6 text-red-500 fill-red-500 shrink-0" />
+        <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 dark:text-white">
           My Wishlist
         </h1>
-        <span className="text-sm font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 px-2.5 py-1 rounded-full">
+        <span className="text-sm font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 px-2.5 py-1 rounded-full shrink-0">
           {wishlistedProducts.length} {wishlistedProducts.length === 1 ? 'item' : 'items'}
         </span>
+        <div className="ml-auto shrink-0">
+          <WishlistShareButton ids={wishlistIds} />
+        </div>
       </div>
+
+      {isRestoring && wishlistedProducts.length === 0 && (
+        <div className="flex flex-col items-center justify-center gap-3 py-10">
+          <div className="h-8 w-8 rounded-full border-2 border-[#e94560] border-t-transparent animate-spin" />
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Loading shared wishlist…</p>
+        </div>
+      )}
 
       {wishlistedProducts.length > 0 ? (
         <div className="animate-fade-in">

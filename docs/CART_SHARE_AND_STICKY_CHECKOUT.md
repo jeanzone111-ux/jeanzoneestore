@@ -87,3 +87,55 @@ rendered by `CartContainer.tsx` (cart step) and `CartCheckoutView.tsx` (checkout
 - No new settings: the bar follows the existing theme tokens.
 - If a store hides the in-page CTA in future, the bar shows immediately
   (observer falls back to "always visible" when the target is missing).
+
+---
+
+## 3. Shared wishlist link (`/wishlist?share=<token>`)
+
+Same machinery as the cart link, but **additive by design**.
+
+| | Cart share | Wishlist share |
+|---|---|---|
+| Link carries | product + variant + modifiers + qty | **product ids only** |
+| Target list with items | asks **Replace?** (destructive) | **always merges** (nothing can be lost) |
+| Restore endpoint | `GET /api/cart/restore` | `GET /api/wishlist/restore` |
+| Encoder | `POST /api/cart/share` → `lib/cart/share-token.ts` | `POST /api/wishlist/share` → `lib/wishlist/share-token.ts` |
+
+### What a visitor sees
+1. On `/wishlist`, a **Share Wishlist** chip sits at the right edge of the header
+   (disabled while the list is empty).
+2. Tap → native share sheet on phones, clipboard on desktop
+   ("Wishlist link copied — share it anywhere").
+3. Whoever opens the link gets a merge: `5 items added to your wishlist`, or
+   `Those items are already in your wishlist` when everything was already saved.
+4. Products that are no longer sellable are silently dropped from the merge and
+   reported once: `2 items no longer available`.
+5. The `?share=` parameter is stripped right after restore, so a refresh never
+   re-applies the link. A spinner (`Loading shared wishlist…`) covers the first
+   paint when the list is still empty.
+
+### Why merge, never replace
+A wishlist is a personal collection — a shared link is an *addition*, so the
+visitor's own saved items are never at risk. The cart is different: replacing is
+a destructive action and therefore always requires an explicit tap (RULE E5).
+
+### Shared, single-source pieces
+- `lib/share/token.ts` — one base64url core (8 KB cap, malformed → `null`),
+  used by both cart and wishlist codecs.
+- `components/common/ShareLinkButton.tsx` — one share UI (POST → native sheet →
+  clipboard), 44 px target, theme-neutral chip.
+- `components/store/wishlist/WishlistShareButton.tsx` + `ShareCartButton.tsx` —
+  thin wrappers, no duplicated share/fallback logic.
+- `components/store/wishlist/useSharedWishlistRestore.ts` — merge-restore hook
+  used by `WishlistContainer.tsx`.
+
+### Manual test
+```bash
+# create a link
+curl -s -X POST https://<store>/api/wishlist/share \
+  -H 'Content-Type: application/json' -H 'Origin: https://<store>' \
+  -d '{"ids":["<product-uuid>"]}' | jq -r .url
+# open it in a phone browser → toast + merged list + URL cleaned
+# invalid token
+curl -s -o /dev/null -w '%{http_code}\n' 'https://<store>/api/wishlist/restore?token=nope'   # 400
+```

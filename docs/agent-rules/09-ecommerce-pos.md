@@ -111,3 +111,10 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
 5. Colours come from theme variables (`var(--secondary)`/`var(--accent)` for cart, `var(--color-primary)` for confirm), never hardcoded hex — clones inherit their palette automatically.
 6. `z-[var(--z-sticky-cta)]`, 44px targets, `active:scale-95`, and each step reserves `pb-28`/`pb-32` so the bar never covers content.
 7. Any new storefront sticky CTA follows the same offset/z-index tokens (RULE DS1) — no ad-hoc `bottom-0` bars.
+
+## RULE E7 — Shared wishlist links (merge, never replace)
+1. A shared wishlist link (`/wishlist?share=<token>`) may carry **only product ids** (`lib/wishlist/share-token.ts`). Names, prices, images, stock and customer data are always re-read from the live catalog on open — never travel in the link.
+2. Opening a link **merges** into the visitor's own wishlist (union, de-duplicated). Wishlist is additive, so replacing is banned — nothing of the visitor's list may ever be lost. Cart is the opposite case (RULE E5: ask before replacing).
+3. Only products that are still sellable (active, not deleted, not trashed) are merged; the rest are counted and reported once ("N items no longer available"). Restore path: `app/api/wishlist/restore/route.ts` + `getProductsByIds`.
+4. Caps: ≤100 ids, 8 KB token, malformed → empty. Both endpoints are rate-limited (`checkRateLimit`, RULE ABUSE2) and `no-store`.
+5. One share UI + one codec for every list: `components/common/ShareLinkButton.tsx` (native share sheet → clipboard fallback) and `lib/share/token.ts` (base64url core). `ShareCartButton` is a thin wrapper — never fork a second share flow.
