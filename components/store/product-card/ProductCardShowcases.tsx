@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Product, StoreSettings } from '@/lib/types';
 import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import { useMobileCardFocus } from '@/lib/hooks/useMobileCardFocus';
+import { useProductOpenIntent } from './hooks/useProductOpenIntent';
+import ProductOpenOverlay from './ProductOpenOverlay';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { normalizeCardStyle, getCardStyleClass } from '@/lib/utils/cardStyles';
 import { ProductCardStyleInjector } from './ProductCardStyles';
@@ -81,7 +83,14 @@ export const ProductCardShowcases: React.FC<ProductCardShowcaseProps> = ({
   onSelectAttribute,
   onHoverImage,
 }) => {
-  const { cardRef, setManualFocus } = useMobileCardFocus(settings?.card_mobile_activation ?? 'scroll');
+  const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
+  // Shared open behaviour (SSOT, RULE F1b): warm the route on intent + the
+  // settled card, and paint instant "opening" feedback from the first tap frame.
+  const { warmLikely, beginOpen, isOpening, intentProps } = useProductOpenIntent(productUrl);
+  const { cardRef, setManualFocus } = useMobileCardFocus(
+    settings?.card_mobile_activation ?? 'scroll',
+    warmLikely
+  );
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === 'touch') setManualFocus();
@@ -107,10 +116,10 @@ export const ProductCardShowcases: React.FC<ProductCardShowcaseProps> = ({
     (scClass === 'sc24' || scClass === 'sc_roundcharm') ? 'bg-[#faf6f0] rounded-t-2xl' :
     '';
 
-  const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
   const handleNav = () => saveScrollPosition(product.id);
   const handleClick = (e: React.MouseEvent) => {
     handleNav();
+    beginOpen();
     if (onCardClick) onCardClick(e);
   };
 
@@ -1548,12 +1557,15 @@ export const ProductCardShowcases: React.FC<ProductCardShowcaseProps> = ({
       <Link
         href={productUrl}
         prefetch={false}
+        {...intentProps}
         onClick={handleClick}
         className="absolute inset-0 z-[1]"
         aria-label={`View ${product.name}`}
         tabIndex={-1}
       />
       {renderCardBody()}
+      {/* Instant "opening" feedback — covers the tap → route-commit gap */}
+      <ProductOpenOverlay show={isOpening} />
     </div>
   );
 

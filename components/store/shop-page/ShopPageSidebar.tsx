@@ -2,6 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
+import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import Image from 'next/image';
 import { ChevronDown, ChevronUp } from '@/components/common/Icons';
 import { Category, Product, StoreSettings } from '@/lib/types';
@@ -79,6 +81,8 @@ export default function ShopPageSidebar({
   featuredProducts,
   settings,
 }: ShopPageSidebarProps) {
+  // Featured-product links warm on intent instead of prefetching eagerly.
+  const prefetchOnIntent = usePrefetchOnIntent();
   const showCategories = settings.shop_filter_show_categories !== false;
   const showAvailability = settings.shop_filter_show_availability !== false;
   const showPrice = settings.shop_filter_show_price !== false;
@@ -235,7 +239,12 @@ export default function ShopPageSidebar({
               return (
                 <Link
                   key={p.id}
-                  href={`/product/${p.slug}`}
+                  href={`/product/${encodeURIComponent(p.slug)}`}
+                  prefetch={false}
+                  onMouseEnter={() => prefetchOnIntent(`/product/${encodeURIComponent(p.slug)}`)}
+                  onFocus={() => prefetchOnIntent(`/product/${encodeURIComponent(p.slug)}`)}
+                  onTouchStart={() => prefetchOnIntent(`/product/${encodeURIComponent(p.slug)}`)}
+                  onClick={() => saveScrollPosition(p.id)}
                   className="flex gap-3 group relative cursor-pointer"
                 >
                   <div className={`relative w-14 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 shrink-0 ${getSharedAspectClass(settings?.image_aspect_ratio)}`}>
