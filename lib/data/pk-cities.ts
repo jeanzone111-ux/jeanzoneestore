@@ -4,7 +4,8 @@
  * (shared `<CityDatalist />`), PostEx booking manifest fallback, shipping zones.
  *
  * Part 1 = curated high-volume cities grouped by province.
- * Part 2 = full courier-serviceable town/village coverage (from `cities.txt`).
+ * Part 2 = full courier-serviceable town/village coverage (generated from
+ *          `docs/reference/pk-cities-source.txt` — raw source only, never imported).
  * Free-text is still allowed everywhere, so a buyer can always type a town that
  * is missing here.
  */

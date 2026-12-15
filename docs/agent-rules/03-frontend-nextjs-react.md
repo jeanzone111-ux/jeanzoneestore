@@ -74,16 +74,17 @@ Full guide with Before/After code snippets: see `docs/UI_PERFORMANCE_GUIDE.md` S
 
 ### Required mechanism (two shared pieces, zero per-card duplication)
 1. **`components/store/product-card/hooks/useProductOpenIntent.ts`** — the ONE hook every product card uses. Returns:
-   - `intentProps` → spread on the card's navigable element. `onPointerEnter` / `onPointerDown` / `onTouchStart` / `onFocus` warm the route (touch-start fires ~60–100 ms before the click, so the payload is already cached or streaming when the tap lands).
+   - `intentProps` → spread on the card's navigable element. **Press and keyboard focus warm immediately** (`onPointerDown` / `onTouchStart` / `onFocus` — touch-start fires ~60–100 ms before the click, so the payload is already cached or streaming when the tap lands). **Hover is debounced (`HOVER_INTENT_MS = 120`, cancelled on `pointerleave` / `pointercancel`)** so sweeping a cursor across a grid does not fire a download per card that flies past.
    - `warmLikely` → pass as the 2nd argument of `useMobileCardFocus(mode, warmLikely)`. The card the shopper **settles** on (450 ms of focus, touch devices only) warms itself through `useAutoWarm()`; budget-capped (`AUTO_WARM_MAX = 6` per page view, reset by `NavigationProgress` on every route change) and skipped entirely when `Save-Data` / `2g` is reported. A fast scroll must never fire a prefetch per card that flies past.
    - `beginOpen` + `isOpening` → the visible open state.
 2. **`components/store/product-card/ProductOpenOverlay.tsx`** — theme-neutral spinner + dim overlay rendered by `show={isOpening}`. It is `pointer-events-none` + `aria-hidden` (can never intercept the navigation it announces) and pairing it with the hook's 10 s watchdog guarantees a failed navigation can never leave a card stuck loading (RULE PWA5).
 
 ### Hard rules
-- ❌ NEVER hand-roll `router.prefetch(href)` in a card — use `usePrefetchOnIntent` / `useAutoWarm` from `lib/hooks/useIntentPrefetch.ts` (de-duped per href, budget + data-saver gated).
+- ❌ NEVER hand-roll `router.prefetch(href)` in a card — use `usePrefetchOnIntent` / `useAutoWarm` from `lib/hooks/useIntentPrefetch.ts`.
+- 🛡️ **Warm layer is budget-capped, always.** `usePrefetchOnIntent` allows at most `MAX_INTENT_WARMS = 12` gesture warms per page view and `useAutoWarm` at most `AUTO_WARM_MAX = 6` settle warms; both budgets reset on every route change (`resetAutoWarmBudget()` from `NavigationProgress`) and both are skipped when `Save-Data` / `2g` is reported. Worst case (budget spent / data saver on) the behaviour degrades to exactly the old cold tap — never to a prefetch storm, never to a blocked or slower tap. Hover timers are cleared on unmount.
 - ❌ NEVER prefetch every card in a grid (`prefetch={true}` on a catalog page downloads the full catalog per link, ~3 MB on home).
 - ❌ NEVER open a product with `window.location.href = …` (full reload). Use the warmed `router.push`.
-- ✅ Every product card (Ella `components/product-cards/ProductCard.tsx`, `StandardProductCard`, `ShopProductListCard`) and every product link in search results must use the shared hook; a new card style without it is a regression.
+- ✅ Every product card — Ella `components/product-cards/ProductCard.tsx`, `StandardProductCard`, `ProductCardShowcases` (the showcase engine live `/shop` renders), `ShopProductListCard`, and the sidebar "Featured products" links — must use the shared hook; a new card style without it is a regression.
 - ✅ Verified: cold 394 ms → warm 248 ms with **0 network requests at tap time**, overlay visible **4 ms** after `touchstart` (local build, 390 px mobile emulation).
 
 ## Fully unpacked design/system rules live in dedicated files

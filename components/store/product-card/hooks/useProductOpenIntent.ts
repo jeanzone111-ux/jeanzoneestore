@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePrefetchOnIntent, useAutoWarm } from '@/lib/hooks/useIntentPrefetch';
 
 /**
  * useProductOpenIntent — ONE shared behaviour for every product card link
- * (RULE SSOT1 + RULE F1, storefront side).
+ * (RULE SSOT1 + RULE F1b, storefront side).
  *
  * Why this exists (measured on the live store, not theory):
  *  - Product pages are static ISR routes, but every card link passed
@@ -17,37 +17,70 @@ import { usePrefetchOnIntent, useAutoWarm } from '@/lib/hooks/useIntentPrefetch'
  *    catalog page holds 12+ links, each with a ~175 KB RSC payload.
  *
  * What it does instead — warm the route only when the shopper proves intent:
- *  1. `intentProps` → attach to the card link. Hover (desktop), touch/pointer-down
- *     (phones, fires ~60–100 ms before the click), and keyboard focus all start
- *     the prefetch, so the payload is already in the client cache (or streaming)
- *     before the tap is registered. First paint pays nothing.
+ *  1. `intentProps` → attach to the card link. TAP/PRESS (pointerdown, touchstart,
+ *     keyboard focus) prefetches immediately — the finger is already committed and
+ *     the payload is usually in flight before the click lands. HOVER is debounced
+ *     (~120 ms, cancelled on leave) so sweeping a cursor across a grid cannot fire
+ *     a download per card; both paths share one hard per-view cap (see
+ *     `usePrefetchOnIntent`) and a data-saver guard.
  *  2. `beginOpen` + `isOpening` → instant "opening" feedback. The card dims and
  *     shows a spinner the moment it is tapped, so a slow network never looks like
  *     a dead tap. It is `pointer-events-none` (never swallows the navigation) and
  *     a watchdog clears it, so a failed navigation can never leave a card stuck
  *     in the loading state (RULE PWA5).
+ *  3. `warmLikely` → the ONE card the shopper has settled on (touch devices) is
+ *     warmed without a gesture, budget- and data-saver-gated.
+ *
+ * Safety: nothing here blocks navigation, delays a click, or holds state that
+ * outlives the tap — worst case (budget exhausted / data saver on) it degrades to
+ * exactly the old cold-tap behaviour, never to a broken or slower tap.
  */
-/** Spread onto the navigable element (any of hover / touch / focus warms it). */
-export function getIntentProps(warm: () => void) {
-  return {
-    onPointerEnter: warm,
-    onPointerDown: warm,
-    onTouchStart: warm,
-    onFocus: warm,
-  } as const;
-}
+export type ProductOpenIntentProps = {
+  onPointerDown: () => void;
+  onTouchStart: () => void;
+  onFocus: () => void;
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  onPointerCancel: () => void;
+};
+
+/** Delay before a hover counts as intent (avoids grid-sweep prefetch storms). */
+const HOVER_INTENT_MS = 120;
 
 export function useProductOpenIntent(href: string) {
   const prefetch = usePrefetchOnIntent();
   const autoWarm = useAutoWarm();
   const [isOpening, setIsOpening] = useState(false);
   const watchdogRef = useRef<number | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
 
-  /** Start warming this product's RSC payload (cheap, de-duplicated by the hook). */
+  const clearHoverTimer = useCallback(() => {
+    if (hoverTimerRef.current === null) return;
+    window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = null;
+  }, []);
+
+  /** Start warming this product's RSC payload now (cheap, de-duplicated + capped). */
   const warm = useCallback(() => {
+    clearHoverTimer();
     if (!href) return;
     prefetch(href);
-  }, [prefetch, href]);
+  }, [prefetch, href, clearHoverTimer]);
+
+  /** Hover/focus intent: arm a short timer instead of firing on every pixel. */
+  const warmSoon = useCallback(() => {
+    clearHoverTimer();
+    if (!href) return;
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null;
+      prefetch(href);
+    }, HOVER_INTENT_MS);
+  }, [prefetch, href, clearHoverTimer]);
+
+  /** Leaving the card before the timer fires cancels the download entirely. */
+  const cancelWarmSoon = useCallback(() => {
+    clearHoverTimer();
+  }, [clearHoverTimer]);
 
   /**
    * Warm without an explicit gesture — for the card the shopper has settled on
@@ -72,11 +105,35 @@ export function useProductOpenIntent(href: string) {
   useEffect(() => {
     return () => {
       if (watchdogRef.current !== null) window.clearTimeout(watchdogRef.current);
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     };
   }, []);
 
-  /** Spread onto the navigable element (any of hover / touch / focus warms it). */
-  const intentProps = getIntentProps(warm);
+  /**
+   * Spread onto the navigable element: press/focus = immediate, hover = debounced,
+   * leave = cancel. Memoised so passing it to `Link` never creates new props.
+   */
+  const intentProps: ProductOpenIntentProps = useMemo(
+    () => ({
+      onPointerDown: warm,
+      onTouchStart: warm,
+      onFocus: warm,
+      onPointerEnter: warmSoon,
+      onPointerLeave: cancelWarmSoon,
+      onPointerCancel: cancelWarmSoon,
+    }),
+    [warm, warmSoon, cancelWarmSoon]
+  );
 
-  return { warm, warmLikely, beginOpen, isOpening, intentProps };
+  return { warm, warmSoon, warmLikely, cancelWarmSoon, beginOpen, isOpening, intentProps };
+}
+
+/** Back-compat helper for call sites that only have a warm callback. */
+export function getIntentProps(warm: () => void) {
+  return {
+    onPointerEnter: warm,
+    onPointerDown: warm,
+    onTouchStart: warm,
+    onFocus: warm,
+  } as const;
 }

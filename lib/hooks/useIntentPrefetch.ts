@@ -24,6 +24,17 @@ import { useRouter } from 'next/navigation';
  * Navigation stays instant (hover / focus / touch proves intent before the
  * tap lands), while first paint never pays for the catalog payload.
  */
+/**
+ * Hard ceiling on gesture-driven warms per page view.
+ *
+ * A `prefetch={false}` card warms on hover/touch, which is exactly what we want —
+ * but a desktop cursor sweeping a 24-card grid, or a fast scroll on a touch
+ * device, must never turn into 24 RSC downloads. Measured payload is ~34 KB
+ * gzipped per product, so this cap bounds the worst case at ~400 KB per view.
+ */
+const MAX_INTENT_WARMS = 12;
+let intentWarmedThisView = 0;
+
 export function usePrefetchOnIntent() {
   const router = useRouter();
   const requested = useRef<Set<string>>(new Set());
@@ -31,6 +42,8 @@ export function usePrefetchOnIntent() {
   return useCallback(
     (href: string) => {
       if (!href || href.startsWith('http') || href.startsWith('#') || requested.current.has(href)) return;
+      if (intentWarmedThisView >= MAX_INTENT_WARMS) return;
+      intentWarmedThisView += 1;
       requested.current.add(href);
       router.prefetch(href);
     },
@@ -48,9 +61,10 @@ export function usePrefetchOnIntent() {
 const AUTO_WARM_MAX = 6;
 let autoWarmedThisView = 0;
 
-/** Called on every route change (NavigationProgress) so the budget is per page view. */
+/** Called on every route change (NavigationProgress) so the budgets are per page view. */
 export function resetAutoWarmBudget() {
   autoWarmedThisView = 0;
+  intentWarmedThisView = 0;
 }
 
 type NetworkInformation = { saveData?: boolean; effectiveType?: string };

@@ -39,7 +39,7 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
 
   // Shared open behaviour (SSOT): warm the route on intent + instant open feedback.
   const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
-  const { warm, beginOpen, isOpening, intentProps } = useProductOpenIntent(productUrl);
+  const { warm, warmSoon, cancelWarmSoon, beginOpen, isOpening, intentProps } = useProductOpenIntent(productUrl);
   const router = useRouter();
 
   return (
@@ -150,7 +150,8 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
 
             <button
               type="button"
-              onPointerEnter={warm}
+              onPointerEnter={warmSoon}
+              onPointerLeave={cancelWarmSoon}
               onPointerDown={warm}
               onFocus={warm}
               onClick={(e) => {
