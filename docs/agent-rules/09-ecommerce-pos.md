@@ -101,9 +101,13 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
 4. Both endpoints are rate-limited (`checkRateLimit`, RULE ABUSE2), `no-store`, and clamp: ≤50 lines, qty ≤99, token ≤8 KB, malformed → empty.
 5. One token format for every client — encoding lives in the API, not in components.
 
-## RULE E6 — Smart sticky checkout bar (cart step)
-1. Cart's sticky checkout bar (`components/store/cart-container/StickyCheckoutBar.tsx`) must sit at `bottom: var(--offset-cart-bar)` so it stays exactly one layer above the mobile bottom nav and clear of `env(safe-area-inset-bottom)`.
-2. It appears **only** when the in-page `#cart-primary-checkout` button has scrolled out of view (`IntersectionObserver`) — two checkout CTAs must never be visible at once. Missing target → bar shows immediately.
-3. Colours come from theme variables (`var(--secondary)` / `var(--accent)`), never hardcoded hex — clones inherit their palette automatically.
-4. `z-[var(--z-sticky-cta)]`, 44px targets, `active:scale-95`, and the page reserves `pb-28 md:pb-24` so the bar never covers content.
-5. Any new storefront sticky CTA follows the same offset/z-index tokens (RULE DS1) — no ad-hoc `bottom-0` bars.
+## RULE E6 — Smart sticky action bar (both cart steps)
+1. ONE component owns it: `components/store/cart-container/StickyCheckoutBar.tsx`, used twice —
+   **cart step** (`label="Checkout"`, secondary colour, navigates) and **checkout step**
+   (`label="Confirm Order"`, primary colour, submits via `form="cart-checkout-form"`). Never fork a second bar.
+2. It must sit at `bottom: var(--offset-cart-bar)` so it stays exactly one layer above the mobile bottom nav and clear of `env(safe-area-inset-bottom)`.
+3. It appears **only** when the in-page CTA (`#cart-primary-checkout` / `#checkout-confirm-order`) has scrolled out of view (`IntersectionObserver`) — two identical CTAs must never be visible at once. Missing target → bar shows immediately.
+4. The confirm variant MUST submit the existing form via the native `form` attribute — never duplicate `handleOrderSubmit`, never re-implement validation. `loading` disables it and shows "Processing…", so a double submit is impossible.
+5. Colours come from theme variables (`var(--secondary)`/`var(--accent)` for cart, `var(--color-primary)` for confirm), never hardcoded hex — clones inherit their palette automatically.
+6. `z-[var(--z-sticky-cta)]`, 44px targets, `active:scale-95`, and each step reserves `pb-28`/`pb-32` so the bar never covers content.
+7. Any new storefront sticky CTA follows the same offset/z-index tokens (RULE DS1) — no ad-hoc `bottom-0` bars.

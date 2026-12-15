@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Lock, ArrowRight } from '@/components/common/Icons';
+import { Lock, ArrowRight, Send } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import ShareCartButton from './ShareCartButton';
 import type { SharedCartLine } from '@/lib/cart/share-token';
@@ -13,32 +13,48 @@ interface StickyCheckoutBarProps {
   itemCount: number;
   currencySymbol: string;
   /** cart identities, so the share action works from the bar too */
-  lines: SharedCartLine[];
-  onCheckout: () => void;
-  /** id of the in-page checkout button — the bar only appears once it scrolls away */
+  lines?: SharedCartLine[];
+  /** id of the in-page CTA — the bar only appears once that CTA scrolls away */
   watchId: string;
+  // ── Mode A (cart step): navigate to the checkout view ──
+  onCheckout?: () => void;
+  // ── Mode B (checkout step): submit the checkout <form> natively ──
+  formId?: string;
+  loading?: boolean;
+  /** visible label — "Checkout" on the cart step, "Confirm Order" on checkout */
+  label?: string;
 }
 
 /**
- * Smart sticky checkout (app-style).
+ * Smart sticky action bar (app-style) — ONE component for both cart steps.
+ *
+ * Cart step  → "Checkout" (secondary colour, navigates).
+ * Checkout   → "Confirm Order" (primary colour, natively submits the form via
+ *              the `form` attribute, so the server action path is identical to
+ *              the in-page button; no duplicated submit logic).
  *
  * Sits exactly one layer above the mobile bottom nav on phones
  * (`--offset-cart-bar` = nav height + safe-area) and floats bottom-center on
- * desktop. It stays hidden while the real checkout button is on screen, so the
- * page never shows two CTAs at once — it only rescues the user once that button
- * has scrolled out of view. Theme colours come from CSS variables; nothing is
- * hardcoded per store.
+ * desktop. It stays hidden while the real CTA is on screen, so the page never
+ * shows two CTAs at once — it only rescues the user once that CTA has scrolled
+ * out of view. Theme colours come from CSS variables; nothing hardcoded.
  */
 export default function StickyCheckoutBar({
   total,
   itemCount,
   currencySymbol,
-  lines,
-  onCheckout,
+  lines = [],
   watchId,
+  onCheckout,
+  formId,
+  loading = false,
+  label,
 }: StickyCheckoutBarProps) {
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [visible, setVisible] = useState(false);
+
+  const isSubmitMode = Boolean(formId);
+  const actionLabel = label || (isSubmitMode ? 'Confirm Order' : 'Checkout');
 
   useEffect(() => {
     if (!mounted) return;
@@ -78,19 +94,45 @@ export default function StickyCheckoutBar({
             </p>
           </div>
 
-          <ShareCartButton lines={lines} iconOnly />
+          {lines.length > 0 && <ShareCartButton lines={lines} iconOnly />}
 
-          <button
-            type="button"
-            onClick={onCheckout}
-            tabIndex={visible ? 0 : -1}
-            className="flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-black text-white bg-[var(--secondary)] hover:bg-[var(--accent)] transition-colors duration-200 select-none cursor-pointer active:scale-95 shadow-sm shrink-0"
-            aria-label={`Checkout — ${formatPrice(total, currencySymbol)}`}
-          >
-            <Lock className="h-4 w-4 shrink-0 opacity-80" />
-            <span>Checkout</span>
-            <ArrowRight className="h-4 w-4 shrink-0" />
-          </button>
+          {isSubmitMode ? (
+            <button
+              type="submit"
+              form={formId}
+              disabled={loading}
+              tabIndex={visible ? 0 : -1}
+              style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
+              className={`flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-black text-white transition-all duration-200 select-none shrink-0 shadow-sm active:scale-95 ${
+                loading ? 'opacity-90 cursor-wait' : 'hover:brightness-105 cursor-pointer'
+              }`}
+              aria-label={`${actionLabel} — ${formatPrice(total, currencySymbol)}`}
+            >
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0" />
+                  <span>Processing…</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4 shrink-0 opacity-80" />
+                  <span>{actionLabel}</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onCheckout}
+              tabIndex={visible ? 0 : -1}
+              className="flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-black text-white bg-[var(--secondary)] hover:bg-[var(--accent)] transition-colors duration-200 select-none cursor-pointer active:scale-95 shadow-sm shrink-0"
+              aria-label={`${actionLabel} — ${formatPrice(total, currencySymbol)}`}
+            >
+              <Lock className="h-4 w-4 shrink-0 opacity-80" />
+              <span>{actionLabel}</span>
+              <ArrowRight className="h-4 w-4 shrink-0" />
+            </button>
+          )}
         </div>
       </div>
     </div>

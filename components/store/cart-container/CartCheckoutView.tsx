@@ -7,6 +7,8 @@ import { formatPrice } from '@/lib/utils/whatsapp';
 import PhoneInput from '@/components/store/PhoneInput';
 import CitySelect from '@/components/store/CitySelect';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import StickyCheckoutBar from './StickyCheckoutBar';
+import type { SharedCartLine } from '@/lib/cart/share-token';
 
 interface CartCheckoutViewProps {
   settings: StoreSettings;
@@ -47,6 +49,11 @@ interface CartCheckoutViewProps {
   submitError?: { message: string; whatsappFallbackUrl?: string } | null;
   honeypot?: string;
   setHoneypot?: (val: string) => void;
+  /** payable total (for the sticky confirm bar) */
+  finalTotal: number;
+  itemCount: number;
+  /** cart identities for the sticky bar's share action */
+  shareLines?: SharedCartLine[];
 }
 
 export default function CartCheckoutView({
@@ -88,13 +95,16 @@ export default function CartCheckoutView({
   submitError,
   honeypot = '',
   setHoneypot,
+  finalTotal,
+  itemCount,
+  shareLines = [],
 }: CartCheckoutViewProps) {
   const zoneCities = shippingZones.flatMap((z) => z.cities || []);
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
-        <form onSubmit={handleOrderSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 pb-32 md:pb-24">
+        <form id="cart-checkout-form" onSubmit={handleOrderSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
 
           {/* Invisible Anti-Bot Honeypot: 0px, offscreen, tabIndex -1. Real users never see or fill this. Bots auto-fill all inputs. */}
           <div
@@ -347,6 +357,7 @@ export default function CartCheckoutView({
             {/* Submit */}
             <button
               type="submit"
+              id="checkout-confirm-order"
               disabled={loading}
               style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
               className={`relative overflow-hidden flex w-full items-center justify-center gap-2.5 rounded-2xl transition-all duration-200 shadow-lg shadow-black/10 cursor-pointer active:scale-98 text-white px-5 py-4.5 text-base font-black ${
@@ -413,6 +424,20 @@ export default function CartCheckoutView({
 
         </form>
       </div>
+
+      {/* Smart sticky confirm — same behaviour as the cart step's sticky bar: it
+          only appears once the in-page "Confirm Order" button scrolls away, and
+          submits this same form natively (`form` attribute). */}
+      <StickyCheckoutBar
+        total={finalTotal}
+        itemCount={itemCount}
+        currencySymbol={settings.currency_symbol}
+        lines={shareLines}
+        watchId="checkout-confirm-order"
+        formId="cart-checkout-form"
+        loading={loading}
+        label="Confirm Order"
+      />
     </div>
   );
 }

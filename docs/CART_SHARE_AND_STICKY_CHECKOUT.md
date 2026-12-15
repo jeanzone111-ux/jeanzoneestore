@@ -54,24 +54,34 @@ Works on **all 5 stores** (VPS + Vercel) and every future clone.
 
 ---
 
-## 2. Smart sticky checkout bar
+## 2. Smart sticky action bar (both cart steps)
 
-`components/store/cart-container/StickyCheckoutBar.tsx`, rendered by
-`components/store/CartContainer.tsx` (cart step only).
+`components/store/cart-container/StickyCheckoutBar.tsx` — one component, two modes,
+rendered by `CartContainer.tsx` (cart step) and `CartCheckoutView.tsx` (checkout step).
+
+| Step | Mode | Label | Colour | Action |
+|---|---|---|---|---|
+| Cart | navigate | `Checkout` | `var(--secondary)` → `var(--accent)` | `setView('checkout')` |
+| Checkout | submit | `Confirm Order` | `var(--color-primary)` | native `form="cart-checkout-form"` submit |
 
 - **App-style placement on phones:** `bottom: var(--offset-cart-bar)` = bottom-nav
   height + `env(safe-area-inset-bottom)` + gap → the bar always sits exactly one
   layer above the mobile bottom nav, never under the home indicator.
 - **All devices:** floating pill, `max-w-md` on phones, `max-w-2xl` from `md` up,
   `z-[var(--z-sticky-cta)]` (below cart bar, nav and modals — no collisions).
-- **Smart visibility:** an `IntersectionObserver` watches the in-page
-  `#cart-primary-checkout` button. The bar only appears once that button has
-  scrolled out of view, so two checkout CTAs are never visible at the same time.
-- **Content:** item count + live total + share icon + `Checkout` (44px target,
-  `active:scale-95`). Colours come from `var(--secondary)` / `var(--accent)`, so
-  every store's theme applies automatically.
-- The cart view reserves bottom space (`pb-28 md:pb-24`) so the bar never covers
-  the last row of content.
+- **Smart visibility:** an `IntersectionObserver` watches the in-page CTA
+  (`#cart-primary-checkout` on cart, `#checkout-confirm-order` on checkout). The
+  bar only appears once that CTA has scrolled out of view, so two CTAs are never
+  visible at the same time.
+- **Confirm mode reuses the real form:** `type="submit" form="cart-checkout-form"`
+  → the exact same `handleOrderSubmit` / server-action path as the in-page button;
+  no duplicated validation, no second submit handler. While `loading` the bar
+  becomes `Processing…` and is disabled → double-submit is impossible.
+- **Content:** item count + live total + share icon + action button (44px target,
+  `active:scale-95`). Colours come from theme variables, so every store's palette
+  applies automatically.
+- Each step reserves bottom space (`pb-28`/`pb-32`) so the bar never covers the
+  last row of content.
 
 ### Customizer / theme notes
 - No new settings: the bar follows the existing theme tokens.

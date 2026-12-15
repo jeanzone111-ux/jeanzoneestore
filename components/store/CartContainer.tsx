@@ -396,6 +396,9 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
       submitError={submitError}
       honeypot={honeypot}
       setHoneypot={setHoneypot}
+      finalTotal={summaryProps.finalTotal}
+      itemCount={itemCount}
+      shareLines={shareLines}
     />
   );
 }
