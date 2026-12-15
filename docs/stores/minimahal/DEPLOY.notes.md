@@ -2,4 +2,4 @@
 - **Git link was missing:** this Vercel project (`prj_wYt7oDyLhQhWDyGNZxq11VXcCucv`, team `zposdb1-3709's projects`) had lost its Git integration, so pushes produced no builds. Re-linked on 2026-12-15 with
   `POST /v9/projects/<projectId>/link` `{ "type": "github", "repo": "infominimahal-bit/mini-mahal-e-store" }` (production branch `main`), then triggered a production build via `POST /v13/deployments` with `gitSource`. Future pushes now auto-deploy again.
 - If builds silently stop appearing, check the project's `link` field first (`GET /v9/projects/<projectId>`) before suspecting the workflow or the token.
-- Verified deploy reference: `90f5aac` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
+- Verified deploy reference: `ebd8745` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
