@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Plus } from '@/components/common/Icons';
 import { NavigationItem } from '@/lib/types';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
 
 interface NavbarMobileNavItemProps {
   item: NavigationItem;
@@ -33,6 +34,7 @@ export function NavbarMobileNavItem({
   setMobileAccordionOpen,
   setMobileMenuOpen,
 }: NavbarMobileNavItemProps) {
+  const prefetchOnIntent = usePrefetchOnIntent();
   const hasChildren = item.children && item.children.length > 0;
   const isAccOpen = mobileAccordionOpen[item.id];
   const labelText = item.label || (item as NavigationItem & { title?: string }).title || '';
@@ -60,7 +62,10 @@ export function NavbarMobileNavItem({
       <div className="flex items-center justify-between gap-3">
         <Link
           href={item.url}
-          prefetch={true}
+          prefetch={false}
+          onMouseEnter={() => prefetchOnIntent(item.url)}
+          onFocus={() => prefetchOnIntent(item.url)}
+          onTouchStart={() => prefetchOnIntent(item.url)}
           onClick={() => {
             if (!hasChildren) setMobileMenuOpen(false);
           }}

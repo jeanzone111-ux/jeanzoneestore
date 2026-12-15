@@ -35,6 +35,8 @@
     "security:lock": "node scripts/apply-security-lock.mjs",
     "security:verify": "node scripts/apply-security-lock.mjs --verify-only",
     "isolation:verify": "node scripts/verify-store-isolation.mjs",
+    "isolation:fingerprint": "node scripts/verify-store-fingerprint.mjs",
+    "vps:gates": "node scripts/verify-vps-gates.mjs",
     "isolation:strict": "node scripts/verify-store-isolation.mjs --strict",
     "db:verify": "node scripts/verify-db-schema.mjs",
     "db:sync": "node scripts/verify-db-schema.mjs --fix",

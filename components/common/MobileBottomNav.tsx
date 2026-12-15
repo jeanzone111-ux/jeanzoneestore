@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Home, User, ShoppingBag, Heart, ShoppingCart, Truck } from '@/components/common/Icons';
 import { useCart } from '@/lib/hooks/useCart';
 import type { CustomerSession } from '@/lib/utils/customer-auth';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
 
 export interface MobileBottomNavItem {
   key: 'home' | 'shop' | 'wishlist' | 'cart' | 'account' | 'track' | string;
@@ -44,6 +45,7 @@ export default function MobileBottomNav({
 }) {
   const pathname = usePathname();
   const totalItems = useCart((state) => state.totalItems());
+  const prefetchOnIntent = usePrefetchOnIntent();
   const [mounted, setMounted] = useState(false);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(null);
@@ -124,7 +126,10 @@ export default function MobileBottomNav({
             <Link
               key={item.key}
               href={item.href}
-              prefetch={true}
+              prefetch={false}
+              onMouseEnter={() => prefetchOnIntent(item.href)}
+              onFocus={() => prefetchOnIntent(item.href)}
+              onTouchStart={() => prefetchOnIntent(item.href)}
               id={
                 item.key === 'wishlist' ? 'mobile-bottom-wishlist-icon' :
                 item.key === 'cart' ? 'mobile-bottom-cart-icon' :

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
 import Link from 'next/link';
 import { Product, Category, StoreSettings, HomepageSection } from '@/lib/types';
 import ProductGrid from '../ProductGrid';
@@ -32,6 +33,7 @@ export function StoreFrontProductGridSection({
   getValidCategoryIds,
   isPreview = false,
 }: StoreFrontProductGridSectionProps) {
+  const prefetchOnIntent = usePrefetchOnIntent();
   const source = section.settings?.source ?? 'all';
   const sortMethod = section.settings?.sortMethod || (source === 'featured' ? 'featured' : 'all');
   const manualProductIds: string[] = section.settings?.manualProductIds || [];
@@ -297,7 +299,10 @@ export function StoreFrontProductGridSection({
           {bottomEnableViewAll && (
             <Link
               href={section.settings?.bottomViewAllUrl || viewAllLink}
-              prefetch={true}
+              prefetch={false}
+              onMouseEnter={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
+              onFocus={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
+              onTouchStart={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
               className="px-5 py-2.5 text-xs md:text-sm font-semibold tracking-wide uppercase rounded-full transition-all duration-200 shadow-sm active:scale-95 hover:brightness-90 select-none touch-manipulation relative z-10"
               style={{
                 backgroundColor: section.settings?.bottomViewAllBgColor || 'var(--btn-primary-bg, var(--color-primary, #0F2A5E))',

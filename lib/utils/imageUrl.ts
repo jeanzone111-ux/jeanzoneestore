@@ -50,10 +50,38 @@ export function rewriteToEdgeMediaCdn(url: string): string {
   return url;
 }
 
-export const IMAGE_PRESETS = {
-  micro: { width: 80, quality: 60 },
+/**
+ * Cloudflare Image Resizing for this store's own R2 media host (`img.<domain>`).
+ *
+ * WHY: R2 ignores `?width=`/`?quality=` — the browser downloads the full-size
+ * WebP (measured 86 KB for a 200 px card). Cloudflare's `/cdn-cgi/image/` path
+ * returns the same file at the requested width (measured 14 KB at width=300),
+ * cached at the edge for a year.
+ *
+ * Opt-in per store: `NEXT_PUBLIC_CF_IMAGE_RESIZE=true` (RULE ISO-ALL1 — a zone
+ * without Transform enabled would 404, so this is never switched on globally
+ * until that store's zone is verified).
+ */
+function cfImageResizeEnabled(): boolean {
+  return (process.env.NEXT_PUBLIC_CF_IMAGE_RESIZE || '').trim().toLowerCase() === 'true';
+}
+
+/** True only for this store's R2 media host (`img.*` or the configured media base). */
+function isOwnMediaHost(hostname: string): boolean {
+  if (!hostname) return false;
+  if (hostname.startsWith('img.')) return true;
+  const mediaBase = (process.env.R2_PUBLIC_BASE || process.env.NEXT_PUBLIC_MEDIA_PUBLIC_BASE || '').trim();
+  if (!mediaBase) return false;
+  try {
+    return new URL(mediaBase).hostname === hostname;
+  } catch {
+    return false;
+  }
+}
+
+export const IMAGE_PRESETS = {  micro: { width: 80, quality: 60 },
   admin_thumb: { width: 100, quality: 70 },
-  card: { width: 300, quality: 70 },
+  card: { width: 400, quality: 70 },
   banner: { width: 600, quality: 70 },
   zoom: { width: 1400, quality: 85 },
   hero: { width: 1920, quality: 80 },
@@ -94,6 +122,21 @@ export const withCacheBuster = (
 
 export const getOptimizedImageUrl = (url: string, width: number, quality = 80): string => {
   if (!url || typeof url !== 'string' || url.startsWith('data:') || url.startsWith('blob:')) return url || '';
+
+  // R2 media on this store's own host has no native transform — use Cloudflare
+  // Image Resizing before any edge-CDN rewrite so the origin stays `img.<domain>`.
+  if (cfImageResizeEnabled()) {
+    try {
+      const original = new URL(url);
+      if (isOwnMediaHost(original.hostname) && !original.pathname.startsWith('/cdn-cgi/image/')) {
+        const options = `width=${Math.max(1, Math.round(width))},quality=${Math.max(1, Math.min(100, Math.round(quality)))},format=auto`;
+        return `${original.origin}/cdn-cgi/image/${options}${original.pathname}`;
+      }
+    } catch {
+      // relative or malformed URL — fall through to the existing behaviour
+    }
+  }
+
   const rewritten = rewriteToEdgeMediaCdn(url);
   try {
     const isSupabase = rewritten.includes('supabase.co');

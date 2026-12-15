@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ChevronDown } from '@/components/common/Icons';
 import { NavigationItem } from '@/lib/types';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
 
 interface NavbarDesktopNavProps {
   isAdmin: boolean;
@@ -38,6 +39,7 @@ export function NavbarDesktopNav({
   hoverTimerRef,
 }: NavbarDesktopNavProps) {
   const [mounted, setMounted] = React.useState(false);
+  const prefetchOnIntent = usePrefetchOnIntent();
   React.useEffect(() => {
     setMounted(true);
   }, []);
@@ -72,7 +74,10 @@ export function NavbarDesktopNav({
             <div key={child.id} className="relative group/sub">
               <Link
                 href={child.url}
-                prefetch={true}
+                prefetch={false}
+                onMouseEnter={() => prefetchOnIntent(child.url)}
+                onFocus={() => prefetchOnIntent(child.url)}
+                onTouchStart={() => prefetchOnIntent(child.url)}
                 className="group/link flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-gray-600 dark:text-gray-300 hover:bg-[var(--color-primary,#C2185B)]/8 hover:text-[var(--color-primary,#C2185B)] transition-all duration-150"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -142,7 +147,10 @@ export function NavbarDesktopNav({
             >
               <Link
                 href={item.url}
-                prefetch={true}
+                prefetch={false}
+                onMouseEnter={() => prefetchOnIntent(item.url)}
+                onFocus={() => prefetchOnIntent(item.url)}
+                onTouchStart={() => prefetchOnIntent(item.url)}
                 className={`flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 whitespace-nowrap relative ${
                   isHovered
                     ? 'text-[var(--color-primary,#C2185B)] bg-gray-100/80 dark:bg-white/10'

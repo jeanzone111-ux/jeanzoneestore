@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
 import { ShoppingCart, Search, Heart, User, Truck } from '@/components/common/Icons';
 import type { CustomerSession } from '@/lib/utils/customer-auth';
 
@@ -41,11 +42,15 @@ export function NavWishlistLink({
   wishlistCount,
   customTextColorStyle,
 }: Pick<NavbarActionsProps, 'isAdmin' | 'mounted' | 'wishlistCount' | 'customTextColorStyle'> & { isMobile?: boolean }) {
+  const prefetchOnIntent = usePrefetchOnIntent();
   if (isAdmin) return null;
   return (
     <Link
       href="/wishlist"
-      prefetch={true}
+      prefetch={false}
+      onMouseEnter={() => prefetchOnIntent('/wishlist')}
+      onFocus={() => prefetchOnIntent('/wishlist')}
+      onTouchStart={() => prefetchOnIntent('/wishlist')}
       key="wishlist"
       id={isMobile ? 'header-wishlist-icon-mobile' : 'header-wishlist-icon-desktop'}
       className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-[#1a1a2e] dark:hover:text-white transition-all"
@@ -137,11 +142,15 @@ export function NavAdminLink({
   isAdmin,
   customTextColorStyle,
 }: Pick<NavbarActionsProps, 'isAdmin' | 'customTextColorStyle'>) {
+  const prefetchOnIntent = usePrefetchOnIntent();
   if (!isAdmin) return null;
   return (
     <Link
       href="/"
-      prefetch={true}
+      prefetch={false}
+      onMouseEnter={() => prefetchOnIntent('/')}
+      onFocus={() => prefetchOnIntent('/')}
+      onTouchStart={() => prefetchOnIntent('/')}
       key="admin-link"
       className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-300 hover:text-[#e94560] transition-colors shrink-0"
       style={customTextColorStyle}

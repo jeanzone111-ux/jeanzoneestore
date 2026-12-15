@@ -1,7 +1,7 @@
 # 36 — VPS Per-Store Isolation (RULE VPS-*) — production servers, zero mixing
 
 **Scope:** every store deployed on a Contabo VPS (Ubuntu 24.04 + Docker + Caddy, blue-green).
-**Companion runbook:** [`docs/VPS_PER_STORE_SETUP_GUIDE.md`](../../VPS_PER_STORE_SETUP_GUIDE.md) — the step-by-step provisioning + deploy + storage + cache + backup guide.
+**Companion runbook:** [`docs/VPS_DEPLOY_MASTER.md`](../../VPS_DEPLOY_MASTER.md) — single entry point: agent protocol, rule index, 11-phase order (time → command → evidence), media decision, test set, failure map. Long form: [`docs/VPS_PER_STORE_SETUP_GUIDE.md`](../../VPS_PER_STORE_SETUP_GUIDE.md) — the step-by-step provisioning + deploy + storage + cache + backup guide.
 
 > **Prime law of this file: one store = one VPS = one directory = one env file = one SSH key = one database = one media root.** Nothing is shared between stores. Ever. If a task cannot be completed without touching another store's server, STOP and ask.
 
@@ -158,11 +158,76 @@ Regenerate the skeleton from the store's own env:
 
 ---
 
+## RULE ISO-HARD1 — Zero mix-up, enforced by fingerprint (HARD, every store)
+
+**Deep operational guide: [docs/VPS_DEPLOY_RULES.md](../VPS_DEPLOY_RULES.md)** — golden clone order (cert → proxy → smoke → firewall), 10 gates with evidence commands, prohibitions, symptom→cause→fix matrix. Run `npm run vps:gates -- --store=<store> --ssh` before declaring any store live.
+
+A store is a **closed set**. Nothing of it may appear in another store, ever — not in DNS, not in a Worker bundle, not in a database row, not in an image URL, not in a settings string.
+
+**One store = these values, and never two stores with the same value:**
+
+| Dimension | Unique per store | Failure mode if mixed |
+|---|---|---|
+| Compute | `VPS_HOST`, `VPS_APP_DIR`, ports | one store's code served on another's domain |
+| Database | `SUPABASE_PROJECT_REF` / `NEXT_PUBLIC_SUPABASE_URL` | orders/stock/customers written to the wrong store |
+| Storage | `R2_IMAGES_BUCKET`, `VPS_MEDIA_DIR`, `MEDIA_PUBLIC_BASE` | product images break or leak across stores |
+| Cache | `NEXT_INC_CACHE_R2_BUCKET`, per-store CF cache rules | stale HTML of store A served on store B |
+| Edge | `CLOUDFLARE_ZONE_ID`, Worker script name/route, Worker bindings | wrong brand served on the domain (real incident: `totvogue` Worker was built from the JeanZon source and served JeanZon on `totvogue.pk`) |
+| Counts/reporting | `page_views`, `orders`, analytics rows, `store_settings` | revenue/traffic totals attributed to wrong store |
+
+**Hard checks (all must be green before "done"):**
+1. `node scripts/verify-store-fingerprint.mjs` → PASS (`npm run isolation:fingerprint`). It fails on shared VPS/DB/zone/bucket/dir, on a homepage serving another store's brand/host/DB-ref, and on a Worker bundle containing another store's DB or host.
+2. A Worker script name/route is **only** allowed to be deployed from that store's own env file. Before routing, grep the deployed bundle for the store's own `SUPABASE_PROJECT_REF` — if the foreign ref is present, the deploy is wrong: **delete the script, never route it**.
+3. Product/media rows must reference that store's own storage (`img.<its-domain>` / its own bucket). A foreign Supabase storage URL in a product row is a **CRITICAL** isolation failure (RULE S12) — migrate the asset, don't ship it.
+4. Store-scoped text settings (`social_feeds_subtitle`, `site_name`, footers, OG copy) must carry that store's own handle/domain, never the parent store's.
+5. Cross-store copy is allowed only as an explicit, reviewed migration; never as a live URL reference.
+
+> Incident note (2026-12-15): `totvogue.pk` served JeanZon content because a Cloudflare Worker built from the JeanZon source was routed to `www.totvogue.pk/*`. Origin (Docker/Caddy) was correct the whole time; the edge was mixed. Fix = delete routes + delete the mixed Worker, then purge cache and re-verify brand + `/shop` + product page.
+
+## RULE VPS-GATE1 — Deploy/Go-Live gates (mandatory, every store, every clone)
+
+No store is "live" until all 10 gates are **verified with evidence** (command output, not assumption). These gates exist because a live store was found serving with origin IP exposed, password SSH open, and no edge cache.
+
+| Gate | Requirement | Verify (must pass) |
+|---|---|---|
+| G1 | **Cloudflare proxy ON** for every public hostname: apex, `www`, `img`, `api` | `dig +short @<zone-ns> A <host>` returns Cloudflare IPs (104.x/172.x/188.x), never the VPS IP |
+| G2 | **Origin IP unreachable** from the internet (only CF ranges may reach 80/443) | `nc -z <vps-ip> 443` → timeout/refused |
+| G3 | **SSL = Full (Strict)** + valid origin cert per hostname; `min_tls_version ≥ 1.2`; `always_use_https = on` | CF settings API values + `curl --resolve <host>:443:<vps-ip> https://<host>/` succeeds **without** `-k` |
+| G4 | **SSH key-only**: `passwordauthentication no`, `permitrootlogin prohibit-password`, fail2ban active | `sshd -T \| grep -E '^(passwordauthentication\|permitrootlogin)'` + `fail2ban-client status sshd` |
+| G5 | **UFW CF-only** for 80/443 (CF IPv4 + IPv6 ranges), SSH port kept open | `ufw status \| grep -c '80,443'` ≥ 20 and no `ALLOW Anywhere` on 80/443 |
+| G6 | **Storefront smoke** — 6 paths green after proxy change | `/`, `/shop`, `/admin`(3xx), `/robots.txt`, `/sitemap.xml`, `/api/health` |
+| G7 | **Edge cache HIT** on HTML + media (2nd request) | `cf-cache-status: HIT` on `/` and on an `img.<domain>` asset |
+| G8 | **No accidental caching of the API host** — `api.<domain>` (Supabase proxy) must be `BY PASS` | cache rule `bypass-api-host` present **first** in the cache ruleset + `cf-cache-status: BYPASS` on `/rest/v1/*` |
+| G9 | **Stack leak closed** — no `x-powered-by`, no version banners; staging host (`vps.<domain>`) never indexable | `curl -sI https://<domain>/ \| grep -i x-powered-by` → empty; `/robots.txt` on staging disallows |
+| G10 | **First request warm** — cold TTFB recorded; after 2 requests HTML must be edge HIT and TTFB < 800 ms from PK | `curl -w '%{time_starttransfer}'` before/after |
+
+**Never** flip proxy ON before G3 is verified (origin cert must be valid for that exact hostname, else 526). **Never** lock UFW before G1 passes (site goes dark). Order: G3 → G1 → G6 → G5 → G2 → G7/G8 → G4 → G10.
+
+> Evidence to paste in the task/AGENT-LOG: DNS answer, `cf-cache-status` header, `ufw status` count, `sshd -T` output, and TTFB before/after.
+
 ## Per-store inventory (fill on provisioning; one row per store, never merged)
 
 The live table lives in `docs/VPS_PER_STORE_SETUP_GUIDE.md` §2 (one row per store, never merged). Do not duplicate it here — duplicated inventories drift and cause mix-ups.
 
 > Hardcoded IPs/domains do not belong in this file — keep them in `env-backups/` and in the guide's example table only as `<placeholders>`.
+
+## RULE VPS-PERF1 — Storefront byte budget (HARD, every VPS store)
+
+VPS origin is fast; the page is slow because of **bytes**, not PHP/Node. Every VPS store must pass this gate after deploy:
+
+| Gate | Target | Evidence command |
+|---|---|---|
+| P1 Card/media images resized at edge | card image **≤ 25 KB** | `curl -sI 'https://img.<domain>/cdn-cgi/image/width=400,quality=70,format=auto/<path>.webp'` → `200` `cf-cache-status: HIT` |
+| P2 No eager cross-route RSC prefetch | 0 × full-catalog RSC on first paint | DevTools/Network: no `?_rsc=` > 50 KB before first interaction |
+| P3 HTML gzip | **≤ 200 KB** (catalog routes ≤ 130 KB ideal) | `curl --compressed -o /dev/null -w '%{size_download}'` |
+| P4 Lighthouse mobile | LCP < 2.5 s, TBT < 500 ms, total < 1.5 MB | `npx lighthouse <url> --form-factor=mobile --only-categories=performance` |
+
+Rules:
+1. **R2/`img.<domain>` never resizes by itself.** Use Cloudflare Image Resizing (`/cdn-cgi/image/width=W,quality=Q,format=auto/<origin path>`) through the ONE helper `lib/utils/imageUrl.ts`; never build `/cdn-cgi/image/` URLs by hand.
+2. **Opt-in per store** via `NEXT_PUBLIC_CF_IMAGE_RESIZE=true` — enabled only after that store's own zone answers P1 `200`. A zone without Transform returns `404`, which would break every card image. Never flip it globally.
+3. **Never set `prefetch={true}`** on a `<Link>` whose route ships the product catalog (`/`, `/shop`, `/wishlist`, `/category/*`). Use `usePrefetchOnIntent()` (hover/focus/touch) instead — RULE F1 stays intact, first paint stays cheap.
+4. **Third-party tags are deferred**, never on the critical path (GTM/Pixel after the page is interactive).
+5. Any new section/component that ships product data must state its byte cost in the PR/task note; a home page may not exceed the P3 ceiling.
 
 ## Definition of done for any VPS task
 
