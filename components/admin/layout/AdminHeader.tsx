@@ -1,14 +1,18 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { Menu, Search, ClipboardList, ExternalLink, Download } from '@/components/common/Icons';
+import { Menu, Search, ClipboardList, ExternalLink } from '@/components/common/Icons';
 import PurgeCacheButton from '@/components/admin/shared/PurgeCacheButton';
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
+/**
+ * PWA install: this header intentionally does NOT intercept
+ * `beforeinstallprompt`. Calling `preventDefault()` there suppresses Chrome's
+ * install banner ("Banner not shown: beforeinstallpromptevent.preventDefault()
+ * called…") unless the page immediately calls `prompt()`. Letting the event
+ * through is what makes the native install banner appear on Android/Chrome;
+ * desktop Chrome shows the install icon in the address bar.
+ */
 
 interface AdminHeaderProps {
   pageTitle: string;
@@ -23,48 +27,6 @@ export function AdminHeader({
   onOpenCommandPalette,
   pendingOrdersCount = 0,
 }: AdminHeaderProps) {
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const nav = window.navigator as Navigator & { standalone?: boolean };
-    if (window.matchMedia('(display-mode: standalone)').matches || nav.standalone) {
-      setIsInstalled(true);
-      return;
-    }
-
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setInstallPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('appinstalled', handleAppInstalled);
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('appinstalled', handleAppInstalled);
-    };
-  }, []);
-
-  const handleInstallClick = async () => {
-    if (!installPrompt) return;
-    try {
-      installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice?.outcome === 'accepted') {
-        setInstallPrompt(null);
-      }
-    } catch {
-      // ignore
-    }
-  };
 
   return (
     <header className="sticky top-0 z-40 w-full h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-14 flex-shrink-0 bg-white/95 dark:bg-[#0c0c16]/95 backdrop-blur-md border-b border-gray-100 dark:border-white/5 flex items-center justify-between px-3 sm:px-4 md:px-6 pt-[env(safe-area-inset-top,0px)] md:pt-0 transition-colors">
@@ -114,19 +76,6 @@ export function AdminHeader({
               {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
             </span>
           </Link>
-        )}
-
-        {/* PWA Install App Icon */}
-        {installPrompt && !isInstalled && (
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="h-9 w-9 flex items-center justify-center rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 active:scale-95 transition-colors cursor-pointer"
-            title="Install Admin App"
-            aria-label="Install Admin App"
-          >
-            <Download className="h-4.5 w-4.5" />
-          </button>
         )}
 
         {/* Purge Cache Icon Only */}

@@ -2,10 +2,10 @@
 
 | Item | Value |
 |---|---|
-| Platform cache | Vercel (Mode B) |
+| Platform cache | Vercel (Mode B) + Cloudflare edge |
 | Cloudflare zone | 6acd493022cd0f2d5a9c290088b5327a |
-| Static archive | /opt/<store>/static-archive |
-| Image cache dir | /opt/<store>/image-cache |
+| Static archive | n/a — Vercel serverless (no disk archive) |
+| Image cache dir | n/a — served by Supabase Storage |
 | Revalidate endpoint | `/api/revalidate` (secret header) |
 | Purge secret | stored in `env-backups/minimahal.env.local` → `REVALIDATE_SECRET` (**must be unique to this store**) |
 | CF purge skip | `false` |

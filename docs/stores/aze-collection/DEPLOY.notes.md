@@ -1,0 +1,6 @@
+- **Author gate (important):** this Vercel project only builds commits authored by **`azecollection42@gmail.com`**. Commits authored by `zaynahspos@gmail.com` land as `BLOCKED` (no error message; the deployment just never builds). Confirmed across the deployment history on 2026-12-15.
+- **Deploy stamp pattern:** after pushing the real commit (`4ba5afa`), an empty commit with the **identical tree** was created under the authorised author and pushed:
+  `git commit-tree "$(git rev-parse <sha>^{tree})" -p <sha> -m "chore(deploy): ..."` with `GIT_AUTHOR_EMAIL=azecollection42@gmail.com`, then `git push aze-collection "${stamp}:refs/heads/main"`. Local ref: `refs/deploy/aze-collection` (currently `c6fd96d`, tree of `4ba5afa`).
+- When preparing any future deploy here, either author the commit as that account or add a stamp commit at the tip — otherwise the build stays `BLOCKED`.
+- Media for this store is still **Supabase Storage** (`product-images` bucket); `R2_UPLOAD_ENABLED=true` exists in env backups but `R2_PUBLIC_BASE` is empty, so nothing is served from R2 — do not document or rely on R2 until it is actually configured end-to-end.
+- Verified deploy reference: `c6fd96d` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.

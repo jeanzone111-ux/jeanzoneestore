@@ -10,6 +10,10 @@
  * Existing files are left untouched unless --force is passed, so hand-written
  * detail is never destroyed.
  *
+ * Store-specific facts survive regeneration: put them in
+ * docs/stores/<store>/<FILE>.notes.md (e.g. DEPLOY.notes.md) and the generator
+ * appends them under "Store-specific notes" — that fragment is safe with --force.
+ *
  * Usage: node scripts/gen-store-docs.mjs [--store=<slug>] [--force] [--check]
  *   --check → exit 1 if any store is missing its docs (CI / isolation gate)
  */
@@ -59,6 +63,135 @@ const mediaBackend = (env) => {
   return 'Supabase Storage';
 };
 
+const isVps = (env) => Boolean(env.VPS_HOST);
+const domainOf = (env) => or(env.VPS_DOMAIN || env.NEXT_PUBLIC_SITE_URL);
+
+/** The VPS workflow that actually belongs to this store (repo-guarded), if any. */
+function vpsWorkflowFile(store) {
+  for (const name of [`${store}-vps-deploy.yml`, 'vps-deploy.yml']) {
+    if (existsSync(join('.github', 'workflows', name))) return name;
+  }
+  return 'vps-deploy.yml';
+}
+
+function deployDoc(store, env, repo) {
+  const domain = domainOf(env);
+
+  if (isVps(env)) {
+    const appDir = or(env.VPS_APP_DIR);
+    const ports = `${or(env.VPS_APP_PORT_BLUE, '—')} / ${or(env.VPS_APP_PORT_GREEN, '—')}`;
+    return `# ${store} — deploy
+
+| Item | Value |
+|---|---|
+| Target | ${hostKind(env)} |
+| Repository | ${repo} |
+| Workflow | \`.github/workflows/${vpsWorkflowFile(store)}\` (repo-guarded) |
+| VPS host | ${or(env.VPS_HOST)} |
+| VPS user | ${or(env.VPS_USER, 'deploy')} (port ${or(env.VPS_PORT, '22')}) |
+| App dir | ${appDir} |
+| Blue / green ports | ${ports} |
+| Staging host | ${or(env.VPS_STAGING_HOST)} |
+| Live host | ${domain} |
+| Smoke host | https://${or(env.VPS_STAGING_HOST || env.VPS_DOMAIN)} |
+
+## Pipeline
+
+1. Push to the store's own repo/branch → workflow builds the Docker image → pushes to GHCR under **that repo's** namespace.
+2. Workflow SSHes in with **this store's** key and runs \`${appDir}/vps-deploy.sh <image:tag>\`.
+3. Script: pull → start idle colour → \`/api/health?deep=1\` → smoke (\`/\`, \`/shop\`, \`/api/search/catalog\`) → switch Caddy → stop old colour → warm pages.
+4. Rollback: \`${appDir}/vps-rollback.sh\` (uses \`previous_image\`), or pass an explicit image tag.
+5. After a green deploy: \`npm run stores:purge -- --store=${store}\` (this zone + ISR only).
+
+## Required repository secrets (this repo only)
+
+\`VPS_HOST\`, \`VPS_USER\`, \`VPS_PORT\`, \`VPS_SSH_KEY\`, \`GHCR_READ_TOKEN\`, plus the \`NEXT_PUBLIC_*\` build args.
+Never reuse another store's key or token.
+
+## Verification gates
+
+- [ ] \`/api/health?deep=1\` returns ok
+- [ ] \`/\`, \`/shop\`, \`/category/*\` 200 and render this store's brand
+- [ ] admin login works; admin is \`no-store\`/noindex
+- [ ] checkout → order row lands in **this** Supabase project
+- [ ] WhatsApp order link opens with this store's number
+- [ ] media URL returns 200 from ${or(env.VPS_MEDIA_PUBLIC_BASE || env.R2_PUBLIC_BASE)}
+- [ ] cache purge reaches this zone only
+`;
+  }
+
+  // Vercel (Mode B)
+  const project = or(env.VERCEL_PROJECT_NAME);
+  const team = or(env.VERCEL_TEAM_SLUG || env.VERCEL_TEAM_ID);
+  return `# ${store} — deploy
+
+| Item | Value |
+|---|---|
+| Target | Vercel (Mode B) — no VPS for this store |
+| Repository | ${repo} |
+| Production branch | \`main\` |
+| Vercel project | \`${project}\` |
+| Vercel team | \`${team}\` |
+| Live host | ${domain} |
+| Health check | ${domain}/api/health?deep=1 |
+| Media backend | ${mediaBackend(env)} |
+
+## Pipeline
+
+1. Push to **this store's** repo \`main\` → the Vercel project builds from its own Git integration (one project per store, never shared).
+2. Build-time env comes from this project's Vercel env vars (\`npm run stores:sync-envs\` writes them); never read another store's project.
+3. No local \`vercel link\` needed — trigger/inspect through the API with this store's token + project id (\`POST https://api.vercel.com/v13/deployments\` / \`GET .../v6/deployments\`).
+4. Rollback: Vercel dashboard → Deployments → promote a previous READY build (or re-deploy that commit SHA).
+5. After \`READY\`: \`npm run stores:purge -- --store=${store}\` (this zone + ISR only).
+
+## GitHub access requirements (this repo only)
+
+- The repo PAT needs \`repo\` **and** \`workflow\` scope. A \`repo\`-only token is rejected as soon as a commit touches \`.github/workflows/*\` ("refusing to allow a Personal Access Token to create or update workflow").
+- Workaround until the scope is added: push a tree that excludes \`.github/workflows\` (the workflows already exist on GitHub; the VPS ones are repo-guarded to their own store anyway).
+- The Vercel account must be able to authorise builds for this repo; where the project has an author gate, an identical tree must be re-committed by an authorised author (see notes below).
+
+## Verification gates
+
+- [ ] Latest deployment is \`READY\` and serves commit \`<sha>\`
+- [ ] \`/api/health?deep=1\` returns ok with \`db: ok\`
+- [ ] \`/\`, \`/shop\`, \`/category/*\` 200 and render this store's brand
+- [ ] admin login works; admin is \`no-store\`/noindex
+- [ ] checkout → order row lands in **this** Supabase project
+- [ ] WhatsApp order link opens with this store's number
+- [ ] media URL returns 200 from the backend above
+- [ ] cache purge reaches this zone only
+`;
+}
+
+function cacheDoc(store, env) {
+  const appDir = or(env.VPS_APP_DIR, '/opt/<store>');
+  const archiveRows = isVps(env)
+    ? `| Static archive | ${appDir}/static-archive |
+| Image cache dir | ${appDir}/image-cache |`
+    : `| Static archive | n/a — Vercel serverless (no disk archive) |
+| Image cache dir | n/a — served by ${mediaBackend(env)} |`;
+
+  return `# ${store} — cache
+
+| Item | Value |
+|---|---|
+| Platform cache | ${hostKind(env)} + Cloudflare edge |
+| Cloudflare zone | ${or(env.CLOUDFLARE_ZONE_ID)} |
+${archiveRows}
+| Revalidate endpoint | \`/api/revalidate\` (secret header) |
+| Purge secret | stored in \`env-backups/${store}.env.local\` → \`REVALIDATE_SECRET\` (**must be unique to this store**) |
+| CF purge skip | \`${or(env.SKIP_CLOUDFLARE_PURGE, 'false')}\` |
+
+## Rules
+
+1. Purge only this zone's tags/URLs; a purge that touches another store's zone is an incident.
+2. ISR + tag revalidation must land within one request after a write (RULE C12).
+3. Checkout/order writes never purge (RULE C15).
+4. \`html-pages\` rule TTL is 30 days by design; do not "tune" it per store without measuring.
+5. Verify with a HIT → edit → purge → MISS → HIT cycle on this store only.
+`;
+}
+
 function render(store, env) {
   const repo = env.GITHUB_REPO ? `${or(env.GITHUB_USERNAME, '<user>')}/${env.GITHUB_REPO}` : '_not set_';
   const domain = or(env.VPS_DOMAIN || env.NEXT_PUBLIC_SITE_URL);
@@ -95,7 +228,7 @@ function render(store, env) {
 
 | File | Covers |
 |---|---|
-| [DEPLOY.md](DEPLOY.md) | repo, workflow, image, ports, smoke host, rollback |
+| [DEPLOY.md](DEPLOY.md) | ${isVps(env) ? 'repo, workflow, image, ports, smoke host, rollback' : 'repo, Vercel project, build trigger, rollback, verification gates'} |
 | [STORAGE.md](STORAGE.md) | media backend, paths, public URL, upload rules |
 | [CACHE.md](CACHE.md) | CF zone/rules, ISR, purge secret location |
 | [SECRETS.md](SECRETS.md) | where every credential comes from (no values) |
@@ -111,43 +244,7 @@ Isolation rules: [\`docs/agent-rules/36-vps-per-store-isolation.md\`](../../agen
 4. Cache purge must reach **this** zone only.
 5. Any infra change updates this folder in the same task.
 `,
-    'DEPLOY.md': `# ${store} — deploy
-
-| Item | Value |
-|---|---|
-| Target | ${hostKind(env)} |
-| Repository | ${repo} |
-| Workflow | \`.github/workflows/${env.VPS_HOST ? `${store}-vps-deploy.yml` : 'vps-deploy.yml'}\` (repo-guarded) |
-| VPS host | ${or(env.VPS_HOST)} |
-| VPS user | ${or(env.VPS_USER, 'deploy')} (port ${or(env.VPS_PORT, '22')}) |
-| App dir | ${appDir} |
-| Blue / green ports | ${ports} |
-| Staging host | ${or(env.VPS_STAGING_HOST)} |
-| Live host | ${domain} |
-| Smoke host | https://${or(env.VPS_STAGING_HOST || env.VPS_DOMAIN)} |
-
-## Pipeline
-
-1. Push to the store's own repo/branch → workflow builds the Docker image → pushes to GHCR under **that repo's** namespace.
-2. Workflow SSHes in with **this store's** key and runs \`${appDir}/vps-deploy.sh <image:tag>\`.
-3. Script: pull → start idle colour → \`/api/health?deep=1\` → smoke (\`/\`, \`/shop\`, \`/api/search/catalog\`) → switch Caddy → stop old colour → warm pages.
-4. Rollback: \`${appDir}/vps-rollback.sh\` (uses \`previous_image\`), or pass an explicit image tag.
-
-## Required repository secrets (this repo only)
-
-\`VPS_HOST\`, \`VPS_USER\`, \`VPS_PORT\`, \`VPS_SSH_KEY\`, \`GHCR_READ_TOKEN\`, plus the \`NEXT_PUBLIC_*\` build args.
-Never reuse another store's key or token.
-
-## Verification gates
-
-- [ ] \`/api/health?deep=1\` returns ok
-- [ ] \`/\`, \`/shop\`, \`/category/*\` 200 and render this store's brand
-- [ ] admin login works; admin is \`no-store\`/noindex
-- [ ] checkout → order row lands in **this** Supabase project
-- [ ] WhatsApp order link opens with this store's number
-- [ ] media URL returns 200 from ${mediaBase}
-- [ ] cache purge reaches this zone only
-`,
+    'DEPLOY.md': deployDoc(store, env, repo),
     'STORAGE.md': `# ${store} — storage
 
 | Item | Value |
@@ -167,26 +264,7 @@ Never reuse another store's key or token.
 4. Files are immutable; replacing an image writes a new versioned key and re-points DB rows.
 5. Never point this store at another store's bucket, media root or public base.
 `,
-    'CACHE.md': `# ${store} — cache
-
-| Item | Value |
-|---|---|
-| Platform cache | ${hostKind(env)} |
-| Cloudflare zone | ${or(env.CLOUDFLARE_ZONE_ID)} |
-| Static archive | ${or(env.VPS_APP_DIR, '/opt/<store>')}/static-archive |
-| Image cache dir | ${or(env.VPS_APP_DIR, '/opt/<store>')}/image-cache |
-| Revalidate endpoint | \`/api/revalidate\` (secret header) |
-| Purge secret | stored in \`env-backups/${store}.env.local\` → \`REVALIDATE_SECRET\` (**must be unique to this store**) |
-| CF purge skip | \`${or(env.SKIP_CLOUDFLARE_PURGE, 'false')}\` |
-
-## Rules
-
-1. Purge only this zone's tags/URLs; a purge that touches another store's zone is an incident.
-2. ISR + tag revalidation must land within one request after a write (RULE C12).
-3. Checkout/order writes never purge (RULE C15).
-4. \`html-pages\` rule TTL is 30 days by design; do not "tune" it per store without measuring.
-5. Verify with a HIT → edit → purge → MISS → HIT cycle on this store only.
-`,
+    'CACHE.md': cacheDoc(store, env),
     'SECRETS.md': `# ${store} — credentials (where they come from, never the values)
 
 > Values live only in \`env-backups/${store}.env.local\` (chmod 600, gitignored).
@@ -214,6 +292,16 @@ One store at a time: new value → \`env-backups/${store}.env.local\` → live r
 
 let missing = 0;
 let written = 0;
+
+/** Hand-written per-store fragment (survives --force): docs/stores/<store>/<NAME>.notes.md */
+function notesFor(store, file) {
+  const notesPath = join(DOCS_DIR, store, file.replace(/\.md$/, '.notes.md'));
+  if (!existsSync(notesPath)) return '';
+  const body = readFileSync(notesPath, 'utf8').trim();
+  if (!body) return '';
+  return `\n## Store-specific notes\n\n${body}\n\n> Appended from \`${file.replace(/\.md$/, '.notes.md')}\` — edit that file, not this section.\n`;
+}
+
 for (const store of stores) {
   const env = parseEnv(join(BACKUP_DIR, `${store}.env.local`));
   const dir = join(DOCS_DIR, store);
@@ -231,7 +319,7 @@ for (const store of stores) {
       console.log(`= ${target} (kept — hand-edited)`);
       continue;
     }
-    writeFileSync(target, body);
+    writeFileSync(target, body + notesFor(store, file));
     console.log(`✓ ${target}`);
     written += 1;
   }

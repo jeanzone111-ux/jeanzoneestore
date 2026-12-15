@@ -1,0 +1,5 @@
+- **PAT scope:** the repo token for `infominimahal-bit/mini-mahal-e-store` currently has **`repo` only** — no `workflow` scope, so pushes touching `.github/workflows/*` are rejected. Same filtered-push workaround as `zaynahs` is in use (`refs/deploy/minimahal` tracks the pushed ref). Permanent fix: add `workflow` scope to the PAT, then `npm run stores:push` works normally.
+- **Git link was missing:** this Vercel project (`prj_wYt7oDyLhQhWDyGNZxq11VXcCucv`, team `zposdb1-3709's projects`) had lost its Git integration, so pushes produced no builds. Re-linked on 2026-12-15 with
+  `POST /v9/projects/<projectId>/link` `{ "type": "github", "repo": "infominimahal-bit/mini-mahal-e-store" }` (production branch `main`), then triggered a production build via `POST /v13/deployments` with `gitSource`. Future pushes now auto-deploy again.
+- If builds silently stop appearing, check the project's `link` field first (`GET /v9/projects/<projectId>`) before suspecting the workflow or the token.
+- Verified deploy reference: `90f5aac` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.

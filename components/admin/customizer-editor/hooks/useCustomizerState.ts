@@ -400,6 +400,27 @@ export function useCustomizerState({
       } catch (err: unknown) {
         console.error('[useCustomizerState] handleSaveLayout failed:', err);
         const msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : 'Failed to save layout adjustments and settings');
+
+        // Deployment skew: the tab is still running the previous build, so the
+        // server no longer knows this action ID (Next answers 409). Nothing is
+        // wrong with the data — reload once so the tab picks up the new build.
+        if (msg.includes('Failed to find Server Action') || msg.includes('was not found on the server')) {
+          const KEY = 'app:skew-reload-at';
+          let canReload = true;
+          try {
+            const last = Number(sessionStorage.getItem(KEY) || 0);
+            canReload = Date.now() - last > 60_000;
+            if (canReload) sessionStorage.setItem(KEY, String(Date.now()));
+          } catch {
+            // sessionStorage unavailable — reload anyway
+          }
+          if (canReload) {
+            toast.error('App was updated. Reloading to finish saving…');
+            window.setTimeout(() => window.location.reload(), 900);
+            return;
+          }
+        }
+
         toast.error(msg);
       }
     });

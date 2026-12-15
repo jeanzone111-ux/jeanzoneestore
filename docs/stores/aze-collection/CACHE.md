@@ -2,10 +2,10 @@
 
 | Item | Value |
 |---|---|
-| Platform cache | Vercel (Mode B) |
+| Platform cache | Vercel (Mode B) + Cloudflare edge |
 | Cloudflare zone | 9b728d7b86943285f37c743d1ad5d485 |
-| Static archive | /opt/<store>/static-archive |
-| Image cache dir | /opt/<store>/image-cache |
+| Static archive | n/a — Vercel serverless (no disk archive) |
+| Image cache dir | n/a — served by Supabase Storage |
 | Revalidate endpoint | `/api/revalidate` (secret header) |
 | Purge secret | stored in `env-backups/aze-collection.env.local` → `REVALIDATE_SECRET` (**must be unique to this store**) |
 | CF purge skip | `false` |

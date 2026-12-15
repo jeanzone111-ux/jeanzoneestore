@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Platform cache | VPS (Contabo) |
+| Platform cache | VPS (Contabo) + Cloudflare edge |
 | Cloudflare zone | e4aceeacdc4f6a1677e92823df1651fd |
 | Static archive | /opt/totvogue/static-archive |
 | Image cache dir | /opt/totvogue/image-cache |

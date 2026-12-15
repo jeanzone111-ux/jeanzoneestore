@@ -8,6 +8,23 @@ const RELOAD_COUNT_KEY = 'chunk_listener_reload_count';
 const RELOAD_COOLDOWN_MS = 120_000; // 2 minutes minimum gap
 const MAX_AUTO_RELOADS_PER_SESSION = 1; // Never trap user in an infinite auto-reload loop
 
+/**
+ * Deployment skew is the Server Action twin of a chunk mismatch: the browser
+ * still holds action IDs from the previous build, Next answers 409 and throws
+ * `UnrecognizedActionError` ("Server Action ... was not found on the server").
+ * Same cure as a chunk error — one safe reload.
+ */
+const SERVER_ACTION_SKEW_PATTERNS = [
+  'Failed to find Server Action',
+  'UnrecognizedActionError',
+  'was not found on the server',
+];
+
+function isServerActionSkew(message: string | null | undefined): boolean {
+  if (!message) return false;
+  return SERVER_ACTION_SKEW_PATTERNS.some((p) => message.includes(p));
+}
+
 export default function ChunkErrorListener() {
   useEffect(() => {
     const triggerSafeReload = (reasonLabel: string) => {
@@ -55,6 +72,10 @@ export default function ChunkErrorListener() {
     };
 
     const handleChunkError = (err: { name?: string | null; message?: string | null; stack?: string | null }) => {
+      if (isServerActionSkew(err.message || err.name)) {
+        triggerSafeReload(`server action skew: ${err.message || err.name}`);
+        return;
+      }
       if (!isChunkLoadError(err)) return;
       triggerSafeReload(err.message || err.name || 'chunk mismatch');
     };
