@@ -4,6 +4,7 @@ import { useEffect, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 // @ts-expect-error — nprogress doesn't ship types, already bundled by nextjs-toploader
 import NProgress from 'nprogress';
+import { resetAutoWarmBudget } from '@/lib/hooks/useIntentPrefetch';
 
 /** Triggers global top progress bar immediately (also safe for router.push clicks). */
 export function startNavigationProgress() {
@@ -28,6 +29,8 @@ function NavigationProgressInner() {
   // Finish progress bar whenever route changes
   useEffect(() => {
     NProgress.done();
+    // A fresh page view gets a fresh auto-warm budget (see useIntentPrefetch).
+    resetAutoWarmBudget();
   }, [pathname, searchParams]);
 
   // Global tap-reaction + link/programmatic navigation listeners

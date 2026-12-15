@@ -199,3 +199,9 @@ Breakpoints to test: 320 · 360 · 390 · 768 · 1024 · 1280 · 1440 · 1920+.
 - Accessibility: WCAG AA contrast, keyboard nav, aria-labels on icon-only buttons.
 - Cache/revalidate after saves via `lib/revalidate.ts`; Purge Cache reflects on live store.
 - Every new/edited admin page MUST pass this checklist before the task is considered done.
+
+## PRODUCT TAP FEEDBACK (cross-reference — RULE F1b)
+A tap on a product card must produce visible motion within one frame (dim + spinner via
+`components/store/product-card/ProductOpenOverlay.tsx`) and must never wait on a cold RSC
+roundtrip (intent + settle prefetch via `components/store/product-card/hooks/useProductOpenIntent.ts`).
+Full rule: [03-frontend-nextjs-react.md](03-frontend-nextjs-react.md) RULE F1b.

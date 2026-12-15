@@ -6,6 +6,8 @@ import { Search, X } from '@/components/common/Icons';
 import { Product, StoreSettings, NavigationItem } from '@/lib/types';
 import { Modal } from '@/components/common/Modal';
 import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
+import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
+import { getIntentProps } from '@/components/store/product-card/hooks/useProductOpenIntent';
 import type { useRouter } from 'next/navigation';
 
 interface NavbarSearchModalProps {
@@ -71,6 +73,10 @@ export default function NavbarSearchModal({
   settings,
   router,
 }: NavbarSearchModalProps) {
+  // Warm a product route as soon as the shopper shows intent on a result, so
+  // tapping it opens instantly instead of waiting for a cold RSC roundtrip.
+  const prefetchProduct = usePrefetchOnIntent();
+
   if (!mounted || isAdmin) return null;
 
   const q = searchQuery.toLowerCase().trim();
@@ -214,6 +220,7 @@ export default function NavbarSearchModal({
                         <Link
                           key={product.id}
                           href={`/product/${product.slug}`}
+                          {...getIntentProps(() => prefetchProduct(`/product/${product.slug}`))}
                           onClick={() => setSearchOpen(false)}
                           className="flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-gray-50 dark:hover:bg-[#1d1d36] border border-transparent hover:border-gray-100 dark:hover:border-gray-800 transition-colors cursor-pointer group"
                         >
@@ -322,6 +329,7 @@ export default function NavbarSearchModal({
                         <Link
                           key={product.id}
                           href={`/product/${product.slug}`}
+                          {...getIntentProps(() => prefetchProduct(`/product/${product.slug}`))}
                           onClick={() => setSearchOpen(false)}
                           className="flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-pointer group"
                         >

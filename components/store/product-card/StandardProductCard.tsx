@@ -10,6 +10,8 @@ import { ImageLoadingPlaceholder } from '@/components/common/ImageLoadingPlaceho
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import { useMobileCardFocus } from '@/lib/hooks/useMobileCardFocus';
+import { useProductOpenIntent } from './hooks/useProductOpenIntent';
+import ProductOpenOverlay from './ProductOpenOverlay';
 
 interface StandardProductCardProps {
   product: Product;
@@ -75,7 +77,17 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
   // ── Mobile scroll-focus (Shopify-style): the card nearest the reading band gets
   //    `is-in-focus active-card` → its hover image plays + action icons spawn.
   //    Desktop keeps pure CSS :hover. A direct touch also locks focus onto the card. ──
-  const { cardRef, setManualFocus } = useMobileCardFocus(settings?.card_mobile_activation ?? 'scroll');
+  const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
+
+  // Shared open behaviour (SSOT): warms the product route on intent (hover /
+  // touch / focus) and on settle, and shows the "opening" overlay from the first
+  // frame of a tap, so opening a product is never silent.
+  const { warmLikely, beginOpen, isOpening, intentProps } = useProductOpenIntent(productUrl);
+
+  const { cardRef, setManualFocus } = useMobileCardFocus(
+    settings?.card_mobile_activation ?? 'scroll',
+    warmLikely
+  );
 
   const [isImgLoaded, setIsImgLoaded] = React.useState(false);
   const [mountSecondary, setMountSecondary] = React.useState(false);
@@ -127,10 +139,11 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
   const imageFit = settings?.card_image_fit === 'cover' ? 'object-cover' : 'object-contain p-2 sm:p-3';
   const compareColor = settings?.card_compare_color || '#ef4444';
 
-  const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
   const handleNav = () => saveScrollPosition(product.id);
+
   const handleClick = (e: React.MouseEvent) => {
     handleNav();
+    beginOpen();
     if (onCardClick) onCardClick(e);
   };
 
@@ -142,6 +155,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
             key="title"
             href={productUrl}
             prefetch={false}
+            {...intentProps}
             onClick={handleClick}
             className={`product-card-title relative z-[2] font-semibold text-[11px] sm:text-xs text-gray-900 dark:text-white leading-snug ${titleClampClass}`}
           >
@@ -222,6 +236,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
       <Link
         href={productUrl}
         prefetch={false}
+        {...intentProps}
         onClick={handleClick}
         className="absolute inset-0 z-[1]"
         aria-label={`View ${product.name}`}
@@ -308,6 +323,9 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
           {elementsOrder.includes('swatches') && renderElement('swatches')}
         </div>
       </div>
+
+      {/* Instant "opening" feedback — covers the tap → route-commit gap */}
+      <ProductOpenOverlay show={isOpening} />
     </div>
   );
 };

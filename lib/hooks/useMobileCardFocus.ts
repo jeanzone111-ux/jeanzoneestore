@@ -23,6 +23,8 @@ export class MobileCardFocusManager {
   private observer: IntersectionObserver | null = null;
   private registeredCards = new Set<HTMLElement>();
   private intersectingEntries = new Map<HTMLElement, IntersectionObserverEntry>();
+  /** Optional per-card callback fired when that card becomes the focused one. */
+  private focusCallbacks = new Map<HTMLElement, () => void>();
   private currentFocusedEl: HTMLElement | null = null;
   private lastTouchX: number = typeof window !== 'undefined' ? window.innerWidth * 0.5 : 200;
   private manualLockUntil = 0;
@@ -216,6 +218,9 @@ export class MobileCardFocusManager {
       this.currentFocusedEl = bestEl;
       if (this.currentFocusedEl) {
         this.setElementFocus(this.currentFocusedEl, true);
+        // Non-React side channel (keeps the zero-rerender scroll path intact):
+        // lets a card warm its own route once the shopper settles on it.
+        this.focusCallbacks.get(this.currentFocusedEl)?.();
       }
     }
   }
@@ -228,8 +233,9 @@ export class MobileCardFocusManager {
     }
   }
 
-  public register(el: HTMLElement) {
+  public register(el: HTMLElement, onFocus?: () => void) {
     this.registeredCards.add(el);
+    if (onFocus) this.focusCallbacks.set(el, onFocus);
     this.initObserver();
     if (this.observer) {
       this.observer.observe(el);
@@ -242,6 +248,7 @@ export class MobileCardFocusManager {
   public unregister(el: HTMLElement) {
     this.registeredCards.delete(el);
     this.intersectingEntries.delete(el);
+    this.focusCallbacks.delete(el);
     if (this.observer) {
       this.observer.unobserve(el);
     }
@@ -305,11 +312,23 @@ export class MobileCardFocusManager {
     }
     this.currentFocusedEl = null;
     this.intersectingEntries.clear();
+    this.focusCallbacks.clear();
   }
 }
 
-export function useMobileCardFocus<T extends HTMLElement = HTMLDivElement>(mode: 'scroll' | 'touch' | 'off' = 'scroll') {
+export function useMobileCardFocus<T extends HTMLElement = HTMLDivElement>(
+  mode: 'scroll' | 'touch' | 'off' = 'scroll',
+  /**
+   * Fired when this card becomes the focused (settled) one on a touch device.
+   * Used to warm the product route ahead of the tap — see useProductOpenIntent.
+   * Optional and stable-by-ref, so registering never causes a re-render.
+   */
+  onSettleFocus?: () => void
+) {
   const cardRef = useRef<T | null>(null);
+  const settleRef = useRef(onSettleFocus);
+  settleRef.current = onSettleFocus;
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -318,9 +337,21 @@ export function useMobileCardFocus<T extends HTMLElement = HTMLDivElement>(mode:
 
     const manager = MobileCardFocusManager.getInstance();
     manager.setMode(mode);
-    manager.register(el);
+    manager.register(el, () => {
+      // Only warm after the shopper actually settles on this card (a fast scroll
+      // must not fire a prefetch per card that flies past).
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => {
+        settleTimer.current = null;
+        if (el.isConnected && el.classList.contains('is-in-focus')) {
+          settleRef.current?.();
+        }
+      }, 450);
+    });
 
     return () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = null;
       manager.unregister(el);
     };
   }, [mode]);

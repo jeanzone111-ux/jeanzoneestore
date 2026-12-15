@@ -12,6 +12,8 @@ import { ProductCardBadges } from '@/components/store/product-card/ProductCardBa
 import { ImageLoadingPlaceholder } from '@/components/common/ImageLoadingPlaceholder';
 import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import variants from './card-variants.json';
+import { useProductOpenIntent } from '@/components/store/product-card/hooks/useProductOpenIntent';
+import ProductOpenOverlay from '@/components/store/product-card/ProductOpenOverlay';
 
 import type { CardProduct, CardVariant } from './types';
 import { getSharedTitleClampClass } from '@/lib/utils/styles';
@@ -30,7 +32,11 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
   onWishlist?: (e: React.MouseEvent, p: CardProduct) => void; onQuickView?: (p: CardProduct) => void; onAddToCart?: (e: React.MouseEvent, p: CardProduct) => void;
 }) {
   const v = variants[variant];
-  const { cardRef, setManualFocus } = useMobileCardFocus<HTMLElement>(cardMobileActivation);
+  // Shared open behaviour (SSOT): warm the product route on intent (hover /
+  // touch / focus) and on settle, and show instant "opening" feedback from the
+  // first tap frame so opening a product is never silent.
+  const { warmLikely, beginOpen, isOpening, intentProps } = useProductOpenIntent(p.href);
+  const { cardRef, setManualFocus } = useMobileCardFocus<HTMLElement>(cardMobileActivation, warmLikely);
   const addItem = useCartStore((state) => state.addItem);
   const { isInWishlist, toggleWishlist } = useWishlist(p.id, p.image);
   const [sel, setSel] = useState(0);
@@ -111,7 +117,7 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
   const titleClampClass = getSharedTitleClampClass(settings?.title_line_limit);
   const vendor = <div className="el vendor">{p.vendor}</div>;
   const rating = <div className="el rating">{stars}{!!p.rating && <small>({p.reviewCount ?? p.rating})</small>}</div>;
-  const title = <Link prefetch={false} className={`el title ttl ${titleClampClass}`} href={p.href} onClick={() => saveScrollPosition(p.id)}>{p.title}</Link>;
+  const title = <Link prefetch={false} {...intentProps} className={`el title ttl ${titleClampClass}`} href={p.href} onClick={() => { saveScrollPosition(p.id); beginOpen(); }}>{p.title}</Link>;
   const desc = <div className="el desc">{p.description}</div>;
   const price = (
     <div className={`el price${sale ? ' on-sale' : ''}`}>
@@ -191,7 +197,7 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
         }}
       >
         <div className="pc-media">
-          <Link prefetch={false} className="ovl" href={p.href} aria-label={p.title} onClick={() => saveScrollPosition(p.id)} />
+          <Link prefetch={false} {...intentProps} className="ovl" href={p.href} aria-label={p.title} onClick={() => { saveScrollPosition(p.id); beginOpen(); }} />
           <ImageLoadingPlaceholder
             style={originalSettings?.image_loading_style}
             logoUrl={originalSettings?.logo_url}
@@ -296,6 +302,9 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
             </button>
           )}
         </div>
+
+        {/* Instant "opening" feedback — covers the tap → route-commit gap */}
+        <ProductOpenOverlay show={isOpening} />
       </article>
       {quickViewOpen && p.source && (originalSettings || settings) && (
         <QuickViewModal product={p.source} settings={(originalSettings || settings) as StoreSettings} onClose={() => setQuickViewOpen(false)} />

@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { Heart, ShoppingCart } from '@/components/common/Icons';
 import { CardWishlistIcon, CardCartIcon } from '@/components/store/product-card/ProductCardActions';
 import { Product, ProductVariant, ProductModifier, StoreSettings } from '@/lib/types';
@@ -14,6 +15,8 @@ import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import { useWishlist } from '@/components/store/product-card/hooks/useWishlist';
 import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import { ProductCardBadges } from '@/components/store/product-card/ProductCardBadges';
+import { useProductOpenIntent } from '@/components/store/product-card/hooks/useProductOpenIntent';
+import ProductOpenOverlay from '@/components/store/product-card/ProductOpenOverlay';
 
 interface ShopProductListCardProps {
   product: Product;
@@ -34,6 +37,11 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
   // Wishlist (shared single-source hook)
   const { isInWishlist: inWish, toggleWishlist: handleWishClick } = useWishlist(product.id, primaryImage);
 
+  // Shared open behaviour (SSOT): warm the route on intent + instant open feedback.
+  const productUrl = `/product/${encodeURIComponent(product.slug || '')}`;
+  const { warm, beginOpen, isOpening, intentProps } = useProductOpenIntent(productUrl);
+  const router = useRouter();
+
   return (
     <div
       id={`product-card-${product.id}`}
@@ -43,10 +51,14 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
       {/* Stretched navigation link (covers card, sits above non-interactive content,
           below the action buttons — avoids invalid <button> inside <a> nesting) */}
       <Link
-        href={`/product/${encodeURIComponent(product.slug || '')}`}
+        href={productUrl}
         prefetch={false}
-        onClick={() => saveScrollPosition(product.id)}
-        aria-label={product.name}
+        {...intentProps}
+        onClick={() => {
+          saveScrollPosition(product.id);
+          beginOpen();
+        }}
+        aria-label={`View ${product.name}`}
         className="absolute inset-0 z-10"
       />
       {/* Left: Image Container */}
@@ -138,6 +150,9 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
 
             <button
               type="button"
+              onPointerEnter={warm}
+              onPointerDown={warm}
+              onFocus={warm}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -150,7 +165,11 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
                     });
                     return;
                   }
-                  window.location.href = `/product/${encodeURIComponent(product.slug || '')}`;
+                  // Client-side navigation (the route is already warmed on intent):
+                  // a full page reload here cost the shopper a whole cold page load.
+                  saveScrollPosition(product.id);
+                  beginOpen();
+                  router.push(productUrl);
                   return;
                 }
                 flyToCart(e.currentTarget as HTMLElement, primaryImage, product.id, settings?.enable_fly_to_cart !== false, () => {
@@ -166,6 +185,9 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
           </div>
         </div>
       </div>
+
+      {/* Instant "opening" feedback — covers the tap → route-commit gap */}
+      <ProductOpenOverlay show={isOpening} />
     </div>
   );
 }

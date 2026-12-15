@@ -51,7 +51,7 @@ Applies universally across **ALL tab scopes & functional areas** (Categories, Pr
 1. **Server Deduplication**: Wrap all SSR query functions in `React.cache()` (`lib/services/products/queries.ts`) so `generateMetadata` and `Page` share identical query results with 0ms second fetch.
 2. **Parallel Server Execution**: Run all independent secondary server queries concurrently via `Promise.all([q1, q2, ...])` — never sequential `await` waterfalls.
 3. **0ms Skeleton Feedback**: Every route MUST have a dedicated `loading.tsx` rendering an instant shimmer skeleton (zero frozen screen).
-4. **Link Pre-fetching**: Viewport navigation links and catalog cards must have `<Link prefetch={true}>`.
+4. **Link Pre-fetching (catalog vs product — different payloads, different policy)**: NEVER prefetch a catalog grid (each catalog payload is the whole product list). Product cards use intent-based prefetch — see **RULE F1b** below.
 5. **Scoped Client Hydration**: Client components must fetch only needed IDs (`getProductsByIdsClient`), never the full store catalog.
 6. **Tabs & Category Chips (0ms Instant Switch)**:
    - **Storefront Category Chips**: Use shallow URL updates (`router.replace(`${pathname}?category=${id}`, { scroll: false })`) with client in-memory filtering — **zero full page reload, 0ms switch**.
@@ -65,6 +65,26 @@ Applies universally across **ALL tab scopes & functional areas** (Categories, Pr
 - ❌ NEVER download full catalog JSON on client components.
 - ❌ NEVER trigger a full page/layout reload on category chip or tab clicks.
 Full guide with Before/After code snippets: see `docs/UI_PERFORMANCE_GUIDE.md` Section 8.
+
+## RULE F1b — Product Open Must Never Be Silent (intent prefetch + instant open state — MANDATORY SSOT)
+
+**Symptom this rule exists to kill (real report):** "product open karte waqt UI load/respond nahi hota, lazy lagta hai." Measured on the live store: tap → URL stayed on `/shop` for **~700 ms** with **zero visual change**, then the PDP swapped in.
+
+**Root cause:** product pages are static ISR routes, but every card link passed `prefetch={false}`, which disables the full prefetch Next.js performs for static routes. Each tap therefore started a **cold** RSC roundtrip (PDP flight ≈157 KB raw / ≈34 KB gzip — cheap; the latency was the cold origin roundtrip, not the bytes).
+
+### Required mechanism (two shared pieces, zero per-card duplication)
+1. **`components/store/product-card/hooks/useProductOpenIntent.ts`** — the ONE hook every product card uses. Returns:
+   - `intentProps` → spread on the card's navigable element. `onPointerEnter` / `onPointerDown` / `onTouchStart` / `onFocus` warm the route (touch-start fires ~60–100 ms before the click, so the payload is already cached or streaming when the tap lands).
+   - `warmLikely` → pass as the 2nd argument of `useMobileCardFocus(mode, warmLikely)`. The card the shopper **settles** on (450 ms of focus, touch devices only) warms itself through `useAutoWarm()`; budget-capped (`AUTO_WARM_MAX = 6` per page view, reset by `NavigationProgress` on every route change) and skipped entirely when `Save-Data` / `2g` is reported. A fast scroll must never fire a prefetch per card that flies past.
+   - `beginOpen` + `isOpening` → the visible open state.
+2. **`components/store/product-card/ProductOpenOverlay.tsx`** — theme-neutral spinner + dim overlay rendered by `show={isOpening}`. It is `pointer-events-none` + `aria-hidden` (can never intercept the navigation it announces) and pairing it with the hook's 10 s watchdog guarantees a failed navigation can never leave a card stuck loading (RULE PWA5).
+
+### Hard rules
+- ❌ NEVER hand-roll `router.prefetch(href)` in a card — use `usePrefetchOnIntent` / `useAutoWarm` from `lib/hooks/useIntentPrefetch.ts` (de-duped per href, budget + data-saver gated).
+- ❌ NEVER prefetch every card in a grid (`prefetch={true}` on a catalog page downloads the full catalog per link, ~3 MB on home).
+- ❌ NEVER open a product with `window.location.href = …` (full reload). Use the warmed `router.push`.
+- ✅ Every product card (Ella `components/product-cards/ProductCard.tsx`, `StandardProductCard`, `ShopProductListCard`) and every product link in search results must use the shared hook; a new card style without it is a regression.
+- ✅ Verified: cold 394 ms → warm 248 ms with **0 network requests at tap time**, overlay visible **4 ms** after `touchstart` (local build, 390 px mobile emulation).
 
 ## Fully unpacked design/system rules live in dedicated files
 - Colors, tokens, radii, shadows → [14-design-system.md](14-design-system.md)
