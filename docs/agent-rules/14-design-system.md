@@ -491,3 +491,32 @@ Applies permanently to **ALL** existing and future UI across both Storefront and
 
 
 
+
+## RULE DS28 — One Shared UI Layer Everywhere (SSOT-UI1 — MANDATORY, old + new)
+Applies permanently to **every** UI/UX surface: storefront, admin, modals, emails, PWA chrome — all stores and all future clones. A visual behaviour is allowed to exist **once**. If two screens need the same pattern, they consume the same component/hook/token — they never each write their own.
+
+1. **Reuse before writing.** Before creating any UI, search for an existing primitive (table below). If it exists, use it. Copying markup "just for this page" is banned (RULE SSOT1 applies to UI, not only data).
+2. **If the primitive is missing → create it shared, then use it.** A new component goes in the canonical shared location (`components/common/` for cross-surface, `components/store/…` for storefront, `components/admin/…` for admin), carries the design tokens, and is added to this rule's table in the same commit. Never build a one-off inside a page folder and leave it there.
+3. **Never fork an implementation to "fix" one screen.** Extend the shared component with a prop/variant (e.g. `StickyCheckoutBar` mode A/B) instead of leaving two copies to drift.
+4. **Fix the shared layer, not the page.** A visual bug reported on one page must be fixed in the shared primitive so every other page inherits the fix — no page-level patches that hide the same bug elsewhere.
+5. **Theme-driven only.** Colours/radius/spacing come from CSS variables (`var(--color-primary)`, `var(--radius-card)`, `--offset-cart-bar`, `--z-*`). Hardcoded hex in a shared UI file is a bug: clones must inherit their palette with zero code edits.
+6. **Canonical shared UI registry (the only entry point for its job):**
+
+| Job | Canonical module |
+|---|---|
+| Any popup / sheet / drawer / lightbox | `components/common/Modal.tsx` (RULE MODAL1) |
+| Body scroll lock in overlays | `lib/hooks/useBodyScrollLock.ts` |
+| Share-a-list link (cart, wishlist, future lists) | `components/common/ShareLinkButton.tsx` + `lib/share/token.ts` |
+| Sticky CTA bar (cart + checkout) | `components/store/cart-container/StickyCheckoutBar.tsx` (RULE E6) |
+| Reorder/personalise lists | `components/common/reorder/SortableList.tsx` + `lib/hooks/useReorder.ts` |
+| Image loading placeholders / skeleton masks | `components/common/ImageLoadingPlaceholder.tsx` |
+| Catalog grid skeletons | `components/store/shared/ProductGridSkeleton.tsx` |
+| Product card title clamp + min-height | `lib/utils/styles.ts::getSharedTitleClampClass` (RULE DS26) |
+| Card touch/hover focus behaviour | `lib/hooks/useMobileCardFocus.ts` (UI_RULES §10) |
+| Admin pull-to-refresh | `components/admin/layout/AdminPullToRefresh.tsx` (RULE PWA4) |
+| PWA service worker + install prompt | `components/common/PwaServiceWorker.tsx`, `components/store/PwaInstallPrompt.tsx` |
+| Sort options / ordering | `lib/sorting/sortOptions.ts` (RULE SORT1) |
+| Sticky/nav offsets & z-index layers | `app/globals.css` tokens (`--offset-*`, `--z-*`) — never `bottom-0`/`z-[9999]` one-offs |
+
+7. **Skeletons & async feedback also come from shared parts** (RULE DS27): every dynamic route ships a `loading.tsx` using the shared skeleton components — no route renders `null` or freezes the previous screen.
+8. **Definition of done for any UI task:** grep proves there is exactly one implementation; `tsc --noEmit` clean; `npm run build` green; the affected screens were checked at 320/390/768/1440 px in both light and dark; no duplicate markup left behind.

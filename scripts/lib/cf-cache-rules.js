@@ -42,6 +42,10 @@ const PROBE_BYPASS_PATHS = [
   '/.well-known/',
   '/cdn-cgi/',
   '/s7pc/',
+  // PWA shell files must always be fetched fresh, otherwise a cached `sw.js`
+  // pins an old service worker (and a cached manifest hides icon/name fixes).
+  '/sw.js',
+  '/manifest.json',
 ];
 
 const PROBE_BYPASS_EXPR = PROBE_BYPASS_PATHS.map(

@@ -72,6 +72,8 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
         }${showSecond ? ' hover-fade-out' : ' transition-opacity duration-200'}`}
         priority={priority}
         loading={priority ? undefined : 'lazy'}
+        decoding="async"
+        fetchPriority={priority ? 'high' : 'auto'}
         onLoad={() => setIsLoaded(true)}
         onError={() => setIsLoaded(true)}
       />

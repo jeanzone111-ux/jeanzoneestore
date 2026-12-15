@@ -122,13 +122,15 @@ export default function ChunkErrorListener() {
     window.addEventListener('error', onError, true);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
 
-    // Unregister legacy/stale service workers to prevent stale cache & WebView bugs
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (const registration of registrations) {
-          registration.unregister();
-        }
-      }).catch(() => {});
+    // Deployment skew self-heals via request-time chunk errors; the service
+    // worker only caches immutable `/_next/static` assets and media (never HTML),
+    // so there is nothing stale to purge here. Older builds may have left a
+    // `pages-*` cache behind — drop it once, silently.
+    if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+      caches
+        .keys()
+        .then((names) => Promise.all(names.filter((n) => n.startsWith('pages-')).map((n) => caches.delete(n))))
+        .catch(() => {});
     }
 
     return () => {

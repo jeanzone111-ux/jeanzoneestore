@@ -464,6 +464,86 @@ body {
   animation: slide-down 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
+@keyframes slide-up {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.26s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* ============================================================
+   NATIVE APP FEEL — installed PWA + mobile browsers
+   Tap feedback, zero rubber-band, no text selection on controls,
+   momentum scrolling. Purely behavioural: no colours, no layout.
+   ============================================================ */
+html {
+  /* No grey flash box on tap (iOS/Android) */
+  -webkit-tap-highlight-color: transparent;
+  /* Keep text size on rotate; never auto-zoom the layout */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  /* Browser tab: leave native pull-to-refresh alone. */
+  overscroll-behavior-y: auto;
+}
+
+/* Installed (standalone) = chrome-free native shell: no rubber-band, no
+   pull-to-refresh hijack — exactly how a packaged app behaves. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  body {
+    overscroll-behavior: none;
+  }
+}
+
+/* Every control answers instantly and never selects/zooms on double-tap */
+button,
+[role="button"],
+a,
+label,
+summary,
+input[type="checkbox"],
+input[type="radio"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Dragging an image must never start a native drag (app feel) */
+img,
+video {
+  -webkit-user-drag: none;
+}
+
+/* iOS momentum scrolling on every scroll container */
+.overflow-y-auto,
+.overflow-y-scroll,
+.overflow-x-auto,
+.overflow-x-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Focused input must never sit under the sticky CTA/bottom nav on phones */
+input,
+select,
+textarea {
+  scroll-margin-block: 96px;
+}
+
 /* Global Interactive Hover & Touch — GPU-safe: use opacity not filter:brightness */
 button:not(:disabled),
 a.button:not(:disabled),
