@@ -101,6 +101,17 @@ self.addEventListener('fetch', (e) => { /* no-op */ });
 
 Admin ya storefront — dono ke liye browser ka default prompt hi kaam karta hai.
 
+### ⛔ `beforeinstallprompt` ko kabhi `preventDefault()` mat karo
+
+Agar page `beforeinstallprompt` par `preventDefault()` call karta hai aur phir `prompt()` nahi call karta, to Chrome install banner **dikhana band kar deta hai** aur console mein yeh likhta hai:
+
+```
+Banner not shown: beforeinstallpromptevent.preventDefault() called.
+The page must call beforeinstallpromptevent.prompt() to show the banner.
+```
+
+Is liye admin header (aur poore app) mein koi `beforeinstallprompt` listener nahi hai — event ko jaane do, native banner khud aa jayega. Custom "Install App" button banane ho to `preventDefault()` ke saath **usi tap par** `prompt()` call karna zaroori hai, warna banner suppress hi rahega.
+
 ---
 
 ## 5. Icons & Assets (Fully Dynamic)

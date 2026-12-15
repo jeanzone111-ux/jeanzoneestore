@@ -2476,3 +2476,16 @@ ALTER TABLE public.products ENABLE TRIGGER ALL;
 - Applied + verified on all 5 stores (aze-collection, jeanzone, minimahal, totvogue, zaynahs).
 
 **Files:** `lib/types/settings.ts`, `lib/services/settings/{mutations.ts,mappers/types.ts,mappers/dbToSettingsMapper.ts}`, `components/admin/customizer/pages/ProductDetailPageSettings.tsx`, `components/store/product-detail/ProductDetailInfo.tsx`, `components/store/QuickViewModal.tsx`, `supabase/schema/SUPER_MASTER_SCHEMA.sql`.
+
+---
+
+## 2026-12-15 — Live-DB drift repair (no new migration)
+
+**Migrations re-applied (already existed, additive + idempotent):**
+- `20260929120000_product_slug_normalization.sql` → `normalize_slug()`, `products_normalize_slug_trigger()`, `trg_products_normalize_slug` were **missing on totvogue + zaynahs** (dirty slugs could reach `products`; 2 dirty totvogue slugs normalised in this run, 0 collisions).
+- `20261203000000_abandoned_carts_notes_timeline.sql` → `abandoned_carts.notes`, `abandoned_carts.status_logs` were **missing on jeanzone** (admin cart timeline).
+- `20261204000000_dual_email_resend_and_campaigns.sql` → `email_campaigns`, `email_campaign_recipients`, `store_settings.{email_provider,resend_api_key,resend_from_email,resend_from_name}` were **missing on jeanzone**; `store_settings_public` recreated without the secret.
+
+**Gate added:** `scripts/verify-db-schema.mjs` (`npm run db:verify` / `db:sync`) derives required tables/columns/functions/triggers from the migration history and checks every store; all 5 stores now report **in sync** (562 objects).
+
+**Not drift (left untouched, no code references):** `products.active`, `orders.financials`, `_settings_audit`, `verticals*`, `store_settings.gmail_password/email_sender_name`, `product_categories.is_featured/is_visible` — legacy extras present on a subset of live DBs; removing them needs a reviewed cleanup migration.

@@ -250,6 +250,32 @@ npx tsc --noEmit
 
 ---
 
+## RULE SYNC4 — Live-DB drift gate (`npm run db:verify`) — STRICT
+
+> Root cause (2026-12-15, jeanzone + totvogue/zaynahs): `check:setup` / `check:schema` only compare **files** (migrations ↔ master schema). They cannot see a live database that never ran a migration. Real drift found by hand: jeanzone was missing the whole dual-email migration (`email_campaigns`, `email_campaign_recipients`, `store_settings.email_provider/resend_*`) **and** `abandoned_carts.notes`; totvogue and zaynahs were missing `normalize_slug()` + `trg_products_normalize_slug`, so dirty product slugs could still reach the table.
+
+### Non-negotiables
+
+1. **File-sync ≠ DB-sync.** "Migration exists and master schema has it" never proves a store's database has it. Every deploy/clone claim needs a live check.
+2. **`npm run db:verify` must be green** (`scripts/verify-db-schema.mjs`) — it parses `supabase/migrations/*.sql` (tables, `ADD COLUMN`, functions, triggers; `_REVIEW_` files skipped) and checks all stores in `env-backups/*.env.local` via the Supabase Management API.
+3. **Fix with `npm run db:sync`**, which re-applies only the *owning* migration for each gap (all such migrations are additive + idempotent). Never hand-write a one-off `ALTER` outside a migration file.
+4. **Parsing must be statement-based and comment-stripped.** Per-line scanning leaks `ALTER TABLE` context across statements and turns comments into phantom objects (`store_settings.to`); the gate would then be ignored as noise.
+5. **Existing live extras are not drift.** Columns/tables that exist on some DBs but appear in no migration/master schema (e.g. `products.active`, `orders.financials`, `_settings_audit`, `verticals*`) are legacy leftovers — leave them until an explicit cleanup migration is reviewed.
+6. **A store where the DB drifted must be verified by behaviour**, not just by the gate: save a customizer layout, open an abandoned cart, load `/product/<slug>` after a rename.
+
+### Verification checklist
+```bash
+npm run db:verify        # 5 stores × ~560 required objects, exit 1 on drift
+npm run check:setup && npm run check:schema
+npx tsc --noEmit
+```
+
+### Cross-references
+- RULE SYNC1 / SYNC3 (file-side sync + fresh-clone parity), RULE D6
+- `scripts/verify-db-schema.mjs`, `scripts/apply-migration-all-stores.mjs`
+
+---
+
 ## RULE D19 — Public data lock (PII / secrets / admin predicate) — STRICT
 
 Full rules: [32-security-public-data-lock.md](32-security-public-data-lock.md).
