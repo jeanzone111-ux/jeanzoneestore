@@ -8,7 +8,7 @@ import {
 } from '@/components/common/Icons';
 import { Order, ProductImage } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 
 interface AccountOrdersListProps {
   orders: Order[];
@@ -124,7 +124,7 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
                       <div className="divide-y divide-gray-100 dark:divide-gray-800/50">
                         {order.items.map((item, idx) => {
                           const variantDetails = getItemVariant(item);
-                          const img = variantDetails.imageUrl || item.product.images?.find((i: ProductImage & { isPrimary?: boolean }) => i.isPrimary)?.url || item.product.images?.[0]?.url || '';
+                          const img = getItemImageUrl(item) || '';
 
                           return (
                             <div key={idx} className="py-3 flex items-center gap-3 first:pt-0 last:pb-0">

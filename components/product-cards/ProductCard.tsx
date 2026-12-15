@@ -16,8 +16,9 @@ import variants from './card-variants.json';
 import type { CardProduct, CardVariant } from './types';
 import { getSharedTitleClampClass } from '@/lib/utils/styles';
 import type { StoreSettings } from '@/lib/types';
+import { QuickViewSkeleton } from '@/components/store/QuickViewSkeleton';
 
-const QuickViewModal = dynamic(() => import('@/components/store/QuickViewModal'), { ssr: false, loading: () => null });
+const QuickViewModal = dynamic(() => import('@/components/store/QuickViewModal'), { ssr: false, loading: () => <QuickViewSkeleton /> });
 
 const money = (n: number, symbol?: string) => formatPrice(n, symbol);
 const bg = (c: { color: string; color2?: string }) => c.color2 ? `linear-gradient(135deg,${c.color} 50%,${c.color2} 50%)` : c.color;
@@ -36,6 +37,8 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
   const [userSelected, setUserSelected] = useState(false);
   const [hoveredSwatch, setHoveredSwatch] = useState<number | null>(null);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
+  const [heartPop, setHeartPop] = useState(false);
+  const [addingFeedback, setAddingFeedback] = useState(false);
 
   const sale = !!p.compareAt && p.compareAt > p.price;
   const pct = sale ? Math.round(((p.compareAt! - p.price) / p.compareAt!) * 100) : 0;
@@ -232,24 +235,41 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
           )}
           {/* UNIFIED ACTION RAIL: wishlist + quick view + cart ek container, saath spawn */}
           <div className="pc-actions">
-            <button type="button" className={`act wish${isInWishlist ? ' on' : ''}`} aria-label="Add to wishlist" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (onWishlist) { onWishlist(e, p); return; } toggleWishlist(e); }}><Svg d={D.heart} /><span className="lbl">Add to wishlist</span></button>
+            <button
+              type="button"
+              className={`act wish${isInWishlist ? ' on' : ''}${heartPop ? ' heart-react-pop' : ''}`}
+              aria-label="Add to wishlist"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setHeartPop(true);
+                setTimeout(() => setHeartPop(false), 400);
+                if (onWishlist) { onWishlist(e, p); return; }
+                toggleWishlist(e);
+              }}
+            >
+              <Svg d={D.heart} />
+              <span className="lbl">Add to wishlist</span>
+            </button>
             <button type="button" className="act qv" aria-label="Quick view" onClick={e => { e.preventDefault(); e.stopPropagation(); if (onQuickView) { onQuickView(p); return; } setQuickViewOpen(true); }}><Svg d={D.eye} /><span className="lbl">Quick view</span></button>
             {!v.cta && (
               <button
                 type="button"
                 disabled={isOutOfStock}
-                className={`act cart${isOutOfStock ? ' disabled opacity-50 cursor-not-allowed' : ''}`}
+                className={`act cart${isOutOfStock ? ' disabled opacity-50 cursor-not-allowed' : ''}${addingFeedback ? ' scale-95 ring-2 ring-emerald-500/40' : ''}`}
                 aria-label={isOutOfStock ? "Sold out" : "Add to cart"}
                 onClick={e => {
                   if (isOutOfStock) return;
                   e.preventDefault();
                   e.stopPropagation();
+                  setAddingFeedback(true);
+                  setTimeout(() => setAddingFeedback(false), 750);
                   if (onAddToCart) { onAddToCart(e, p); return; }
                   handleDefaultAddToCart(e.currentTarget);
                 }}
               >
                 <Svg d={D.bag} />
-                <span className="lbl">{isOutOfStock ? "SOLD OUT" : "ADD TO CART"}</span>
+                <span className="lbl">{isOutOfStock ? "SOLD OUT" : addingFeedback ? "ADDED ✓" : "ADD TO CART"}</span>
               </button>
             )}
             {!!v.hstars && <div className="hstars">{stars}</div>}
@@ -261,16 +281,18 @@ export function ProductCard({ product: p, variant, limit, currencySymbol, cardMo
             <button
               type="button"
               disabled={isOutOfStock}
-              className={`cta cart${isOutOfStock ? ' opacity-60 cursor-not-allowed bg-gray-500' : ''}`}
+              className={`cta cart${isOutOfStock ? ' opacity-60 cursor-not-allowed bg-gray-500' : ''}${addingFeedback ? ' opacity-90 scale-[0.98]' : ''}`}
               onClick={(e) => {
                 if (isOutOfStock) return;
                 e.preventDefault();
                 e.stopPropagation();
+                setAddingFeedback(true);
+                setTimeout(() => setAddingFeedback(false), 750);
                 if (onAddToCart) { onAddToCart(e, p); return; }
                 handleDefaultAddToCart(e.currentTarget);
               }}
             >
-              {isOutOfStock ? "SOLD OUT" : "ADD TO CART"}
+              {isOutOfStock ? "SOLD OUT" : addingFeedback ? "ADDED ✓" : "ADD TO CART"}
             </button>
           )}
         </div>

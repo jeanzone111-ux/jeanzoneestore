@@ -1,7 +1,7 @@
 'use client';
 
 import type { CartItem } from '@/lib/types';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 
 export interface OrderPdfInput {
   orderNumber: string;
@@ -131,12 +131,7 @@ function resolveAbsoluteUrl(rawUrl?: string | null, baseUrl?: string): string | 
 }
 
 function resolveItemImageUrl(item: CartItem, storeUrl?: string): string | null {
-  const variantImg = item.selected_variant?.image_url;
-  const productImgs = item.product?.images;
-  const primaryProductImg =
-    (Array.isArray(productImgs) ? (productImgs.find((i) => i.is_primary) || productImgs[0])?.url : undefined) ||
-    (item.product as unknown as { image_url?: string } | undefined)?.image_url;
-  return resolveAbsoluteUrl(variantImg || primaryProductImg, storeUrl);
+  return resolveAbsoluteUrl(getItemImageUrl(item), storeUrl);
 }
 
 async function fetchImageElement(src: string, timeoutMs = 3500): Promise<HTMLImageElement | null> {

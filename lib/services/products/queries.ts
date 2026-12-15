@@ -187,6 +187,33 @@ export const getProductById = async (id: string): Promise<Product | null> => {
   }
 };
 
+/**
+ * Batch fetch for cart restore / shared-cart links: one query for N ids.
+ * Only publicly sellable products are returned (not deleted, active).
+ */
+export const getProductsByIds = async (ids: string[]): Promise<Product[]> => {
+  const cleanIds = Array.from(new Set((ids || []).filter(Boolean))).slice(0, 50);
+  if (!cleanIds.length) return [];
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('products')
+      .select('*, product_images(*), product_variants(*), product_modifiers(*), categories!category_id(*), product_categories(*, categories(*)), badges(*), size_guides(*)')
+      .in('id', cleanIds)
+      .is('deleted_at', null)
+      .eq('is_active', true);
+
+    if (error) throw error;
+    if (!data || !data.length) return [];
+
+    const products = data.map(mapProduct);
+    return applyFlashSaleDiscounts(products);
+  } catch (error) {
+    console.error('[products] getProductsByIds failed, returning empty list:', error);
+    return [];
+  }
+};
+
 export const getAllProductsAdmin = async (): Promise<Product[]> => {
   try {
     const supabase = supabaseAdmin;

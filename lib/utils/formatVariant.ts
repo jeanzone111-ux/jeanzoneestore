@@ -107,6 +107,73 @@ export function getItemVariant(
   };
 }
 
+/**
+ * Single source of truth (Rule SSOT1) for resolving the display thumbnail of a
+ * CartItem or OrderItem across tracking, receipts, cart, checkout, and admin.
+ * Strictly prioritizes the selected variation's real image before falling back
+ * to the product's primary/first gallery image.
+ */
+export function getItemImageUrl(
+  item: CartItem | (Record<string, unknown> & { selected_variant?: unknown; selectedVariant?: unknown; variant?: unknown })
+): string | undefined {
+  if (!item) return undefined;
+
+  const variant = getItemVariant(item);
+  if (variant.imageUrl) return variant.imageUrl;
+
+  const rawItem = item as unknown as Record<string, unknown>;
+  const rawProd = rawItem.product as Record<string, unknown> | undefined;
+  const imgs = Array.isArray(rawProd?.images) ? (rawProd.images as Array<string | { url?: string; is_primary?: boolean; isPrimary?: boolean }>) : [];
+  if (imgs.length > 0) {
+    const primary = imgs.find((img) => typeof img !== 'string' && Boolean(img?.is_primary || img?.isPrimary));
+    const chosen = primary ?? imgs[0];
+    const url = typeof chosen === 'string' ? chosen : chosen?.url;
+    if (typeof url === 'string' && url.trim()) return url.trim();
+  }
+
+  for (const candidate of [
+    rawItem.imageUrl,
+    rawItem.image_url,
+    rawItem.image,
+    rawProd?.image_url,
+    rawProd?.image,
+    rawProd?.thumbnail,
+  ]) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+
+  return undefined;
+}
+
+/**
+ * Clears orphaned variant image_url values that are not present in the product's
+ * current gallery (e.g. after duplicating a product and replacing its photos).
+ */
+export function sanitizeVariantImages<T extends { image_url?: string | null; show_image_swatch?: boolean | null }>(
+  variants: T[],
+  images: Array<{ url?: string | null }>
+): T[] {
+  if (!Array.isArray(variants) || variants.length === 0) return variants;
+  if (!Array.isArray(images) || images.length === 0) return variants;
+
+  const galleryUrls = new Set(
+    images
+      .map((img) => (typeof img?.url === 'string' ? img.url.trim() : ''))
+      .filter(Boolean)
+  );
+  if (galleryUrls.size === 0) return variants;
+
+  return variants.map((v) => {
+    const varUrl = typeof v.image_url === 'string' ? v.image_url.trim() : '';
+    if (!varUrl || galleryUrls.has(varUrl)) return v;
+    return {
+      ...v,
+      image_url: undefined,
+      show_image_swatch: false,
+    };
+  });
+}
+
 export interface ProductOptionAxis {
   name: string;
   count: number;

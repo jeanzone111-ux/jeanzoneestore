@@ -6,10 +6,10 @@ import EmptyState from '@/components/common/EmptyState';
 import { Package, Eye, MessageSquare } from '@/components/common/Icons';
 import { Order, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { getItemVariant } from '@/lib/utils/formatVariant';
 import { isOrderPaid, isOrderUnfulfilled, getOrderPaymentMethod, getDeliveryStatus, hasTimelineNote, getTimelineNoteText, formatOrderDateTime } from './orderLogUtils';
 import { OrderQuickViewModal } from './OrderQuickViewModal';
 import { saveOrderNavContext, getOrderNavContext, restoreOrderScrollAndHighlight } from '@/lib/hooks/useOrderNav';
+import { startNavigationProgress } from '@/components/common/NavigationProgress';
 
 interface OrderLogTableProps {
   sortedOrders: Order[];
@@ -107,6 +107,7 @@ export function OrderLogTable({
 }: OrderLogTableProps) {
   const router = useRouter();
   const [quickViewOrder, setQuickViewOrder] = useState<Order | null>(null);
+  const [openingOrderId, setOpeningOrderId] = useState<string | null>(null);
 
   // Restore scroll position and highlight last opened order row upon return navigation
   useEffect(() => {
@@ -117,6 +118,43 @@ export function OrderLogTable({
       }
     }
   }, [sortedOrders]);
+
+  const handleOrderClick = React.useCallback((order: Order) => {
+    setOpeningOrderId(order.id);
+    startNavigationProgress();
+    if (typeof window !== 'undefined') {
+      const container = document.getElementById('admin-main-content');
+      const scrollPos = container ? container.scrollTop : window.scrollY;
+      saveOrderNavContext({
+        ids: sortedOrders.map(o => o.id),
+        lastOpenedId: order.id,
+        scrollPosition: scrollPos,
+        currentPage,
+        rowsPerPage,
+        sourceUrl: window.location.pathname + window.location.search,
+      });
+
+      try {
+        const orderIds = sortedOrders.map(o => o.id);
+        const ordersMap: Record<string, Order> = {};
+        sortedOrders.slice(0, 100).forEach(o => {
+          ordersMap[o.id] = o;
+        });
+        sessionStorage.setItem('admin_active_orders_cache', JSON.stringify({
+          orderIds,
+          orders: ordersMap,
+          timestamp: new Date().getTime(),
+        }));
+        sessionStorage.setItem('admin_orders_return_url', window.location.pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+    }
+    router.push(`/admin/orders/detail?id=${order.id}`);
+    setTimeout(() => {
+      setOpeningOrderId((curr) => (curr === order.id ? null : curr));
+    }, 8000);
+  }, [sortedOrders, currentPage, rowsPerPage, router]);
 
   // Show skeleton while loading (date/tab/filter change)
   if (isLoading) {
@@ -150,38 +188,6 @@ export function OrderLogTable({
       </div>
     );
   }
-
-  const handleOrderClick = (order: Order) => {
-    if (typeof window !== 'undefined') {
-      const container = document.getElementById('admin-main-content');
-      const scrollPos = container ? container.scrollTop : window.scrollY;
-      saveOrderNavContext({
-        ids: sortedOrders.map(o => o.id),
-        lastOpenedId: order.id,
-        scrollPosition: scrollPos,
-        currentPage,
-        rowsPerPage,
-        sourceUrl: window.location.pathname + window.location.search,
-      });
-
-      try {
-        const orderIds = sortedOrders.map(o => o.id);
-        const ordersMap: Record<string, Order> = {};
-        sortedOrders.slice(0, 100).forEach(o => {
-          ordersMap[o.id] = o;
-        });
-        sessionStorage.setItem('admin_active_orders_cache', JSON.stringify({
-          orderIds,
-          orders: ordersMap,
-          timestamp: Date.now(),
-        }));
-        sessionStorage.setItem('admin_orders_return_url', window.location.pathname + window.location.search);
-      } catch {
-        // ignore
-      }
-    }
-    router.push(`/admin/orders/detail?id=${order.id}`);
-  };
 
   const scrollToTop = () => {
     if (typeof window !== 'undefined') {
@@ -222,12 +228,16 @@ export function OrderLogTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
-            {sortedOrders.map(order => (
+            {sortedOrders.map(order => {
+              const isOpening = openingOrderId === order.id;
+              return (
               <tr
                 key={order.id}
                 id={`order-row-${order.id}`}
                 onClick={() => handleOrderClick(order)}
-                className="hover:bg-gray-50/50 dark:hover:bg-white/3 transition-all cursor-pointer align-middle"
+                className={`hover:bg-gray-50/50 dark:hover:bg-white/3 transition-all cursor-pointer align-middle ${
+                  isOpening ? 'bg-blue-50/80 dark:bg-blue-950/35 animate-pulse' : ''
+                }`}
               >
                 <td className="py-2.5 px-2 w-9 text-center shrink-0" onClick={(e) => e.stopPropagation()}>
                   <input
@@ -243,6 +253,9 @@ export function OrderLogTable({
                       <span className="text-[#2c6ecb] font-semibold hover:underline">
                         {order.order_number}
                       </span>
+                      {isOpening && (
+                        <span className="inline-block h-3 w-3 rounded-full border-2 border-[#2c6ecb] border-t-transparent animate-spin shrink-0" />
+                      )}
                       {hasTimelineNote(order) ? (
                         <span 
                           title={`Timeline Note: ${getTimelineNoteText(order)}`} 
@@ -365,19 +378,24 @@ export function OrderLogTable({
                   </td>
                 )}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {/* Mobile Shopify-Style Native Order Cards (<860px) */}
       <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800/80">
-        {sortedOrders.map(order => (
+        {sortedOrders.map(order => {
+          const isOpening = openingOrderId === order.id;
+          return (
           <div
             key={order.id}
             id={`order-card-mobile-${order.id}`}
             onClick={() => handleOrderClick(order)}
-            className="p-3.5 space-y-2 bg-white dark:bg-[#16162a] active:bg-gray-50/80 dark:active:bg-white/5 transition-colors cursor-pointer"
+            className={`p-3.5 space-y-2 bg-white dark:bg-[#16162a] active:bg-gray-50/80 dark:active:bg-white/5 transition-colors cursor-pointer ${
+              isOpening ? 'bg-blue-50/80 dark:bg-blue-950/35 animate-pulse' : ''
+            }`}
           >
             {/* Header: Order Number + Date + Checkbox */}
             <div className="flex items-center justify-between gap-2">
@@ -385,6 +403,9 @@ export function OrderLogTable({
                 <span className="font-extrabold text-sm text-[#2c6ecb] dark:text-blue-400">
                   {order.order_number}
                 </span>
+                {isOpening && (
+                  <span className="inline-block h-3 w-3 rounded-full border-2 border-[#2c6ecb] border-t-transparent animate-spin shrink-0" />
+                )}
                 {hasTimelineNote(order) && (
                   <span title={getTimelineNoteText(order)} className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-500/30 shrink-0">
                     <MessageSquare className="w-2.5 h-2.5 stroke-[2.2]" />
@@ -464,7 +485,8 @@ export function OrderLogTable({
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Pagination Footer */}

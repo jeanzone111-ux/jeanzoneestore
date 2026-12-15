@@ -20,7 +20,8 @@ import {
   WhatsAppIcon,
   Download,
 } from '@/components/common/Icons';
-import { StoreSettings, ProductImage, ProductModifier } from '@/lib/types';
+import { StoreSettings, ProductModifier } from '@/lib/types';
+import { getItemImageUrl } from '@/lib/utils/formatVariant';
 import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
@@ -262,7 +263,7 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
               <div className="divide-y divide-gray-100 dark:divide-gray-800/80">
                 {placedOrder.items.map((item) => {
                   const img = getPresetImageUrl(
-                    item.product.images?.find((i: ProductImage) => i.is_primary)?.url || item.product.images?.[0]?.url || '',
+                    getItemImageUrl(item) || '',
                     'card'
                   );
                   const parts: string[] = [];

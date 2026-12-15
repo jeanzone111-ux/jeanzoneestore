@@ -22,7 +22,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { toast } from 'sonner';
 import type { Order } from '@/lib/types';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 
 const MILESTONE_STEPS = [
   { id: 'placed', label: 'Placed', icon: Check },
@@ -365,14 +365,15 @@ export default function OrderResultCard({
         </span>
         {order.items.map((item, i) => {
           const variantDetails = getItemVariant(item);
+          const itemImgUrl = getItemImageUrl(item);
 
           return (
             <div key={i} className="flex items-start gap-3 py-2 border-b border-gray-100/70 dark:border-white/5 last:border-b-0">
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-black/10 dark:border-white/10 bg-gray-50 dark:bg-black/30 mt-0.5">
-                {item.product?.images?.[0]?.url && (
+                {itemImgUrl && (
                   <Image
-                    src={item.product.images[0].url}
-                    alt={item.product.name}
+                    src={itemImgUrl}
+                    alt={item.product?.name || 'Ordered item'}
                     fill
                     sizes="56px"
                     className="object-cover"

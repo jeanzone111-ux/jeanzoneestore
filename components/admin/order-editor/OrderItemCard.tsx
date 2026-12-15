@@ -1,7 +1,7 @@
 import React from 'react';
 import { CartItem, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 import { Package, Trash2 } from '@/components/common/Icons';
 
 import TableThumbnail from '@/components/admin/TableThumbnail';
@@ -30,8 +30,7 @@ export default function OrderItemCard({
   const variantDetails = getItemVariant(item);
   const variantStr = variantDetails.summary;
 
-  const firstImg = item.product?.images?.[0];
-  const displayImage = variantDetails.imageUrl || (typeof firstImg === 'string' ? firstImg : firstImg?.url);
+  const displayImage = getItemImageUrl(item);
 
   return (
     <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-4 bg-white dark:bg-[#16162a] shadow-xs">

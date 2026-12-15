@@ -1256,3 +1256,48 @@ input[type="number"] {
   }
 }
 
+/* ==========================================================================
+   RULE DS27 (UX-FEEDBACK1) — Global Instant Tap Reaction & Navigation Feedback
+   Every interactive control across Admin and Storefront reacts immediately (<16ms)
+   so slow connections never make clicks feel dead or unresponsive.
+   ========================================================================== */
+@keyframes tap-react-blink {
+  0% {
+    transform: scale(0.96);
+    filter: brightness(0.95);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent, #e94560) 32%, transparent);
+  }
+  55% {
+    transform: scale(1.015);
+    filter: brightness(1.02);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent, #e94560) 14%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes heart-react-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.32); }
+  65% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+button:not(:disabled):not(.no-press):active,
+[role="button"]:not([aria-disabled="true"]):not(.no-press):active,
+summary:not(.no-press):active {
+  transform: scale(0.97);
+  transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-tap-active="true"] {
+  animation: tap-react-blink 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.heart-react-pop {
+  animation: heart-react-pop 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+

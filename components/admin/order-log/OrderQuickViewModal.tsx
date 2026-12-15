@@ -7,7 +7,7 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { Order, StoreSettings, CartItem } from '@/lib/types';
 import { formatPrice, buildOrderWhatsAppURL } from '@/lib/utils/whatsapp';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 import { 
   Package, 
   Check, 
@@ -83,24 +83,7 @@ export function OrderQuickViewModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, prevOrder, nextOrder, handlePrev, handleNext]);
 
-  const getItemImage = (item: CartItem): string | undefined => {
-    const v = getItemVariant(item);
-    if (v.imageUrl) return v.imageUrl;
-    const rawItem = item as unknown as Record<string, unknown>;
-    if (typeof rawItem.imageUrl === 'string' && rawItem.imageUrl) return rawItem.imageUrl;
-    if (typeof rawItem.image_url === 'string' && rawItem.image_url) return rawItem.image_url;
-    if (typeof rawItem.image === 'string' && rawItem.image) return rawItem.image;
-    const imgs = item.product?.images;
-    if (imgs && imgs.length > 0) {
-      const first = imgs[0];
-      return typeof first === 'string' ? first : first.url;
-    }
-    const rawProd = item.product as unknown as Record<string, unknown> | undefined;
-    if (typeof rawProd?.image_url === 'string' && rawProd.image_url) return rawProd.image_url;
-    if (typeof rawProd?.image === 'string' && rawProd.image) return rawProd.image;
-    if (typeof rawProd?.thumbnail === 'string' && rawProd.thumbnail) return rawProd.thumbnail;
-    return undefined;
-  };
+  const getItemImage = (item: CartItem): string | undefined => getItemImageUrl(item);
 
   // Preload previous + next 2 orders' product thumbnails so Next/Prev navigation is instant (0ms)
   useEffect(() => {
@@ -195,7 +178,7 @@ export function OrderQuickViewModal({
   const lines = notesText.split('\n');
   let parsedAddress = '';
   let parsedCity = '';
-  let otherNotes: string[] = [];
+  const otherNotes: string[] = [];
 
   lines.forEach(line => {
     const trimmed = line.trim();

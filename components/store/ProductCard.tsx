@@ -18,12 +18,12 @@ import { StandardProductCard } from './product-card/StandardProductCard';
 import { ProductCardStyleInjector } from './product-card/ProductCardStyles';
 import { EllaProductCard, EllaProductGrid, getEllaCardVariant, toCardProduct, type CardVariant } from '@/components/product-cards';
 import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
+import { QuickViewSkeleton } from './QuickViewSkeleton';
 
-
-// Lazy load QuickViewModal to reduce initial JS bundle
+// Lazy load QuickViewModal with immediate shimmer skeleton fallback
 const QuickViewModal = dynamic(() => import('./QuickViewModal'), {
   ssr: false,
-  loading: () => null,
+  loading: () => <QuickViewSkeleton />,
 });
 
 interface ProductCardProps {

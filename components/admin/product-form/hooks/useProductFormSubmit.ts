@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { buildVariantCombinations } from './useProductVariantsState';
 import type { VariantAxis } from '../variants-section';
 import { slugify } from '@/lib/utils/slugify';
+import { sanitizeVariantImages } from '@/lib/utils/formatVariant';
 
 interface ProductSubmitPayloadParams {
   name: string;
@@ -74,7 +75,7 @@ export function useProductFormSubmit() {
         .map((t) => t.trim())
         .filter(Boolean);
 
-      let finalVariants = [...(params.variants || [])];
+      let finalVariants = sanitizeVariantImages([...(params.variants || [])], params.images || []);
 
       if (params.hasVariants) {
         const validAxes = (params.variantAxes || []).filter((a) => a.values && a.values.length > 0);

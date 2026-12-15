@@ -3,6 +3,7 @@
 import { after } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
+import { getItemImageUrl } from '@/lib/utils/formatVariant';
 import { getCustomerSession } from '@/lib/utils/customer-auth';
 import { setCustomerSessionCookie } from '@/lib/utils/customer-auth';
 import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
@@ -298,7 +299,7 @@ export const createOrder = async (order: {
           variant_id: it.selected_variant?.id ?? it.variant_id ?? null,
           name: it.product?.name ?? it.name ?? null,
           sku: it.selected_variant?.sku ?? it.sku ?? null,
-          image_url: it.product?.images?.[0]?.url ?? it.image_url ?? null,
+          image_url: getItemImageUrl(it) ?? null,
           variant_label: it.selected_variant?.custom_value ?? null,
           unit_price: unit,
           quantity: qty,

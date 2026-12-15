@@ -16,7 +16,7 @@ import {
 } from '@/components/common/Icons';
 import { Order, StoreSettings } from '@/lib/types';
 import { formatPrice, buildOrderEmailURL } from '@/lib/utils/whatsapp';
-import { getItemVariant } from '@/lib/utils/formatVariant';
+import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 import OrderEditor from './OrderEditor';
 import { useOrderDetailState, OrderCustomerCard, OrderStatusBadge } from './order-detail';
 import { isOrderFulfilled, isOrderUnfulfilled } from '@/components/admin/order-log/orderLogUtils';
@@ -36,6 +36,8 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     router,
     order, setOrder,
     isUpdating,
+    isNavigatingOrder,
+    navDirection,
     isDropdownOpen, setIsDropdownOpen,
     isEditingOrder, setIsEditingOrder,
     handleOpenEditOrder,
@@ -208,12 +210,16 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
             <div className="flex items-center border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden bg-white dark:bg-[#16162a] shadow-2xs">
               <button
                 onClick={handleNavigatePrev}
-                disabled={!prevOrderId}
+                disabled={!prevOrderId || isNavigatingOrder}
                 className="w-7 h-7 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed border-r border-gray-200 dark:border-gray-800 text-xs font-bold transition-colors cursor-pointer"
                 title={prevOrderId ? "Previous order (←)" : "No previous order"}
                 aria-label="Previous order"
               >
-                &larr;
+                {isNavigatingOrder && navDirection === 'prev' ? (
+                  <span className="h-3 w-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>&larr;</>
+                )}
               </button>
               {currentIndexDisplay && (
                 <span suppressHydrationWarning className="px-2 h-7 flex items-center justify-center text-[10.5px] font-bold text-gray-600 dark:text-gray-300 border-r border-gray-200 dark:border-gray-800 select-none whitespace-nowrap bg-gray-50/50 dark:bg-white/[0.02]">
@@ -222,12 +228,16 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               )}
               <button
                 onClick={handleNavigateNext}
-                disabled={!nextOrderId}
+                disabled={!nextOrderId || isNavigatingOrder}
                 className="w-7 h-7 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-colors cursor-pointer"
                 title={nextOrderId ? "Next order (→)" : "No next order"}
                 aria-label="Next order"
               >
-                &rarr;
+                {isNavigatingOrder && navDirection === 'next' ? (
+                  <span className="h-3 w-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>&rarr;</>
+                )}
               </button>
             </div>
 
@@ -404,12 +414,16 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
             <div className="flex items-center border border-gray-200 dark:border-gray-800 rounded-md overflow-hidden bg-white dark:bg-[#16162a] shadow-2xs shrink-0 ml-auto">
               <button
                 onClick={handleNavigatePrev}
-                disabled={!prevOrderId}
+                disabled={!prevOrderId || isNavigatingOrder}
                 className="w-6 h-6 flex items-center justify-center text-gray-600 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed border-r border-gray-200 text-xs font-bold transition-colors cursor-pointer"
                 title={prevOrderId ? "Previous order (←)" : "No previous order"}
                 aria-label="Previous order"
               >
-                &larr;
+                {isNavigatingOrder && navDirection === 'prev' ? (
+                  <span className="h-2.5 w-2.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>&larr;</>
+                )}
               </button>
               {currentIndexDisplay && (
                 <span suppressHydrationWarning className="px-1.5 h-6 flex items-center justify-center text-[10px] font-bold text-gray-600 border-r border-gray-200 select-none whitespace-nowrap bg-gray-50/50">
@@ -418,16 +432,25 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               )}
               <button
                 onClick={handleNavigateNext}
-                disabled={!nextOrderId}
+                disabled={!nextOrderId || isNavigatingOrder}
                 className="w-6 h-6 flex items-center justify-center text-gray-600 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-colors cursor-pointer"
                 title={nextOrderId ? "Next order (→)" : "No next order"}
                 aria-label="Next order"
               >
-                &rarr;
+                {isNavigatingOrder && navDirection === 'next' ? (
+                  <span className="h-2.5 w-2.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>&rarr;</>
+                )}
               </button>
             </div>
           </div>
         </div>
+        {(isNavigatingOrder || isUpdating) && (
+          <div className="h-0.5 w-full bg-gray-200/70 dark:bg-gray-800 overflow-hidden rounded-full">
+            <div className="h-full w-2/5 bg-[#e94560] animate-pulse rounded-full" />
+          </div>
+        )}
       </div>
       )}
 
@@ -444,7 +467,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
           onCancel={handleCloseEditOrder}
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_310px] gap-3 sm:gap-4 items-start">
+        <div className={`grid grid-cols-1 lg:grid-cols-[1fr_310px] gap-3 sm:gap-4 items-start transition-opacity duration-150 ${isNavigatingOrder ? 'opacity-60 pointer-events-none' : ''}`}>
           <div className="flex flex-col gap-3 sm:gap-4">
             {/* Products Card - High Density Native App Style */}
             <div className="bg-white dark:bg-[#16162a] rounded-xl sm:rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
@@ -460,8 +483,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               {/* Items List - Compact High Density so multiple products fit easily on mobile */}
               {order.items.map((item, idx) => {
                 const variantDetails = getItemVariant(item);
-                const firstImg = item.product?.images?.[0];
-                const displayImage = variantDetails.imageUrl || (typeof firstImg === 'string' ? firstImg : firstImg?.url);
+                const displayImage = getItemImageUrl(item);
 
                 return (
                   <div key={idx} className="flex items-center sm:items-start gap-2.5 sm:gap-3.5 px-3 py-2 sm:px-4 sm:py-3 border-b border-gray-100 dark:border-gray-800/80 bg-white dark:bg-[#16162a] last:border-b-0">
@@ -612,16 +634,22 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   {order.payment_status !== 'paid' && (
                     <button
                       onClick={() => handleSetPayment('paid')}
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap"
+                      disabled={isUpdating}
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      Mark as Paid
+                      {isUpdating ? (
+                        <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      {isUpdating ? 'Updating...' : 'Mark as Paid'}
                     </button>
                   )}
                   {order.payment_status === 'paid' && (
                     <button
                       onClick={() => handleSetPayment('unpaid')}
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-[12px] font-bold cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-95 transition-all whitespace-nowrap"
+                      disabled={isUpdating}
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-[12px] font-bold cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-95 transition-all whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       Mark Unpaid
                     </button>
@@ -629,7 +657,8 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   {order.payment_status !== 'refunded' && (
                     <button
                       onClick={() => handleSetPayment('refunded')}
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 text-[12px] font-bold cursor-pointer hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-95 transition-all whitespace-nowrap"
+                      disabled={isUpdating}
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 text-[12px] font-bold cursor-pointer hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-95 transition-all whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       Refunded
                     </button>
@@ -671,13 +700,22 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                     </button>
                     <button
                       onClick={() => handleSetFulfillment(order.fulfillment_status === 'fulfilled' ? 'unfulfilled' : 'fulfilled')}
-                      className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap ${order.fulfillment_status === 'fulfilled'
+                      disabled={isUpdating}
+                      className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${order.fulfillment_status === 'fulfilled'
                           ? 'border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                           : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                         }`}
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      {order.fulfillment_status === 'fulfilled' ? 'Mark Unfulfilled' : 'Mark Fulfilled'}
+                      {isUpdating ? (
+                        <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      {isUpdating
+                        ? 'Updating...'
+                        : order.fulfillment_status === 'fulfilled'
+                          ? 'Mark Unfulfilled'
+                          : 'Mark Fulfilled'}
                     </button>
                   </div>
                 </div>

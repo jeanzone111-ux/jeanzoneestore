@@ -7,6 +7,7 @@ import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse, revalida
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import { getProductById, getAllProductsAdmin } from './queries';
 import { slugify } from '@/lib/utils/slugify';
+import { sanitizeVariantImages } from '@/lib/utils/formatVariant';
 import { syncProductIdToMeta, bulkSyncProductIdsToMeta } from '@/lib/meta/syncProduct';
 
 /**
@@ -132,10 +133,11 @@ export async function createProductAction(
         if (imgError) throw imgError;
       }
 
-      if (product.has_variants && variants.length > 0) {
+      const cleanVariants = sanitizeVariantImages(variants, images);
+      if (product.has_variants && cleanVariants.length > 0) {
         const { error: varError } = await supabase
           .from('product_variants')
-          .insert(variants.map(v => ({
+          .insert(cleanVariants.map(v => ({
             product_id: productId,
             color: v.color,
             size: v.size,
@@ -147,8 +149,8 @@ export async function createProductAction(
             compare_price: v.compare_price,
             stock: v.stock,
             sku: v.sku,
-            image_url: v.image_url,
-            show_image_swatch: v.show_image_swatch,
+            image_url: v.image_url ?? null,
+            show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
             active: v.active,
             sort_order: v.sort_order,
             inventory_threshold: v.inventory_threshold || 0
@@ -329,7 +331,8 @@ export async function updateProductAction(
             existingMap.set(key, ev.id);
           });
 
-          const variantRows = variants.map((v) => {
+          const cleanVariants = sanitizeVariantImages(variants, images);
+          const variantRows = cleanVariants.map((v) => {
             const vAny = v as { id?: string; [key: string]: unknown };
             const key = `${(v.size || '').trim().toLowerCase()}_${(v.color || '').trim().toLowerCase()}_${(v.material || '').trim().toLowerCase()}_${(v.custom_value || '').trim().toLowerCase()}`;
             const preservedId = vAny.id || existingMap.get(key) || crypto.randomUUID();
@@ -346,8 +349,8 @@ export async function updateProductAction(
               compare_price: v.compare_price,
               stock: v.stock,
               sku: v.sku,
-              image_url: v.image_url,
-              show_image_swatch: v.show_image_swatch,
+              image_url: v.image_url ?? null,
+              show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
               active: v.active,
               sort_order: v.sort_order,
               inventory_threshold: v.inventory_threshold || 0,

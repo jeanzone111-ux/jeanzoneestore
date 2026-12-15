@@ -16,6 +16,41 @@ interface PageProps {
   searchParams: Promise<{ duplicate?: string }>;
 }
 
+function buildDuplicatedProduct(original: Product): Product {
+  const cleanSlug = (original.slug || original.name)
+    .replace(/(-copy(-\d+)?)+$/gi, '')
+    .trim();
+  const baseSlug = slugify(cleanSlug);
+  const cleanName = original.name
+    .replace(/(\s*\(Copy\))+$/gi, '')
+    .trim();
+  const shortSuffix = Date.now().toString().slice(-4);
+  return {
+    ...original,
+    id: '',
+    slug: `${baseSlug}-copy-${shortSuffix}`,
+    sku: original.sku ? `${original.sku.replace(/(-copy)+$/gi, '')}-copy` : '',
+    name: `${cleanName} (Copy)`,
+    // Detach variant row IDs and clear hidden non-color variant images so
+    // duplicated size-only products never leak the source product's old image.
+    variants: (original.variants || []).map((v) => {
+      const hasColor = Boolean(v.color && v.color.trim());
+      return {
+        ...v,
+        id: '',
+        product_id: '',
+        image_url: hasColor ? v.image_url : undefined,
+        show_image_swatch: hasColor ? v.show_image_swatch : false,
+      };
+    }),
+    created_at: '',
+    updated_at: '',
+    meta_sync_status: 'pending' as const,
+    meta_sync_error: undefined,
+    meta_last_synced_at: undefined,
+  };
+}
+
 export default async function NewProductPage({ searchParams }: PageProps) {
   const { duplicate } = await searchParams;
 
@@ -31,27 +66,10 @@ export default async function NewProductPage({ searchParams }: PageProps) {
   if (duplicate) {
     const original = await getProductById(duplicate);
     if (original) {
-      const { id, created_at, updated_at, meta_sync_status, meta_sync_error, meta_last_synced_at, ...rest } = original;
-      const cleanSlug = (original.slug || original.name)
-        .replace(/(-copy(-\d+)?)+$/gi, '')
-        .trim();
-      const baseSlug = slugify(cleanSlug);
       const cleanName = original.name
         .replace(/(\s*\(Copy\))+$/gi, '')
         .trim();
-      const shortSuffix = Date.now().toString().slice(-4);
-      initialProduct = {
-        ...rest,
-        id: '',
-        slug: `${baseSlug}-copy-${shortSuffix}`,
-        sku: original.sku ? `${original.sku.replace(/(-copy)+$/gi, '')}-copy` : '',
-        name: `${cleanName} (Copy)`,
-        created_at: '',
-        updated_at: '',
-        meta_sync_status: 'pending' as const,
-        meta_sync_error: undefined,
-        meta_last_synced_at: undefined,
-      } as Product;
+      initialProduct = buildDuplicatedProduct(original);
       pageTitle = `Duplicate: ${cleanName}`;
       pageDesc = 'Review and save the duplicated product';
     }

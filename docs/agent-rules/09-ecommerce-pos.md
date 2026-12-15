@@ -93,3 +93,17 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
    - As defense-in-depth, `/api/revalidate` ignores `products` `UPDATE` payloads where only `META_ONLY_COLUMNS` (`meta_sync_status`, `meta_sync_error`, `meta_last_synced_at`, `updated_at`) changed, using `JSON.stringify` deep comparison for objects/arrays (never reference `!==`, which fails on `tags` / JSON columns).
 
 
+
+## RULE E5 — Shared cart links (identities only, live re-read, never silent replace)
+1. A shared cart link (`/cart?share=<token>`) may carry **only** `product_id` + `variant_id` + `modifier_ids[]` + `quantity`. Prices, discounts, customer data and PII must never travel in the link (token codec: `lib/cart/share-token.ts`).
+2. On open, the cart is rebuilt server-side against the **live** catalog (`app/api/cart/restore/route.ts` + `getProductsByIds`): current price, flash-sale discount, current stock, inactive/deleted products skipped and reported. Never trust the link for money or availability.
+3. Replacing a non-empty cart always asks first (toast action "Replace"); an empty cart is filled directly. A shared link must never wipe a visitor's own cart without consent.
+4. Both endpoints are rate-limited (`checkRateLimit`, RULE ABUSE2), `no-store`, and clamp: ≤50 lines, qty ≤99, token ≤8 KB, malformed → empty.
+5. One token format for every client — encoding lives in the API, not in components.
+
+## RULE E6 — Smart sticky checkout bar (cart step)
+1. Cart's sticky checkout bar (`components/store/cart-container/StickyCheckoutBar.tsx`) must sit at `bottom: var(--offset-cart-bar)` so it stays exactly one layer above the mobile bottom nav and clear of `env(safe-area-inset-bottom)`.
+2. It appears **only** when the in-page `#cart-primary-checkout` button has scrolled out of view (`IntersectionObserver`) — two checkout CTAs must never be visible at once. Missing target → bar shows immediately.
+3. Colours come from theme variables (`var(--secondary)` / `var(--accent)`), never hardcoded hex — clones inherit their palette automatically.
+4. `z-[var(--z-sticky-cta)]`, 44px targets, `active:scale-95`, and the page reserves `pb-28 md:pb-24` so the bar never covers content.
+5. Any new storefront sticky CTA follows the same offset/z-index tokens (RULE DS1) — no ad-hoc `bottom-0` bars.

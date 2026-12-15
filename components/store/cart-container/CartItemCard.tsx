@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Package, Minus, Plus, Trash2 } from '@/components/common/Icons';
 import { CartItem, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { getItemImageUrl } from '@/lib/utils/formatVariant';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import { toast } from 'sonner';
@@ -18,7 +19,7 @@ interface CartItemCardProps {
 }
 
 export default function CartItemCard({ item, compact = false, settings, removeItem, updateQuantity }: CartItemCardProps) {
-  const img = getPresetImageUrl(item.product.images?.find((i: { isPrimary?: boolean; url?: string }) => i.isPrimary)?.url || item.product.images?.[0]?.url || '', 'micro');
+  const img = getPresetImageUrl(getItemImageUrl(item) || '', 'micro');
   const parts: string[] = [];
   if (item.selected_variant?.color) parts.push(item.selected_variant.color);
   if (item.selected_variant?.size) parts.push(item.selected_variant.size);

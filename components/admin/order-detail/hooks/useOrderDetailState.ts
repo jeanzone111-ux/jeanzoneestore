@@ -1,31 +1,29 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { useRouter } from 'next/navigation';
 import { getAllProductsAdminAction } from '@/lib/services/products/actions';
 import { Order, Product } from '@/lib/types';
-import { mapOrderRow, OrderRow } from '@/components/admin/order-log/orderLogUtils';
 import { useOrderCustomerEditing } from './useOrderCustomerEditing';
 import { useOrderActions } from './useOrderActions';
 
 export function useOrderDetailState(initialOrder: Order) {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [order, setOrder] = useState<Order>(initialOrder);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isNavigatingOrder, setIsNavigatingOrder] = useState(false);
+  const [navDirection, setNavDirection] = useState<'prev' | 'next' | null>(null);
+  const navReqIdRef = useRef(0);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isEditingOrder, setIsEditingOrder] = useState(false);
 
   // Sync edit query param cleanly on client after mount (avoids React hydration mismatch #418)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const isEditParam = new URLSearchParams(window.location.search).get('edit') === 'true';
-      if (isEditParam) {
-        setIsEditingOrder(true);
-      }
+    if (typeof window === 'undefined') return;
+    const isEditParam = new URLSearchParams(window.location.search).get('edit') === 'true';
+    if (isEditParam) {
+      queueMicrotask(() => setIsEditingOrder(true));
     }
   }, []);
 
@@ -76,7 +74,7 @@ export function useOrderDetailState(initialOrder: Order) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.orderIds) && parsed.orderIds.length > 0) {
-          setActiveOrderIds(parsed.orderIds);
+          queueMicrotask(() => setActiveOrderIds(parsed.orderIds));
         }
         if (parsed.orders && typeof parsed.orders === 'object') {
           cachedOrdersMapRef.current = {
@@ -125,62 +123,53 @@ export function useOrderDetailState(initialOrder: Order) {
 
   // Prev = previous order in list (Left arrow ←, index - 1 / newer)
   // Next = next order in list (Right arrow →, index + 1 / older)
+  // At active list edges (first/last) or when outside active cache, fall back to
+  // server DB adjacency so Cancelled parcels & cross-page orders always navigate cleanly.
   const prevOrderId = isInActiveList
-    ? (activeIndex > 0 ? activeOrderIds[activeIndex - 1] : null)
+    ? (activeIndex > 0 ? activeOrderIds[activeIndex - 1] : dbPrevOrderId)
     : dbPrevOrderId;
 
   const nextOrderId = isInActiveList
-    ? (activeIndex >= 0 && activeIndex < activeOrderIds.length - 1 ? activeOrderIds[activeIndex + 1] : null)
+    ? (activeIndex >= 0 && activeIndex < activeOrderIds.length - 1 ? activeOrderIds[activeIndex + 1] : dbNextOrderId)
     : dbNextOrderId;
 
   const currentIndexDisplay = isInActiveList && activeOrderIds.length > 1
     ? `${activeIndex + 1} of ${activeOrderIds.length}`
     : null;
 
-  // 2. Fetch adjacent from DB ONLY if active filter list is absent / order is not in list
+  // 2. Same-origin API adjacent lookup whenever outside active list OR at list boundary
   useEffect(() => {
-    if (activeOrderIds.length > 0 && activeOrderIds.includes(order.id)) {
-      return; // Already resolved via active filter cache!
+    const needsBoundaryPrev = isInActiveList && activeIndex === 0;
+    const needsBoundaryNext = isInActiveList && activeIndex === activeOrderIds.length - 1;
+    if (isInActiveList && !needsBoundaryPrev && !needsBoundaryNext) {
+      return;
     }
 
     let isMounted = true;
     const fetchAdjacent = async () => {
-      const supabase = createClient();
-
-      const [prevResult, nextResult] = await Promise.all([
-        supabase
-          .from('orders')
-          .select('id, created_at')
-          .gt('created_at', order.created_at)
-          .is('deleted_at', null)
-          .not('status', 'in', '("trash","deleted")')
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from('orders')
-          .select('id, created_at')
-          .lt('created_at', order.created_at)
-          .is('deleted_at', null)
-          .not('status', 'in', '("trash","deleted")')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-
-      if (isMounted) {
-        setDbPrevOrderId(prevResult.data?.id ?? null);
-        setDbNextOrderId(nextResult.data?.id ?? null);
+      try {
+        const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}?adjacent=1`, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (!res.ok || !isMounted) return;
+        const data = (await res.json()) as { order?: Order; prevOrderId?: string | null; nextOrderId?: string | null };
+        if (!isMounted) return;
+        if (data.order) cachedOrdersMapRef.current[order.id] = data.order;
+        setDbPrevOrderId(data.prevOrderId ?? null);
+        setDbNextOrderId(data.nextOrderId ?? null);
+      } catch {
+        // Ignore network errors silently; keep previous state
       }
     };
 
-    fetchAdjacent();
+    void fetchAdjacent();
     return () => {
       isMounted = false;
     };
-  }, [order.id, order.created_at, activeOrderIds]);
+  }, [order.id, isInActiveList, activeIndex, activeOrderIds.length]);
 
-  // 3. Background Prefetch adjacent orders into cache so navigation/swiping is ALWAYS 0ms instant
+  // 3. Same-origin background prefetch of adjacent orders so Prev/Next is 0ms instant
   useEffect(() => {
     const idsToPrefetch: string[] = [];
     if (prevOrderId && !cachedOrdersMapRef.current[prevOrderId]) {
@@ -192,23 +181,23 @@ export function useOrderDetailState(initialOrder: Order) {
     if (idsToPrefetch.length === 0) return;
 
     let isMounted = true;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from('orders')
-          .select('*')
-          .in('id', idsToPrefetch);
-
-        if (isMounted && data && Array.isArray(data)) {
-          data.forEach(o => {
-            cachedOrdersMapRef.current[o.id] = o as Order;
+    Promise.all(
+      idsToPrefetch.map(async (id) => {
+        try {
+          const res = await fetch(`/api/admin/orders/${encodeURIComponent(id)}`, {
+            cache: 'no-store',
+            credentials: 'same-origin',
           });
+          if (!res.ok || !isMounted) return;
+          const data = (await res.json()) as { order?: Order };
+          if (isMounted && data.order) {
+            cachedOrdersMapRef.current[id] = data.order;
+          }
+        } catch {
+          // Ignore prefetch failure
         }
-      } catch {
-        // Ignore prefetch error
-      }
-    })();
+      })
+    );
 
     return () => {
       isMounted = false;
@@ -216,9 +205,10 @@ export function useOrderDetailState(initialOrder: Order) {
   }, [prevOrderId, nextOrderId]);
 
   // 4. Instant 0ms Order Navigation without full-page server roundtrip or ping-pong
-  const navigateToOrder = useCallback(async (targetId: string | null) => {
+  const navigateToOrder = useCallback(async (targetId: string | null, dir: 'prev' | 'next' | null = null) => {
     if (!targetId || targetId === currentOrderIdRef.current) return;
 
+    const reqId = ++navReqIdRef.current;
     hasNavigatedRef.current = true;
     currentOrderIdRef.current = targetId;
 
@@ -226,6 +216,7 @@ export function useOrderDetailState(initialOrder: Order) {
     setIsDropdownOpen(false);
     setIsFulfillDropdownOpen(false);
     setIsEditingOrder(false);
+    setNavDirection(dir);
     setIsNavigatingOrder(true);
 
     // Scroll to top of order detail smoothly
@@ -237,14 +228,18 @@ export function useOrderDetailState(initialOrder: Order) {
     }
 
     const applyOrder = (target: Order) => {
+      if (reqId !== navReqIdRef.current) return;
       setOrder(target);
       currentOrderIdRef.current = target.id;
       const newUrl = `/admin/orders/detail?id=${target.id}`;
       // Update browser address bar and history WITHOUT triggering Next.js server roundtrip
       window.history.replaceState({ orderId: target.id }, '', newUrl);
       setTimeout(() => {
-        setIsNavigatingOrder(false);
-      }, 50);
+        if (reqId === navReqIdRef.current) {
+          setIsNavigatingOrder(false);
+          setNavDirection(null);
+        }
+      }, 60);
     };
 
     // Check in-memory cache first (0ms instant)
@@ -269,36 +264,42 @@ export function useOrderDetailState(initialOrder: Order) {
       return;
     }
 
-    // Fast client-side Supabase fetch (50ms instead of full Next.js page re-fetch)
+    // Fast same-origin API fetch (works reliably even on slow Pakistan ISPs)
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('id', targetId)
-        .single();
-
-      if (data && !error) {
-        const fetched = mapOrderRow(data as unknown as OrderRow);
-        cachedOrdersMapRef.current[targetId] = fetched;
-        applyOrder(fetched);
-        return;
+      const res = await fetch(`/api/admin/orders/${encodeURIComponent(targetId)}?adjacent=1`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { order?: Order; prevOrderId?: string | null; nextOrderId?: string | null };
+        if (reqId !== navReqIdRef.current) return;
+        if (data.order) {
+          cachedOrdersMapRef.current[targetId] = data.order;
+          setDbPrevOrderId(data.prevOrderId ?? null);
+          setDbNextOrderId(data.nextOrderId ?? null);
+          applyOrder(data.order);
+          return;
+        }
       }
     } catch {}
 
-    // Fallback: router.push if client fetch failed
+    // Fallback: router.push if API fetch failed
+    if (reqId !== navReqIdRef.current) return;
     router.push(`/admin/orders/detail?id=${targetId}`);
     setTimeout(() => {
-      setIsNavigatingOrder(false);
-    }, 200);
+      if (reqId === navReqIdRef.current) {
+        setIsNavigatingOrder(false);
+        setNavDirection(null);
+      }
+    }, 300);
   }, [router]);
 
   const handleNavigatePrev = useCallback(() => {
-    if (prevOrderId) navigateToOrder(prevOrderId);
+    if (prevOrderId) navigateToOrder(prevOrderId, 'prev');
   }, [prevOrderId, navigateToOrder]);
 
   const handleNavigateNext = useCallback(() => {
-    if (nextOrderId) navigateToOrder(nextOrderId);
+    if (nextOrderId) navigateToOrder(nextOrderId, 'next');
   }, [nextOrderId, navigateToOrder]);
 
   // Handle URL change or browser popstate (e.g. user taps browser Back/Forward)
@@ -460,6 +461,7 @@ export function useOrderDetailState(initialOrder: Order) {
     order, setOrder,
     isUpdating,
     isNavigatingOrder,
+    navDirection,
     isDropdownOpen, setIsDropdownOpen,
     isEditingOrder, setIsEditingOrder,
     handleOpenEditOrder,

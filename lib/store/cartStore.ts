@@ -13,6 +13,8 @@ interface CartStore {
   addItem: (product: Product, variant?: ProductVariant, modifiers?: ProductModifier[], qty?: number) => boolean;
   removeItem: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, quantity: number) => void;
+  /** Replace the whole cart (shared-cart link, cart import). */
+  replaceItems: (items: CartItem[]) => void;
   clearCart: () => void;
   totalItems: () => number;
   totalPrice: () => number;
@@ -140,6 +142,13 @@ export const useCartStore = create<CartStore>()(
           };
         });
       },
+
+      replaceItems: (items) =>
+        set({
+          items,
+          cartCreatedAt: items.length > 0 ? new Date().toISOString() : null,
+          appliedCoupon: null,
+        }),
 
       clearCart: () => set({ items: [], cartCreatedAt: null, appliedCoupon: null }),
       totalItems: () => get().items.reduce((sum, i) => sum + i.quantity, 0),

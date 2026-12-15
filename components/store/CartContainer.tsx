@@ -17,6 +17,9 @@ import {
   useCartContainerState,
 } from './cart-container';
 import CartRecommendations from './cart-container/CartRecommendations';
+import ShareCartButton from './cart-container/ShareCartButton';
+import StickyCheckoutBar from './cart-container/StickyCheckoutBar';
+import { useSharedCartRestore } from './cart-container/hooks/useSharedCartRestore';
 import { Product } from '@/lib/types';
 
 // Lazy-load step-specific views so their CSS/JS only loads when that step is
@@ -90,10 +93,25 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
     router,
   } = useCartContainerState(settings, initialCustomer);
 
-  const [mounted, setMounted] = React.useState(false);
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+
+  // Shared-cart link (`/cart?share=…`) → rebuild this cart from the live catalog.
+  const { isRestoring } = useSharedCartRestore();
+
+  const shareLines = React.useMemo(
+    () =>
+      items.map((item) => ({
+        product_id: item.product.id,
+        variant_id: item.selected_variant?.id ?? null,
+        modifier_ids: (item.selected_modifiers || []).map((m) => m.id),
+        quantity: item.quantity,
+      })),
+    [items]
+  );
 
   if (placedOrder || view === 'success') {
     if (placedOrder) {
@@ -119,6 +137,16 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
     );
   }
 
+  // Opening a shared link: hold the empty state until the cart is rebuilt.
+  if (isRestoring && items.length === 0) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
+        <div className="h-8 w-8 rounded-full border-2 border-[#EA580C] border-t-transparent animate-spin" />
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Loading shared cart…</p>
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
@@ -137,7 +165,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
   if (view === 'cart') {
     return (
       <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 pb-28 md:pb-24 space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-800">
             <div className="flex items-center justify-between w-full sm:w-auto">
@@ -181,6 +209,8 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
                   Cart <span className="text-gray-400 font-semibold text-sm">({itemCount})</span>
                 </h1>
               </div>
+
+              <ShareCartButton lines={shareLines} />
 
               {isFeatureEnabled(settings, 'cart_timer') && timeLeftStr && (
                 <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
@@ -291,6 +321,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
 
               <button
                 type="button"
+                id="cart-primary-checkout"
                 onClick={() => setView('checkout')}
                 className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1a1a2e] text-white hover:bg-[#e94560] active:scale-98 px-5 py-4.5 text-base font-black transition-all duration-200 shadow-xl shadow-gray-900/10 cursor-pointer group"
               >
@@ -312,6 +343,15 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
             fallbackProducts={fallbackProducts}
           />
         </div>
+
+        <StickyCheckoutBar
+          total={summaryProps.finalTotal}
+          itemCount={itemCount}
+          currencySymbol={settings.currency_symbol}
+          lines={shareLines}
+          onCheckout={() => setView('checkout')}
+          watchId="cart-primary-checkout"
+        />
       </div>
     );
   }

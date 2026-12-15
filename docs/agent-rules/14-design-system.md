@@ -479,6 +479,15 @@ Verified 2026-10. Across all stores (TotVogue, Zaynahs, MiniMahal, LittleMister,
      - 3 lines: `min-h-[45px] sm:min-h-[50px]`
    - Never hardcode arbitrary heights (such as `min-h-[28px]`, which is too short for 2 lines and causes vertical compression or line-cut jitter).
 
+## RULE DS27 — Global Instant Tap Reaction, Skeleton & Loading State Mandate (UX-FEEDBACK1 — MANDATORY EVERYWHERE OLD & NEW)
+Applies permanently to **ALL** existing and future UI across both Storefront and Admin:
+1. **Zero Dead Clicks (<16ms visual reaction everywhere):**
+   - Every clickable element (`button`, `a[href]`, `[role="button"]`, product/order/cart rows, filter chips, variant swatches, tabs, wishlist/like icons, Prev/Next buttons) MUST immediately react on pointer press/tap (tactile `scale(0.97)` + brief highlight/blink reaction like Facebook Like/button reactions — enforced globally via `app/globals.css` & `NavigationProgress.tsx`, plus per-action micro-animations where appropriate).
+2. **Explicit Async & Navigation Feedback (Never Look Stuck on Slow Networks):**
+   - Any action hitting a network request or route transition (opening an Order, Next/Prev order switching, opening Product Detail, lazy-loading Quick View, updating status/payment/fulfillment, saving settings/products, submitting forms, pagination) MUST immediately display an active visual state (`NavigationProgress` top bar, spinner on the clicked row/button, `opacity`/pulse transition, disabled+spinner state, or skeleton loader) until completion.
+3. **Mandatory Skeletons (`loading.tsx` + Dynamic Modal Fallbacks):**
+   - Every dynamic detail/catalog route (including `/admin/orders/detail`) and every `next/dynamic` modal (including `QuickViewModal` via shared `QuickViewSkeleton.tsx`) MUST render a real visual skeleton fallback instead of `null` or freezing the old view.
+
 
 
 
