@@ -421,9 +421,11 @@ export async function revalidateProduct(
     revalidateTag('categories');
     revalidateTag('homepage');
     revalidateTag('reviews');
+    revalidateTag('meta-catalog');
 
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/api/meta/catalog.xml');
     if (action !== 'DELETED') {
       revalidatePath(`/product/${slug}`);
     }
@@ -440,7 +442,7 @@ export async function revalidateProduct(
     const siteUrl = await resolveSiteUrl();
     const productUrl = `${siteUrl}/product/${slug}`;
 
-    const purgeUrls = [productUrl, `${siteUrl}/`, `${siteUrl}/shop`];
+    const purgeUrls = [productUrl, `${siteUrl}/`, `${siteUrl}/shop`, `${siteUrl}/api/meta/catalog.xml`];
     if (resolvedCategorySlugs.length > 0) {
       for (const cat of resolvedCategorySlugs) {
         if (cat) purgeUrls.push(`${siteUrl}/category/${cat}`);
@@ -450,7 +452,7 @@ export async function revalidateProduct(
     // 2. Wipe R2 cache & Cloudflare targeted purge SECOND (Next.js is already fresh)
     await purgeR2IncrementalCache();
     await purgeCloudflareTargeted({
-      tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage'],
+      tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage', 'meta-catalog'],
       urls: purgeUrls,
     });
 
@@ -460,7 +462,7 @@ export async function revalidateProduct(
     await revalidateAfterResponse(async () => {
       await new Promise((resolve) => setTimeout(resolve, 3500));
       await purgeCloudflareTargeted({
-        tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage'],
+        tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage', 'meta-catalog'],
         urls: purgeUrls,
       });
     });
@@ -493,15 +495,17 @@ export async function revalidateAllProducts() {
     revalidateTag('products');
     revalidateTag('homepage');
     revalidateTag('reviews');
+    revalidateTag('meta-catalog');
 
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/api/meta/catalog.xml');
 
     const siteUrl = await resolveSiteUrl();
     await purgeR2IncrementalCache();
     await purgeCloudflareTargeted({
-      tags: ['products', 'homepage', 'shop'],
-      urls: [`${siteUrl}/`, `${siteUrl}/shop`],
+      tags: ['products', 'homepage', 'shop', 'meta-catalog'],
+      urls: [`${siteUrl}/`, `${siteUrl}/shop`, `${siteUrl}/api/meta/catalog.xml`],
     });
     console.log('[revalidate] All product tags refreshed via targeted CF purge');
   } catch (error) {
@@ -552,9 +556,11 @@ export async function revalidateCategory(slug: string, action: 'UPDATED' | 'DELE
     revalidateTag(`category-${slug}`);
     revalidateTag('categories');
     revalidateTag('products');
+    revalidateTag('meta-catalog');
 
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/api/meta/catalog.xml');
     revalidatePath('/admin', 'layout');
     if (action !== 'DELETED') revalidatePath(`/category/${slug}`);
 
@@ -564,16 +570,16 @@ export async function revalidateCategory(slug: string, action: 'UPDATED' | 'DELE
     // 2. Cloudflare targeted purge SECOND (with R2 cache wipe)
     await purgeR2IncrementalCache();
     await purgeCloudflareTargeted({
-      tags: ['category', 'categories', `category-${slug}`],
-      urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`],
+      tags: ['category', 'categories', `category-${slug}`, 'meta-catalog'],
+      urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`, `${siteUrl}/api/meta/catalog.xml`],
     });
 
     // 3. Delayed follow-up purge for SWR re-cached responses
     await revalidateAfterResponse(async () => {
       await new Promise((resolve) => setTimeout(resolve, 3500));
       await purgeCloudflareTargeted({
-        tags: ['category', 'categories', `category-${slug}`],
-        urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`],
+        tags: ['category', 'categories', `category-${slug}`, 'meta-catalog'],
+        urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`, `${siteUrl}/api/meta/catalog.xml`],
       });
     });
 
@@ -696,9 +702,11 @@ export async function revalidateSettings() {
     revalidateTag('banners');
     revalidateTag('verticals');
     revalidateTag('collections');
+    revalidateTag('meta-catalog');
 
     // Revalidate the entire site (including layout metadata, favicon, titles)
     revalidatePath('/', 'layout');
+    revalidatePath('/api/meta/catalog.xml');
     revalidatePath('/admin', 'layout');
 
     await purgeCloudflareEverything();

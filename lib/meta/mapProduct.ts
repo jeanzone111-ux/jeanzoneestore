@@ -31,7 +31,12 @@ function cleanDescription(htmlText: string, siteUrl: string): string {
  */
 function cleanImageUrl(url: string, siteUrl: string): string {
   if (!url) return '';
-  return cleanLocalhostUrls(url, siteUrl);
+  const cleaned = cleanLocalhostUrls(url, siteUrl).trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('/')) {
+    return `${siteUrl.replace(/\/+$/, '')}${cleaned}`;
+  }
+  return cleaned;
 }
 
 /**
@@ -114,7 +119,7 @@ export function mapProductToMeta(
   }
 
   // 2. Resolve Site URL and Brand Name fallbacks
-  let siteUrl = getClientSiteUrl(settings);
+  const siteUrl = getClientSiteUrl(settings);
   
   const brandName = settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Your Store';
   const currency = settings.currency || 'PKR';
@@ -125,7 +130,9 @@ export function mapProductToMeta(
 
   const additionalImages = product.images
     .filter(img => img.url !== rawPrimaryUrl)
-    .map(img => cleanImageUrl(img.url, siteUrl));
+    .map(img => cleanImageUrl(img.url, siteUrl))
+    .filter(Boolean)
+    .slice(0, 10);
   
   // Resolve standard Meta category path
   const categoryPath = (product.category_id && categoryMap[product.category_id]) || 'Apparel & Accessories > Clothing';
@@ -160,8 +167,10 @@ export function mapProductToMeta(
         ? `${product.name} - ${variantNameParts.join(', ')}`
         : product.name;
 
-      const activePrice = v.price || product.price;
-      const comparePrice = v.compare_price || product.compare_price;
+      const activePrice = (v.price !== undefined && v.price !== null && Number(v.price) > 0) ? v.price : product.price;
+      const comparePrice = (v.compare_price !== undefined && v.compare_price !== null && Number(v.compare_price) > 0)
+        ? v.compare_price
+        : product.compare_price;
 
       // Sale price calculations: regular price goes to 'price', discounted active goes to 'sale_price'
       let finalPrice = `${activePrice} ${currency}`;
@@ -173,6 +182,8 @@ export function mapProductToMeta(
       }
 
       const variantImageUrl = v.image_url ? cleanImageUrl(v.image_url, siteUrl) : primaryImage;
+      const isInStock = Boolean(product.is_service) || v.stock > 0;
+      const safeInventory = product.is_service ? Math.max(1, v.stock) : Math.max(0, v.stock);
 
       return {
         id: v.id,
@@ -182,7 +193,7 @@ export function mapProductToMeta(
         price: finalPrice,
         sale_price: salePrice,
         currency: currency,
-        availability: v.stock > 0 ? 'in stock' : 'out of stock',
+        availability: isInStock ? 'in stock' : 'out of stock',
         condition: 'new',
         link: `${siteUrl}/product/${product.slug}`,
         image_link: variantImageUrl,
@@ -190,7 +201,7 @@ export function mapProductToMeta(
         brand: brandName,
         category: categoryPath,
         google_product_category: categoryPath,
-        inventory: v.stock,
+        inventory: safeInventory,
         color: v.color || undefined,
         size: v.size || undefined,
         material: v.material || undefined,
@@ -212,6 +223,9 @@ export function mapProductToMeta(
     salePrice = `${activePrice} ${currency}`;
   }
 
+  const isSimpleInStock = Boolean(product.is_service) || product.stock > 0;
+  const safeSimpleInventory = product.is_service ? Math.max(1, product.stock) : Math.max(0, product.stock);
+
   return [{
     id: product.id,
     title: product.name,
@@ -219,7 +233,7 @@ export function mapProductToMeta(
     price: finalPrice,
     sale_price: salePrice,
     currency: currency,
-    availability: product.stock > 0 ? 'in stock' : 'out of stock',
+    availability: isSimpleInStock ? 'in stock' : 'out of stock',
     condition: 'new',
     link: `${siteUrl}/product/${product.slug}`,
     image_link: primaryImage,
@@ -227,7 +241,7 @@ export function mapProductToMeta(
     brand: brandName,
     category: categoryPath,
     google_product_category: categoryPath,
-    inventory: product.stock,
+    inventory: safeSimpleInventory,
     gender,
     age_group: ageGroup,
   }];

@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { unstable_cache } from 'next/cache';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getSettings } from '@/lib/services/settings';
 import { generateMetaCatalogXml } from '@/lib/meta/catalogXml';
 import type { Product, ProductImage, ProductVariant } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+
+const PAGE_SIZE = 1000;
+const MAX_CATALOG_PRODUCTS = 5000;
 
 interface RawImageRow {
   id: string;
@@ -32,27 +37,32 @@ interface RawVariantRow {
   sort_order?: number | null;
 }
 
-export async function GET(req: NextRequest) {
-  try {
-    const settings = await getSettings();
+interface RawCatalogProductRow {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  price: number | string | null;
+  compare_price: number | string | null;
+  category_id: string | null;
+  stock: number | null;
+  has_variants: boolean | null;
+  is_service: boolean | null;
+  is_featured: boolean | null;
+  is_active: boolean | null;
+  tags: string[] | null;
+  created_at: string | null;
+  updated_at: string | null;
+  product_images: unknown;
+  product_variants: unknown;
+}
 
-    // Dynamic URL resolution: prefer store_url or NEXT_PUBLIC_SITE_URL, fallback to request origin (RULE MD1 & E2)
-    const siteUrl = settings?.store_url?.replace(/\/+$/, '') ||
-      process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '') ||
-      req.nextUrl.origin;
+async function fetchAllCatalogProducts(): Promise<RawCatalogProductRow[]> {
+  const allRows: RawCatalogProductRow[] = [];
 
-    // Fetch meta category mappings directly via supabaseAdmin (no cookies/headers)
-    const { data: mappingsList } = await supabaseAdmin
-      .from('meta_category_mapping')
-      .select('store_category_id, meta_category');
-
-    const categoryMap: Record<string, string> = {};
-    (mappingsList || []).forEach((m) => {
-      categoryMap[m.store_category_id] = m.meta_category;
-    });
-
-    // Query all active products with images and variants
-    const { data: dbProducts, error: prodErr } = await supabaseAdmin
+  for (let from = 0; from < MAX_CATALOG_PRODUCTS; from += PAGE_SIZE) {
+    const to = from + PAGE_SIZE - 1;
+    const { data, error } = await supabaseAdmin
       .from('products')
       .select(`
         id,
@@ -96,77 +106,132 @@ export async function GET(req: NextRequest) {
         )
       `)
       .is('deleted_at', null)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false })
+      .range(from, to);
 
-    if (prodErr) {
-      console.error('[MetaCatalogXml API] Database query error:', prodErr);
-      return new NextResponse('Internal server error fetching products', { status: 500 });
+    if (error) {
+      throw error;
     }
 
-    const domain = siteUrl || req.nextUrl.origin;
+    const batch = (data ?? []) as unknown as RawCatalogProductRow[];
+    allRows.push(...batch);
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+  }
 
-    const formattedProducts: Product[] = (dbProducts || []).map((p) => {
-      const rawImgs = Array.isArray(p.product_images) ? (p.product_images as unknown as RawImageRow[]) : [];
-      const images: ProductImage[] = rawImgs.map((img) => ({
-        id: img.id,
-        product_id: p.id,
-        url: img.url,
-        alt: img.alt || undefined,
-        sort_order: img.sort_order ?? 0,
-        is_primary: Boolean(img.is_primary),
-        created_at: img.created_at || new Date().toISOString(),
-      }));
+  return allRows;
+}
 
-      const rawVariants = Array.isArray(p.product_variants) ? (p.product_variants as unknown as RawVariantRow[]) : [];
-      const variants: ProductVariant[] = rawVariants.map((v) => ({
-        id: v.id,
-        product_id: p.id,
-        color: v.color || undefined,
-        size: v.size || undefined,
-        material: v.material || undefined,
-        custom_option: v.custom_option || undefined,
-        custom_value: v.custom_value || undefined,
-        price: v.price !== null && v.price !== undefined ? Number(v.price) : undefined,
-        compare_price: v.compare_price !== null && v.compare_price !== undefined ? Number(v.compare_price) : undefined,
-        stock: v.stock ?? 0,
-        sku: v.sku || undefined,
-        image_url: v.image_url || undefined,
-        active: v.active !== false,
-        sort_order: v.sort_order ?? 0,
-      }));
+async function buildMetaCatalogXmlGzB64(originFallback: string): Promise<string> {
+  const [settings, mappingsRes, dbProducts] = await Promise.all([
+    getSettings(),
+    supabaseAdmin
+      .from('meta_category_mapping')
+      .select('store_category_id, meta_category'),
+    fetchAllCatalogProducts(),
+  ]);
 
-      return {
-        id: p.id,
-        name: p.name,
-        slug: p.slug,
-        description: p.description || '',
-        price: Number(p.price || 0),
-        compare_price: p.compare_price ? Number(p.compare_price) : undefined,
-        category_id: p.category_id || undefined,
-        stock: p.stock ?? 0,
-        has_variants: Boolean(p.has_variants),
-        is_service: Boolean(p.is_service),
-        is_featured: Boolean(p.is_featured),
-        is_active: Boolean(p.is_active ?? true),
-        enable_swatches: false,
-        show_swatches_on_archive: false,
-        tags: p.tags || [],
-        images,
-        variants,
-        modifiers: [],
-        created_at: p.created_at || new Date().toISOString(),
-        updated_at: p.updated_at || new Date().toISOString(),
-      };
-    });
+  // Dynamic URL resolution: prefer store_url or NEXT_PUBLIC_SITE_URL, fallback to request origin (RULE MD1 & E2)
+  const siteUrl =
+    settings?.store_url?.replace(/\/+$/, '') ||
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '') ||
+    originFallback;
 
-    const xml = generateMetaCatalogXml(formattedProducts, settings, categoryMap, domain);
+  const categoryMap: Record<string, string> = {};
+  (mappingsRes.data || []).forEach((m) => {
+    categoryMap[m.store_category_id] = m.meta_category;
+  });
 
-    return new NextResponse(xml, {
+  const formattedProducts: Product[] = dbProducts.map((p) => {
+    const rawImgs = Array.isArray(p.product_images) ? (p.product_images as RawImageRow[]) : [];
+    const images: ProductImage[] = rawImgs.map((img) => ({
+      id: img.id,
+      product_id: p.id,
+      url: img.url,
+      alt: img.alt || undefined,
+      sort_order: img.sort_order ?? 0,
+      is_primary: Boolean(img.is_primary),
+      created_at: img.created_at || new Date().toISOString(),
+    }));
+
+    const rawVariants = Array.isArray(p.product_variants) ? (p.product_variants as RawVariantRow[]) : [];
+    const variants: ProductVariant[] = rawVariants.map((v) => ({
+      id: v.id,
+      product_id: p.id,
+      color: v.color || undefined,
+      size: v.size || undefined,
+      material: v.material || undefined,
+      custom_option: v.custom_option || undefined,
+      custom_value: v.custom_value || undefined,
+      price: v.price !== null && v.price !== undefined ? Number(v.price) : undefined,
+      compare_price: v.compare_price !== null && v.compare_price !== undefined ? Number(v.compare_price) : undefined,
+      stock: v.stock ?? 0,
+      sku: v.sku || undefined,
+      image_url: v.image_url || undefined,
+      active: v.active !== false,
+      sort_order: v.sort_order ?? 0,
+    }));
+
+    return {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      description: p.description || '',
+      price: Number(p.price || 0),
+      compare_price: p.compare_price ? Number(p.compare_price) : undefined,
+      category_id: p.category_id || undefined,
+      stock: p.stock ?? 0,
+      has_variants: Boolean(p.has_variants),
+      is_service: Boolean(p.is_service),
+      is_featured: Boolean(p.is_featured),
+      is_active: Boolean(p.is_active ?? true),
+      enable_swatches: false,
+      show_swatches_on_archive: false,
+      tags: p.tags || [],
+      images,
+      variants,
+      modifiers: [],
+      created_at: p.created_at || new Date().toISOString(),
+      updated_at: p.updated_at || new Date().toISOString(),
+    };
+  });
+
+  const xml = generateMetaCatalogXml(formattedProducts, settings, categoryMap, siteUrl);
+  // Compress before storing in Next.js Data Cache so large multi-variant feeds stay well below the 2MB limit.
+  return gzipSync(Buffer.from(xml, 'utf8'), { level: 6 }).toString('base64');
+}
+
+function getCachedMetaCatalogXmlGzB64(originFallback: string): Promise<string> {
+  const cachedFn = unstable_cache(
+    async () => buildMetaCatalogXmlGzB64(originFallback),
+    ['meta-catalog-xml-v1', originFallback],
+    {
+      revalidate: 300,
+      tags: ['products', 'categories', 'settings', 'meta-catalog'],
+    }
+  );
+  return cachedFn();
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const originFallback =
+      process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '') ||
+      req.nextUrl.origin;
+
+    const gzB64 = await getCachedMetaCatalogXmlGzB64(originFallback);
+    const xmlBuffer = gunzipSync(Buffer.from(gzB64, 'base64'));
+
+    return new NextResponse(xmlBuffer, {
       status: 200,
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
-        'CDN-Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60',
+        'CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60',
+        'Vary': 'Accept-Encoding',
         'X-Content-Type-Options': 'nosniff',
       },
     });
