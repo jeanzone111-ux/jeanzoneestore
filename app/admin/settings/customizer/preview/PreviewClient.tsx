@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { HomepageSection, StoreSettings, Product, Category, Review, Collection } from '@/lib/types';
 import StoreFront from '@/components/store/StoreFront';
 import Navbar from '@/components/common/Navbar';
@@ -285,7 +285,9 @@ export default function PreviewClient({
       />
       <FloatingContacts settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
-      <SeasonalEffectsLayer config={settings.seasonal_effects} ignoreSchedule />
+      <Suspense fallback={null}>
+        <SeasonalEffectsLayer config={settings.seasonal_effects} ignoreSchedule />
+      </Suspense>
     </div>
   );
 }

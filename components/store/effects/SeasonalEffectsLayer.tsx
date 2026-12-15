@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { normalizeSeasonalEffectsConfig } from '@/lib/effects/config';
 import { resolveLiveEffect } from '@/lib/effects/status';
 import { SeasonalEffectCanvas } from './SeasonalEffectCanvas';
@@ -29,10 +29,14 @@ export function SeasonalEffectsLayer({ config, ignoreSchedule = false }: Seasona
   const now = useScheduleNow();
   const reducedMotion = usePrefersReducedMotion();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const effectId = now === null || reducedMotion ? null : resolveLiveEffect(normalized, now, ignoreSchedule);
-  // Checkout stays distraction-free (and never mounts the engine).
-  if (!effectId || pathname?.startsWith('/checkout')) return null;
+  // Checkout stays distraction-free (and never mounts the engine). The real
+  // checkout form lives at /cart?step=checkout (app/(store)/checkout redirects
+  // there), so the step query is part of the check.
+  const inCheckout = pathname?.startsWith('/checkout') || (pathname === '/cart' && searchParams.get('step') === 'checkout');
+  if (!effectId || inCheckout) return null;
 
   const settings = normalized.effects[effectId];
 

@@ -46,7 +46,9 @@ export default async function StoreLayout({
       />
       <FloatingContacts settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
-      <SeasonalEffectsLayer config={settings.seasonal_effects} />
+      <Suspense fallback={null}>
+        <SeasonalEffectsLayer config={settings.seasonal_effects} />
+      </Suspense>
     </div>
   );
 }

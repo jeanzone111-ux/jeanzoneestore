@@ -61,9 +61,18 @@ Single JSONB column `store_settings.seasonal_effects`:
 * Auto-lite: FPS sampled every 30 frames; below 48 FPS density drops 20% per
   block down to 35%, above 57 FPS it recovers 5% per block.
 * Pauses on tab hidden / canvas off-screen; respects `prefers-reduced-motion`.
-* Skipped on `/checkout`.
+* Skipped on checkout: `/checkout` and the real form at `/cart?step=checkout`
+  (the checkout page redirects there) — no overlay, engine never imported.
 * Canvas is fixed, `pointer-events: none`, `z-index: 50` — under header (100),
   drawers (999) and modals (1000).
+* Sizing: the engine measures the real viewport **before** creating any
+  particle and defers the pool while the size is 0. The initial pool is
+  stratified across the full width and pre-rolled one screen, so falling
+  effects cover the whole viewport from the first frame (rising effects are
+  mirrored from the bottom). Respawns, density changes and the initial fill all
+  go through one `spawn()`; resize/zoom/orientation rescale existing particles
+  proportionally instead of re-clumping, and the canvas re-measures after
+  hydration, route changes, bfcache restore and hidden-tab return.
 
 ## Caching
 
