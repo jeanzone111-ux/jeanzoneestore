@@ -43,3 +43,18 @@ export function getSharedTitleClampClass(limit?: string | number): string {
       return 'title-clamp-2 line-clamp-2 min-h-[30px] sm:min-h-[33px]';
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Header ghost buttons (SSOT-UI1) — borderless page-header actions such as
+ * "Share cart" / "Clear cart".
+ *
+ * Spec (cart header, all widths): 44px tap row on phones with a 40×40 visible
+ * hover/press surface, 36px quiet ghost button with a text label from md up.
+ * The icon button (`HEADER_GHOST_ICON_CLASS`) owns the pressed state so the tap
+ * area can stay 44px while the visible pill stays 40px.
+ * ------------------------------------------------------------------------- */
+export const HEADER_GHOST_BTN_CLASS =
+  'group inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl text-slate-600 transition-colors select-none cursor-pointer hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:text-white md:h-9 md:px-3';
+
+export const HEADER_GHOST_ICON_CLASS =
+  'grid h-10 w-10 place-items-center rounded-xl transition-all duration-200 group-hover:bg-slate-100 group-active:scale-95 group-active:bg-slate-100 motion-reduce:group-active:scale-100 dark:group-hover:bg-white/10 dark:group-active:bg-white/10';

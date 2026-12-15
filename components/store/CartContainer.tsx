@@ -2,10 +2,7 @@
 
 import React from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
-import {
-  ChevronLeft, Trash2, ShoppingCart, Truck, Lock, ArrowRight, Clock
-} from '@/components/common/Icons';
+import { Truck, Lock, ArrowRight } from '@/components/common/Icons';
 import { StoreSettings } from '@/lib/types';
 import { isFeatureEnabled } from '@/lib/features/premium';
 import { formatPrice } from '@/lib/utils/whatsapp';
@@ -17,7 +14,7 @@ import {
   useCartContainerState,
 } from './cart-container';
 import CartRecommendations from './cart-container/CartRecommendations';
-import ShareCartButton from './cart-container/ShareCartButton';
+import CartHeader from './cart-container/CartHeader';
 import StickyCheckoutBar from './cart-container/StickyCheckoutBar';
 import { useSharedCartRestore } from './cart-container/hooks/useSharedCartRestore';
 import { Product } from '@/lib/types';
@@ -102,6 +99,18 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
   // Shared-cart link (`/cart?share=…`) → rebuild this cart from the live catalog.
   const { isRestoring } = useSharedCartRestore();
 
+  // Two-step clear: first tap arms the button, second tap clears (unchanged logic,
+  // now shared by the mobile and desktop controls via the single CartHeader).
+  const handleClearClick = React.useCallback(() => {
+    if (isConfirmingClear) {
+      clearCart();
+      toast.success('Cart cleared');
+      setIsConfirmingClear(false);
+      return;
+    }
+    setIsConfirmingClear(true);
+  }, [isConfirmingClear, clearCart, setIsConfirmingClear]);
+
   const shareLines = React.useMemo(
     () =>
       items.map((item) => ({
@@ -166,89 +175,15 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
     return (
       <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 pb-28 md:pb-24 space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-800">
-            <div className="flex items-center justify-between w-full sm:w-auto">
-              <Link
-                href="/"
-                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-[#e94560] transition-colors whitespace-nowrap min-h-[44px] px-2 -ml-2 select-none"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Continue Shopping</span>
-                <span className="sm:hidden">Back</span>
-              </Link>
-
-              <div className="sm:hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isConfirmingClear) {
-                      clearCart();
-                      toast.success('Cart cleared');
-                      setIsConfirmingClear(false);
-                    } else {
-                      setIsConfirmingClear(true);
-                    }
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all duration-200 min-h-[44px] select-none cursor-pointer border ${
-                    isConfirmingClear
-                      ? 'bg-rose-500 border-rose-500 text-white shadow-lg shadow-rose-500/20 scale-105 active:scale-95'
-                      : 'bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:text-[#e94560] hover:border-[#e94560]/30 dark:hover:border-[#e94560]/30 active:scale-95'
-                  }`}
-                >
-                  <Trash2 className={`h-3.5 w-3.5 transition-transform ${isConfirmingClear ? 'animate-bounce text-white' : ''}`} />
-                  <span>{isConfirmingClear ? 'Tap to Confirm' : 'Clear'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="h-5 w-5 text-[#e94560]" />
-                <h1 className="text-xl sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                  Cart <span className="text-gray-400 font-semibold text-sm">({itemCount})</span>
-                </h1>
-              </div>
-
-              <ShareCartButton lines={shareLines} />
-
-              {isFeatureEnabled(settings, 'cart_timer') && timeLeftStr && (
-                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                  isTimerExpired
-                    ? 'text-rose-500 bg-rose-500/10 dark:text-rose-400/90'
-                    : 'text-amber-600 bg-amber-500/10 dark:text-amber-400/90'
-                }`}>
-                  <Clock className="w-3.5 h-3.5 shrink-0 animate-pulse" />
-                  <span>
-                    {isTimerExpired ? "Reservation expired!" : `Reserved for ${timeLeftStr}`}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="hidden sm:block">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isConfirmingClear) {
-                    clearCart();
-                    toast.success('Cart cleared');
-                    setIsConfirmingClear(false);
-                  } else {
-                    setIsConfirmingClear(true);
-                  }
-                }}
-                className={`px-3.5 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all duration-200 min-h-[44px] select-none cursor-pointer border ${
-                  isConfirmingClear
-                    ? 'bg-rose-500 border-rose-500 text-white shadow-lg shadow-rose-500/20 scale-105 active:scale-95'
-                    : 'bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:text-[#e94560] hover:border-[#e94560]/30 dark:hover:border-[#e94560]/30 active:scale-95'
-                }`}
-              >
-                <Trash2 className={`h-3.5 w-3.5 transition-transform ${isConfirmingClear ? 'animate-bounce text-white' : ''}`} />
-                <span>{isConfirmingClear ? 'Confirm Clear?' : 'Clear'}</span>
-              </button>
-            </div>
-          </div>
+          <CartHeader
+            itemCount={itemCount}
+            isConfirmingClear={isConfirmingClear}
+            onClearClick={handleClearClick}
+            shareLines={shareLines}
+            showTimer={isFeatureEnabled(settings, 'cart_timer')}
+            isTimerExpired={isTimerExpired}
+            timeLeftStr={timeLeftStr}
+          />
 
           {/* Main grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">

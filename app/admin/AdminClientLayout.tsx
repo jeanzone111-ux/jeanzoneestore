@@ -15,6 +15,7 @@ import { AdminHeader } from '@/components/admin/layout/AdminHeader';
 import { AdminCommandPalette } from '@/components/admin/layout/AdminCommandPalette';
 import { AdminPullToRefresh } from '@/components/admin/layout/AdminPullToRefresh';
 import { resetBodyScrollLock } from '@/lib/hooks/useBodyScrollLock';
+import { triggerAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import { subscribeAdminCountsRefresh } from '@/lib/utils/adminCountsSync';
 
 function AdminLayoutContent({
@@ -26,6 +27,31 @@ function AdminLayoutContent({
   const searchParams = useSearchParams();
   const router = useRouter();
   const supabase = createClient();
+
+  // Bumped only when a page has NO pull-to-refresh handler: remounting the
+  // client subtree re-runs its `useEffect` fetches, which a bare
+  // `router.refresh()` never does (server components alone would update).
+  const [refreshNonce, setRefreshNonce] = useState(0);
+
+  /**
+   * Admin PWA pull-to-refresh (RULE PWA4).
+   *
+   * 1. Runs every page-level handler that subscribed via `useAdminPullRefresh`
+   *    (Orders, Customers, Reviews, Messages, Leads, Abandoned Carts) — those
+   *    bypass their SWR cache and hit the API directly.
+   * 2. Always revalidates the server components (`router.refresh()`).
+   * 3. If NO page subscribed (Products, Inventory, Dashboard, Categories,
+   *    Collections…), bumps a key so the client subtree remounts and its own
+   *    `useEffect` fetches run again. Without this the tray spun and the data
+   *    never changed — the reported bug.
+   */
+  const handlePullRefresh = useCallback(async () => {
+    const handledByPage = await triggerAdminPullRefresh();
+    router.refresh();
+    if (!handledByPage) {
+      setRefreshNonce((n) => n + 1);
+    }
+  }, [router]);
   const mainContentRef = useRef<HTMLElement | null>(null);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -390,9 +416,11 @@ function AdminLayoutContent({
         >
           <AdminPullToRefresh
             scrollContainerRef={mainContentRef}
-            onRefresh={() => router.refresh()}
+            onRefresh={handlePullRefresh}
           />
-          {children}
+          <React.Fragment key={`${pathname}-${refreshNonce}`}>
+            {children}
+          </React.Fragment>
         </main>
       </div>
 

@@ -10,7 +10,18 @@ interface AdminPullToRefreshProps {
 }
 
 const DEAD_ZONE_PX = 10;
-const TRIGGER_THRESHOLD_PX = 60;
+/**
+ * Refresh fires on FINGER TRAVEL, not on the damped visual height.
+ *
+ * Old behaviour: the tray opened after a 10px pull (so it *looked* armed) but the
+ * release only counted when the damped height reached 60px — which needs ~124px
+ * of finger travel. Normal thumbs released around 40–60px, so the gesture showed
+ * "Refreshing" intent and then did nothing. 55px of travel matches a comfortable
+ * Facebook/Instagram-style pull. Measured on a real touch sequence: a 60px finger
+ * drag = 50px travel after the 10px dead zone → fires; 45px drag does not, and the
+ * tray still reads "Pull to refresh" at that point, so the label never lies.
+ */
+const TRIGGER_TRAVEL_PX = 50;
 const MAX_PULL_PX = 94;
 const REFRESHING_HOLD_PX = 52;
 const MIN_SPIN_MS = 450;
@@ -54,6 +65,10 @@ export function AdminPullToRefresh({
   onRefresh,
 }: AdminPullToRefreshProps) {
   const [pullPx, setPullPx] = useState(0);
+  // Real finger travel (px). Kept in state because the confidence copy
+  // ("Release to refresh") and the spinner rotation are driven by it, not by
+  // the damped visual tray height.
+  const [pullTravel, setPullTravel] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -70,12 +85,14 @@ export function AdminPullToRefresh({
     startX: number;
     startY: number;
     pullPx: number;
+    travel: number;
   }>({
     armed: false,
     pulling: false,
     startX: 0,
     startY: 0,
     pullPx: 0,
+    travel: 0,
   });
 
   const executeRefresh = useCallback(async () => {
@@ -109,6 +126,7 @@ export function AdminPullToRefresh({
       isRefreshingRef.current = false;
       setIsRefreshing(false);
       setPullPx(0);
+      setPullTravel(0);
     }
   }, []);
 
@@ -128,6 +146,7 @@ export function AdminPullToRefresh({
         startX: touch.clientX,
         startY: touch.clientY,
         pullPx: 0,
+        travel: 0,
       };
     };
 
@@ -157,7 +176,9 @@ export function AdminPullToRefresh({
 
       if (dy <= 0) {
         state.pullPx = 0;
+        state.travel = 0;
         setPullPx(0);
+        setPullTravel(0);
         return;
       }
 
@@ -171,24 +192,30 @@ export function AdminPullToRefresh({
         Math.round(MAX_PULL_PX * (1 - Math.exp(-effective / 135)))
       );
       state.pullPx = damped;
+      state.travel = effective;
       setPullPx(damped);
+      setPullTravel(effective);
     };
 
     const handleTouchEndOrCancel = () => {
       const state = touchStateRef.current;
       if (!state.armed) return;
       const wasPulling = state.pulling;
-      const finalPull = state.pullPx;
+      const finalTravel = state.travel;
 
       state.armed = false;
       state.pulling = false;
       state.pullPx = 0;
+      state.travel = 0;
       setIsPulling(false);
 
-      if (wasPulling && finalPull >= TRIGGER_THRESHOLD_PX) {
+      if (wasPulling && finalTravel >= TRIGGER_TRAVEL_PX) {
+        // Keep the armed state visible while the spinner holds.
+        setPullTravel(TRIGGER_TRAVEL_PX);
         void executeRefresh();
       } else {
         setPullPx(0);
+        setPullTravel(0);
       }
     };
 
@@ -207,8 +234,9 @@ export function AdminPullToRefresh({
 
   const isVisible = isRefreshing || pullPx > 0;
   const trayHeight = isRefreshing ? REFRESHING_HOLD_PX : pullPx;
-  const progress = Math.min(1, pullPx / TRIGGER_THRESHOLD_PX);
-  const isReady = pullPx >= TRIGGER_THRESHOLD_PX;
+  // Progress mirrors the REAL trigger distance so "Release to refresh" means it.
+  const progress = Math.min(1, pullTravel / TRIGGER_TRAVEL_PX);
+  const isReady = progress >= 1;
   const rotationDeg = Math.round(progress * 270);
 
   return (

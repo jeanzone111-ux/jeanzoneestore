@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Share2 } from '@/components/common/Icons';
 import { toast } from 'sonner';
+import { HEADER_GHOST_BTN_CLASS, HEADER_GHOST_ICON_CLASS } from '@/lib/utils/styles';
 
 interface ShareLinkButtonProps {
   /** POST endpoint that returns `{ url, token }` (cart share, wishlist share, …). */
@@ -14,6 +15,12 @@ interface ShareLinkButtonProps {
   label: string;
   /** Compact icon-only variant (sticky bars, tight headers). */
   iconOnly?: boolean;
+  /**
+   * `chip` (default) = bordered chip. `ghost` = borderless page-header action:
+   * 44px tap row with a 40px visible surface, and the label only from md up
+   * (share the cart/title row with "Back" / "Clear" — see CartHeader).
+   */
+  variant?: 'chip' | 'ghost';
   shareTitle: string;
   shareText: string;
   successMessage: string;
@@ -34,6 +41,7 @@ export default function ShareLinkButton({
   disabled = false,
   label,
   iconOnly = false,
+  variant = 'chip',
   shareTitle,
   shareText,
   successMessage,
@@ -76,6 +84,24 @@ export default function ShareLinkButton({
       setBusy(false);
     }
   };
+
+  if (variant === 'ghost') {
+    return (
+      <button
+        type="button"
+        onClick={handleShare}
+        disabled={busy || disabled}
+        className={`${HEADER_GHOST_BTN_CLASS} ${className}`}
+        title={label}
+        aria-label={label}
+      >
+        <span className={HEADER_GHOST_ICON_CLASS}>
+          <Share2 className={`h-5 w-5 ${busy ? 'animate-pulse' : ''}`} />
+        </span>
+        <span className="hidden text-xs font-bold md:inline">{busy ? 'Creating…' : label}</span>
+      </button>
+    );
+  }
 
   return (
     <button

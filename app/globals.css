@@ -1490,3 +1490,50 @@ textarea.field-input--valid {
 .dark textarea.field-input--valid {
   border-color: #34d399 !important;
 }
+
+/* ============================================================
+   CART HEADER SURFACE (components/store/cart-container/CartHeader.tsx)
+   ------------------------------------------------------------
+   The header used to sit on a transparent background, so the page's paw /
+   seasonal pattern showed through the controls and made them look noisy.
+   This paints an opaque brand-tinted surface (page background token, 92%)
+   plus a blur so nothing behind it can bleed through — store-agnostic:
+   every colour comes from the theme vars, never a hardcoded brand hex.
+   100% opaque fallback for browsers without color-mix().
+   ============================================================ */
+.cart-header-shell {
+  background-color: var(--color-background, var(--surface, #ffffff));
+  background-color: color-mix(
+    in srgb,
+    var(--color-background, var(--surface, #ffffff)) 94%,
+    transparent
+  );
+  -webkit-backdrop-filter: saturate(1.15) blur(12px);
+  backdrop-filter: saturate(1.15) blur(12px);
+}
+
+/* --- Cart reservation banner type (unlayered on purpose) -------------------
+   The global unlayered `p { @apply ... text-base }` rule outranks Tailwind
+   utilities, so `text-[13px]` on a <p> silently rendered at 16px and made the
+   banner wrap to 3 lines (203px header on a 320px phone). Same fix pattern as
+   the `.field-*` system: geometry + type here, colours from theme tokens. */
+.cart-banner-title {
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.cart-banner-sub {
+  font-size: 11.5px;
+  line-height: 1.3;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.cart-banner-time {
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

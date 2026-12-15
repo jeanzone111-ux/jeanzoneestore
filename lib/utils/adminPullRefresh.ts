@@ -29,11 +29,16 @@ export function useAdminPullRefresh(handler: AdminPullRefreshHandler): void {
 
 /**
  * Invokes all active page-level pull-to-refresh handlers and refreshes admin counts.
+ *
+ * @returns `true` when at least one page subscribed its own data fetcher. Pages
+ * without a handler must be refreshed by re-mounting their client subtree (a
+ * bare `router.refresh()` never re-runs client `useEffect` fetches).
  */
-export async function triggerAdminPullRefresh(): Promise<void> {
+export async function triggerAdminPullRefresh(): Promise<boolean> {
   notifyAdminCountsChanged();
-  if (listeners.size === 0) return;
+  if (listeners.size === 0) return false;
   await Promise.allSettled(
     Array.from(listeners).map((fn) => Promise.resolve(fn()))
   );
+  return true;
 }
