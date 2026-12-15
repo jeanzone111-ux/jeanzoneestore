@@ -8,9 +8,11 @@ Works on **all 5 stores** (VPS + Vercel) and every future clone.
 ## 1. Shared cart link (`/cart?share=<token>`)
 
 ### What a visitor sees
-1. On `/cart`, a **Share Cart** chip sits in the header (and a compact icon in the
-   sticky bar). Tap → native share sheet on phones (`navigator.share`), clipboard
-   copy on desktop ("Cart link copied — share it anywhere").
+1. On `/cart`, a **Share Cart** chip sits in the header. Tap → native share sheet
+   on phones (`navigator.share`), clipboard copy on desktop ("Cart link copied —
+   share it anywhere"). The sticky bar deliberately carries **no** share icon: it
+   is a single-purpose action strip, and sharing already has a home in the cart
+   header — one entry point, no duplicate affordance on a 320px screen.
 2. Whoever opens the link gets the exact same items — correct variant, correct
    modifiers, correct quantities — rebuilt from the **live catalog**.
 3. Empty cart → items are added instantly (`Shared cart loaded — 3 items`).
@@ -67,8 +69,9 @@ rendered by `CartContainer.tsx` (cart step) and `CartCheckoutView.tsx` (checkout
 - **App-style placement on phones:** `bottom: var(--offset-cart-bar)` = bottom-nav
   height + `env(safe-area-inset-bottom)` + gap → the bar always sits exactly one
   layer above the mobile bottom nav, never under the home indicator.
-- **All devices:** floating pill, `max-w-md` on phones, `max-w-2xl` from `md` up,
-  `z-[var(--z-sticky-cta)]` (below cart bar, nav and modals — no collisions).
+- **Shape:** a full-width **56px** action strip (`h-14`) flush to the viewport
+  edges, `border-t` + `backdrop-blur`, inner content clamped to `max-w-6xl` on
+  desktop, `z-[var(--z-sticky-cta)]` (below nav and modals — no collisions).
 - **Smart visibility:** an `IntersectionObserver` watches the in-page CTA
   (`#cart-primary-checkout` on cart, `#checkout-confirm-order` on checkout). The
   bar only appears once that CTA has scrolled out of view, so two CTAs are never
@@ -76,10 +79,14 @@ rendered by `CartContainer.tsx` (cart step) and `CartCheckoutView.tsx` (checkout
 - **Confirm mode reuses the real form:** `type="submit" form="cart-checkout-form"`
   → the exact same `handleOrderSubmit` / server-action path as the in-page button;
   no duplicated validation, no second submit handler. While `loading` the bar
-  becomes `Processing…` and is disabled → double-submit is impossible.
-- **Content:** item count + live total + share icon + action button (44px target,
-  `active:scale-95`). Colours come from theme variables, so every store's palette
-  applies automatically.
+  shows a spinner + `Placing…` and is disabled → double-submit is impossible.
+- **Content:** left = item count (10px) + live payable total (16px, tabular);
+  right = the one 44px CTA for this step (`Checkout →` with arrow, or
+  `Confirm Order ➤` with send icon). Colours come from theme variables, so every
+  store's palette applies automatically.
+- **`<span>`, never `<p>`:** the global unlayered `p { … text-base … }` base rule
+  renders every paragraph at 16px and outranks Tailwind utilities — the bar uses
+  spans on purpose so its type sizes hold.
 - Each step reserves bottom space (`pb-28`/`pb-32`) so the bar never covers the
   last row of content.
 
@@ -87,6 +94,30 @@ rendered by `CartContainer.tsx` (cart step) and `CartCheckoutView.tsx` (checkout
 - No new settings: the bar follows the existing theme tokens.
 - If a store hides the in-page CTA in future, the bar shows immediately
   (observer falls back to "always visible" when the target is missing).
+
+---
+
+## 2b. Shared checkout field system (RULE DS28)
+
+The checkout form is built from four unlayered classes in `app/globals.css` — the
+single definition used by every storefront form field (checkout, phone input,
+city select):
+
+| Class | Spec |
+|---|---|
+| `.field-label` | 11px, 800, uppercase, tracking 4%, 6px gap (`#6b7280`, dark `#9ca3af`) |
+| `.field-input` | min-height **48px**, 15px text, 12px radius, 14px side padding |
+| `.field-input--area` | textarea variant (84px, 12px padding, no resize) |
+| `.field-hint` | **12px / 1.4**, slate-500 (dark slate-400), always `width: 100%` |
+| `.field-error` | 12px / 1.4, 600, red |
+| `.field-input--invalid` / `--valid` | state border (red / emerald) at element+class specificity so the global `!important` input rules can't swallow it |
+
+**Why unlayered:** the base rule `p { @apply … text-base … }` sits outside any
+cascade layer, so it beat every `text-[11px]`/`text-xs` utility inside `<p>` —
+helper text rendered at ~16px. These classes win on specificity (`.field-hint`
+0,1,0 > `p` 0,0,1) **without** touching the global `p` rule, which must stay
+global for store typography. Layout spec: 16px between fields (`space-y-4` +
+`gap-4`), 16px / 24px section padding (`p-4 sm:p-6`).
 
 ---
 

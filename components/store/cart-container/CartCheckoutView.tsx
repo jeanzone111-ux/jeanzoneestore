@@ -8,7 +8,6 @@ import PhoneInput from '@/components/store/PhoneInput';
 import CitySelect from '@/components/store/CitySelect';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
 import StickyCheckoutBar from './StickyCheckoutBar';
-import type { SharedCartLine } from '@/lib/cart/share-token';
 
 interface CartCheckoutViewProps {
   settings: StoreSettings;
@@ -52,8 +51,6 @@ interface CartCheckoutViewProps {
   /** payable total (for the sticky confirm bar) */
   finalTotal: number;
   itemCount: number;
-  /** cart identities for the sticky bar's share action */
-  shareLines?: SharedCartLine[];
 }
 
 export default function CartCheckoutView({
@@ -97,7 +94,6 @@ export default function CartCheckoutView({
   setHoneypot,
   finalTotal,
   itemCount,
-  shareLines = [],
 }: CartCheckoutViewProps) {
   const zoneCities = shippingZones.flatMap((z) => z.cities || []);
 
@@ -154,99 +150,129 @@ export default function CartCheckoutView({
             </div>
 
             {/* Contact */}
-            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-5 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
               <h2 className="text-base font-black text-gray-900 dark:text-white">Contact</h2>
-              <input
-                type="text"
-                placeholder="Email or phone number"
-                value={emailOrPhone}
-                onChange={e => setEmailOrPhone(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
-              />
+              <div>
+                <label htmlFor="checkout-contact" className="field-label">Email or Phone</label>
+                <input
+                  id="checkout-contact"
+                  type="text"
+                  placeholder="Email ya phone number"
+                  value={emailOrPhone}
+                  onChange={e => setEmailOrPhone(e.target.value)}
+                  className="field-input"
+                />
+              </div>
             </div>
 
             {/* Delivery */}
-            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-5 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
               <h2 className="text-base font-black text-gray-900 dark:text-white">Delivery Address</h2>
 
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Country / Region</label>
-                <div className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0f0f1b] px-4 py-3 text-sm font-semibold text-gray-500 dark:text-gray-400">
+                <span className="field-label">Country / Region</span>
+                <div className="flex h-12 items-center rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-[#0f0f1b] px-3.5 text-[15px] font-semibold text-gray-500 dark:text-gray-400">
                   🇵🇰 Pakistan
                 </div>
               </div>
 
               {/* Name grid */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">First Name<span className="text-red-500 ml-0.5">*</span></label>
+                  <label htmlFor="checkout-first-name" className="field-label">
+                    First Name<span className="text-red-500 ml-0.5">*</span>
+                  </label>
                   <input
+                    id="checkout-first-name"
                     type="text" required placeholder="Ali" autoComplete="given-name"
                     value={firstName} onChange={e => setFirstName(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                    className="field-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Last Name<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>
+                  <label htmlFor="checkout-last-name" className="field-label">
+                    Last Name
+                    <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
+                  </label>
                   <input
+                    id="checkout-last-name"
                     type="text" placeholder="Hassan" autoComplete="family-name"
                     value={lastName} onChange={e => setLastName(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                    className="field-input"
                   />
                 </div>
               </div>
 
               {/* Address */}
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Address<span className="text-red-500 ml-0.5">*</span></label>
+                <label htmlFor="checkout-address" className="field-label">
+                  Address<span className="text-red-500 ml-0.5">*</span>
+                </label>
                 <input
+                  id="checkout-address"
                   type="text" required placeholder="Street address, house number" autoComplete="address-line1"
                   value={address} onChange={e => setAddress(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="field-input"
                 />
               </div>
 
               {/* Address Line 2 */}
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Address Line 2<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>
+                <label htmlFor="checkout-apartment" className="field-label">
+                  Address Line 2
+                  <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
+                </label>
                 <input
+                  id="checkout-apartment"
                   type="text" placeholder="Apartment, suite, floor" autoComplete="address-line2"
                   value={apartment} onChange={e => setApartment(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="field-input"
                 />
               </div>
 
               {/* City + Postal */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">City<span className="text-red-500 ml-0.5">*</span></label>
+                  <span className="field-label">
+                    City<span className="text-red-500 ml-0.5">*</span>
+                  </span>
                   <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Karachi" />
-                  <p className="mt-1 text-[10px] leading-snug text-gray-400">
-                    City list mein naam na ho? Type kar ke &quot;Use …&quot; dabaein — manual enter kar ke order phir bhi place ho jayega.
-                  </p>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Postal Code<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>
+                  <label htmlFor="checkout-postal" className="field-label">
+                    Postal Code
+                    <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
+                  </label>
                   <input
+                    id="checkout-postal"
                     type="text" placeholder="75500" autoComplete="postal-code" inputMode="numeric"
                     value={postalCode} onChange={e => setPostalCode(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                    className="field-input"
                   />
                 </div>
               </div>
+
+              {/* City hint — full width, never squeezed into one column */}
+              <p className="field-hint">
+                City list mein naam nahi? Type karke &quot;Use …&quot; dabaein — order phir bhi place ho jayega.
+              </p>
 
               {/* Phone */}
               <PhoneInput value={phone} onChange={setPhone} />
 
               {/* Order notes */}
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Order Notes<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>
+                <label htmlFor="checkout-notes" className="field-label">
+                  Order Notes
+                  <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
+                </label>
                 <textarea
-                  rows={2}
-                  placeholder="Special instructions, colour preference, delivery timing..."
+                  id="checkout-notes"
+                  rows={3}
+                  placeholder="Special instructions, colour, delivery timing…"
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all resize-none"
+                  className="field-input field-input--area"
                 />
               </div>
 
@@ -261,7 +287,7 @@ export default function CartCheckoutView({
             </div>
 
             {/* Shipping Method */}
-            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-5 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-sm space-y-3">
               <h2 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
                 <Truck className="h-4 w-4 text-[#e94560]" />
                 Shipping Method
@@ -272,7 +298,7 @@ export default function CartCheckoutView({
                   <div className="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 opacity-60" />
                 </div>
               ) : shippingMethods.length === 0 ? (
-                <p className="text-sm text-gray-500">No shipping methods available. Contact via WhatsApp.</p>
+                <p className="field-hint">Koi shipping method available nahi — WhatsApp par raabta karein.</p>
               ) : (
                 <div className="space-y-2">
                   {shippingMethods.map(method => {
@@ -297,7 +323,7 @@ export default function CartCheckoutView({
             </div>
 
             {/* Payment Method Selector */}
-            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-5 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-sm space-y-3">
               <h2 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
                 <Lock className="h-4 w-4 text-[#e94560]" />
                 Payment Method
@@ -307,7 +333,7 @@ export default function CartCheckoutView({
                   <div className="h-12 rounded-xl bg-gray-100 dark:bg-gray-800" />
                 </div>
               ) : paymentMethods.length === 0 ? (
-                <p className="text-sm text-gray-500">No payment methods available.</p>
+                <p className="field-hint">Koi payment method available nahi.</p>
               ) : (
                 <div className="space-y-3">
                   <div className="space-y-2">
@@ -371,7 +397,7 @@ export default function CartCheckoutView({
                 >
                   <div className="flex items-center gap-2.5 relative z-10 text-white">
                     <div className="h-5 w-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                    <span className="font-extrabold tracking-wide">Processing Order...</span>
+                    <span className="font-extrabold tracking-wide">Placing order…</span>
                   </div>
                 </div>
               )}
@@ -386,12 +412,12 @@ export default function CartCheckoutView({
                 <div className="flex items-start gap-2.5">
                   <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-bold text-red-900 dark:text-red-200">
+                    <span className="block text-[13px] font-bold text-red-900 dark:text-red-200">
                       Order Needs Attention
-                    </p>
-                    <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">
+                    </span>
+                    <span className="block text-[12px] text-red-700 dark:text-red-300 mt-0.5">
                       {submitError.message}
-                    </p>
+                    </span>
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
@@ -417,9 +443,9 @@ export default function CartCheckoutView({
               </div>
             )}
 
-            <p className="text-center text-xs text-gray-400 font-semibold">
+            <span className="block text-center text-[12px] leading-snug text-gray-400 font-semibold">
               🔒 Your information is safe · We only use it to process your order
-            </p>
+            </span>
           </div>
 
         </form>
@@ -432,7 +458,6 @@ export default function CartCheckoutView({
         total={finalTotal}
         itemCount={itemCount}
         currencySymbol={settings.currency_symbol}
-        lines={shareLines}
         watchId="checkout-confirm-order"
         formId="cart-checkout-form"
         loading={loading}

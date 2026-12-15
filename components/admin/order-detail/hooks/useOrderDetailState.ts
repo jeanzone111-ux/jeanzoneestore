@@ -7,6 +7,11 @@ import { Order, Product } from '@/lib/types';
 import { useOrderCustomerEditing } from './useOrderCustomerEditing';
 import { useOrderActions } from './useOrderActions';
 
+/** Hard ceiling for the "loading next order" state (see watchdog below). */
+const NAV_WATCHDOG_MS = 10_000;
+/** A hung adjacent-order request must never hang navigation indefinitely. */
+const NAV_FETCH_TIMEOUT_MS = 7_000;
+
 export function useOrderDetailState(initialOrder: Order) {
   const router = useRouter();
 
@@ -15,6 +20,22 @@ export function useOrderDetailState(initialOrder: Order) {
   const [isNavigatingOrder, setIsNavigatingOrder] = useState(false);
   const [navDirection, setNavDirection] = useState<'prev' | 'next' | null>(null);
   const navReqIdRef = useRef(0);
+
+  /**
+   * Navigation is the ONLY flag that makes the order card non-interactive
+   * (`pointer-events-none`). A hung request on a slow/flaky connection (or a
+   * superseded navigation whose `applyOrder` early-returns) used to leave this
+   * flag stuck ON forever — the admin then reported "kuch der baad koi button
+   * kaam nahi karta". This watchdog guarantees the page can never stay blocked.
+   */
+  useEffect(() => {
+    if (!isNavigatingOrder) return;
+    const timer = setTimeout(() => {
+      setIsNavigatingOrder(false);
+      setNavDirection(null);
+    }, NAV_WATCHDOG_MS);
+    return () => clearTimeout(timer);
+  }, [isNavigatingOrder]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isEditingOrder, setIsEditingOrder] = useState(false);
 
@@ -264,11 +285,15 @@ export function useOrderDetailState(initialOrder: Order) {
       return;
     }
 
-    // Fast same-origin API fetch (works reliably even on slow Pakistan ISPs)
+    // Fast same-origin API fetch (works reliably even on slow Pakistan ISPs).
+    // Timeout + abort: a request that never settles must not freeze the page.
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = setTimeout(() => controller?.abort(), NAV_FETCH_TIMEOUT_MS);
     try {
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(targetId)}?adjacent=1`, {
         cache: 'no-store',
         credentials: 'same-origin',
+        signal: controller?.signal,
       });
       if (res.ok) {
         const data = (await res.json()) as { order?: Order; prevOrderId?: string | null; nextOrderId?: string | null };
@@ -281,7 +306,11 @@ export function useOrderDetailState(initialOrder: Order) {
           return;
         }
       }
-    } catch {}
+    } catch {
+      // Timeout / aborted / offline → fall through to the router fallback
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // Fallback: router.push if API fetch failed
     if (reqId !== navReqIdRef.current) return;

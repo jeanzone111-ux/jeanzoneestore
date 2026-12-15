@@ -71,3 +71,7 @@ their bespoke visuals but MUST still use `useBodyScrollLock` + `--z-modal` + ove
 - Scroll standard: `docs/UI_RULES.md` §9 (UI-POPUP-SCROLL). This rule is the component-level
   SSOT that enforces §9. Shared pieces: `lib/hooks/useBodyScrollLock.ts`,
   `components/common/Portal.tsx`.
+- Admin action menus: `components/admin/shared/ActionMenu.tsx` renders every "More actions /
+  ⋯" menu through this same overlay system (sheet on phones, dialog on sm+) — see
+  [34-admin-responsive-pwa-app-feel.md](34-admin-responsive-pwa-app-feel.md) RULE PWA5.
+  Hand-rolled `absolute` dropdowns with their own `fixed inset-0` backdrop are BANNED.

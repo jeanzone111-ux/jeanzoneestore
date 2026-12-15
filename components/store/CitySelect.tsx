@@ -71,12 +71,12 @@ export default function CitySelect({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-left focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+        className="field-input flex items-center justify-between gap-2 text-left border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-gray-900 dark:text-white cursor-pointer"
       >
-        <span className={value ? 'text-gray-900 dark:text-white' : 'text-gray-400'}>
+        <span className={`min-w-0 truncate ${value ? 'text-gray-900 dark:text-white' : 'text-gray-400'}`}>
           {value || placeholder}
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {value && (
             <span
               role="button"
@@ -108,8 +108,8 @@ export default function CitySelect({
               className="w-full pl-9 pr-3 py-2.5 text-sm font-medium bg-transparent text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
             />
           </div>
-          <p className="px-3 py-1.5 text-[10px] leading-snug text-gray-400 border-b border-gray-100 dark:border-gray-800">
-            City list mein naam na ho? Type kar ke &quot;Use …&quot; dabaein — order phir bhi ho jayega.
+          <p className="field-hint px-3 pb-2">
+            Naam list mein nahi? Type karke &quot;Use …&quot; dabaein.
           </p>
           <div className="max-h-56 overflow-y-auto overscroll-contain p-1">
             {query.trim() && !cities.some(c => c.toLowerCase() === query.trim().toLowerCase()) && (              <button
@@ -135,12 +135,12 @@ export default function CitySelect({
               </button>
             ))}
             {hiddenCount > 0 && (
-              <p className="text-[11px] text-gray-400 italic text-center py-2 border-t border-gray-100 dark:border-gray-800 mt-1">
+              <span className="block text-[11px] text-gray-400 italic text-center py-2 border-t border-gray-100 dark:border-gray-800 mt-1">
                 +{hiddenCount} more — type to narrow
-              </p>
+              </span>
             )}
             {filtered.length === 0 && !query.trim() && (
-              <p className="text-xs text-gray-400 italic text-center py-4">No cities</p>
+              <span className="block text-[11px] text-gray-400 italic text-center py-4">No cities</span>
             )}
           </div>
         </div>

@@ -1381,3 +1381,112 @@ summary:not(.no-press):active {
   animation: heart-react-pop 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+
+/* ============================================================
+   SHARED FORM FIELD SYSTEM (RULE DS28 — one definition, used everywhere)
+   ------------------------------------------------------------
+   Deliberately UNLAYERED. Tailwind utilities live in a cascade layer, so a
+   layered `text-[11px]` on a <p> loses to the unlayered base rule
+   `p { @apply ... text-base ... }` — that is why helper text rendered at ~16px.
+   These classes win over both the base typography and utilities, without
+   touching the global `p` rule (which must stay global for store typography).
+   Geometry + type only: colours keep coming from the global input rules above
+   (light/dark aware) and `var(--primary)` for focus — zero brand hardcoding.
+   ============================================================ */
+
+/* 11px uppercase micro-label + optional "(Optional)" suffix */
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.dark .field-label {
+  color: #9ca3af;
+}
+
+/* 48px tap target, 15px text (>=16px would zoom on iOS; 15px keeps the mask
+   readable without triggering zoom because the input is not a font-size root) */
+.field-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border-width: 1px;
+  border-style: solid;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 500;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field-input--area {
+  min-height: 84px;
+  padding: 12px 14px;
+  resize: none;
+}
+
+/* 12px / 1.4 helper text — muted slate, always full width so a two-column
+   layout can never clip or squeeze it */
+.field-hint {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: #64748b; /* slate-500 */
+}
+
+.dark .field-hint {
+  color: #94a3b8; /* slate-400 — readable on #16162a */
+}
+
+.field-error {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.dark .field-error {
+  color: #f87171;
+}
+
+/* Field state borders. The global `input[type=…] { border-color: … !important }`
+   rules outrank a plain utility, so state colours need element+class
+   specificity to actually show (a red border never appeared before this). */
+input.field-input--invalid,
+textarea.field-input--invalid {
+  border-color: #ef4444 !important;
+}
+
+.dark input.field-input--invalid,
+.dark textarea.field-input--invalid {
+  border-color: #f87171 !important;
+}
+
+input.field-input--invalid:focus,
+textarea.field-input--invalid:focus {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16) !important;
+}
+
+input.field-input--valid,
+textarea.field-input--valid {
+  border-color: #10b981 !important;
+}
+
+.dark input.field-input--valid,
+.dark textarea.field-input--valid {
+  border-color: #34d399 !important;
+}

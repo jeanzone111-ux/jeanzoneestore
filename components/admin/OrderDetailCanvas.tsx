@@ -24,6 +24,7 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import LiveCourierBadge from './order-detail/LiveCourierBadge';
 import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
+import ActionMenu from '@/components/admin/shared/ActionMenu';
 
 interface OrderDetailCanvasProps {
   order: Order;
@@ -84,8 +85,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     handleUpdateTimelineComment
   } = state;
 
-  const safeFormatOrderDate = (dateVal: string | undefined | null) => {
-    if (!dateVal) return 'Recently';
+  const safeFormatOrderDate = (dateVal: string | undefined | null) => {    if (!dateVal) return 'Recently';
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return 'Recently';
     try {
@@ -124,13 +124,42 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     }
   };
 
+  /**
+   * ONE shared action list (SSOT) rendered by the single `ActionMenu` below, for
+   * both the desktop "More actions" and mobile "More" buttons. Previously each
+   * breakpoint had its own hand-rolled absolute dropdown, which was clipped by
+   * the sticky header and drifted off-screen on narrow phones.
+   */
+  const moreActionItems = [
+    { label: 'Book at PostEx', sectionLabel: 'Fulfillment', onClick: () => router.push(`/admin/orders/postex-booking?id=${order.id}`) },
+    { label: 'Mark as Pending', tone: 'warning' as const, onClick: () => handleStatusChange('pending') },
+    { label: 'Mark as Confirmed', tone: 'info' as const, onClick: () => handleStatusChange('confirmed') },
+    { label: 'Mark as Shipped', tone: 'purple' as const, onClick: () => handleStatusChange('shipped') },
+    { label: 'Mark as Delivered', tone: 'success' as const, onClick: () => handleStatusChange('delivered') },
+    { label: 'Mark as Cancelled', tone: 'danger' as const, onClick: () => handleStatusChange('cancelled') },
+    order.tracking_number
+      ? { label: 'Cancel Shipment', tone: 'warning' as const, divider: true, disabled: isUpdating, onClick: handleCancelShipment }
+      : null,
+    { label: 'Move to Trash', tone: 'danger' as const, divider: true, onClick: handleMoveToTrash },
+  ];
+
   return (
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       className="max-w-full sm:max-w-6xl mx-auto flex flex-col gap-3 sm:gap-4 pb-20 font-sans w-full touch-pan-y"
+      aria-busy={isNavigatingOrder || isUpdating}
     >
+
+      {/* Shared "More actions" overlay (bottom sheet on phones, dialog on sm+).
+          One instance serves both header breakpoints. */}
+      <ActionMenu
+        open={isDropdownOpen}
+        onClose={() => setIsDropdownOpen(false)}
+        title={order.order_number}
+        items={moreActionItems}
+      />
 
       {/* Detail Topbar - Executive Shopify Polaris Style (Hidden when editing order to eliminate duplicate headers) */}
       {!isEditingOrder && (
@@ -255,45 +284,15 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               Print
             </button>
 
-            {/* More Actions Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                title="More actions"
-              >
-                <span>More actions</span>
-                <ChevronDown className="h-3 w-3 opacity-70" />
-              </button>
-
-              {isDropdownOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 shadow-xl z-50 overflow-hidden py-1">
-                    <div className="px-3 py-2 text-xs font-bold text-gray-400 uppercase tracking-wider">Fulfillment</div>
-                    <button
-                      onClick={() => {
-                        router.push(`/admin/orders/postex-booking?id=${order.id}`);
-                        setIsDropdownOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 transition-colors"
-                    >
-                      Book at PostEx
-                    </button>
-                    <div className="border-t border-gray-100 dark:border-gray-800/60 my-1" />
-                    <button onClick={() => handleStatusChange('pending')} className="w-full text-left px-4 py-1.5 text-[13.5px] font-medium hover:bg-gray-50 text-amber-600">Mark as Pending</button>
-                    <button onClick={() => handleStatusChange('confirmed')} className="w-full text-left px-4 py-1.5 text-[13.5px] font-medium hover:bg-gray-50 text-blue-600">Mark as Confirmed</button>
-                    <button onClick={() => handleStatusChange('shipped')} className="w-full text-left px-4 py-1.5 text-[13.5px] font-medium hover:bg-gray-50 text-purple-600">Mark as Shipped</button>
-                    <button onClick={() => handleStatusChange('delivered')} className="w-full text-left px-4 py-1.5 text-[13.5px] font-medium hover:bg-gray-50 text-emerald-600">Mark as Delivered</button>
-                    <button onClick={() => handleStatusChange('cancelled')} className="w-full text-left px-4 py-1.5 text-[13.5px] font-medium hover:bg-gray-50 text-red-600">Mark as Cancelled</button>
-                    {order.tracking_number && (
-                      <button onClick={handleCancelShipment} disabled={isUpdating} className="w-full text-left px-4 py-2 text-[13.5px] font-medium text-orange-600">Cancel Shipment</button>
-                    )}
-                    <button onClick={() => { handleMoveToTrash(); setIsDropdownOpen(false); }} className="w-full text-left px-4 py-2 text-[13.5px] font-medium text-red-600">Move to Trash</button>
-                  </div>
-                </>
-              )}
-            </div>
+            {/* More Actions — shared overlay menu (RULE MODAL1), never clipped */}
+            <button
+              onClick={() => setIsDropdownOpen(true)}
+              className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              title="More actions"
+            >
+              <span>More actions</span>
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </button>
           </div>
         </div>
 
@@ -346,42 +345,14 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               >
                 Print
               </button>
-              <div className="relative">
-                <button
-                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="px-2.5 h-6 rounded-md bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 text-[11px] font-bold shadow-2xs flex items-center gap-0.5 cursor-pointer active:scale-95 transition-all"
-                  title="More actions"
-                >
-                  <span>More</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-                {isDropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
-                    <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 shadow-xl z-50 overflow-hidden py-1 text-xs">
-                      <button
-                        onClick={() => {
-                          router.push(`/admin/orders/postex-booking?id=${order.id}`);
-                          setIsDropdownOpen(false);
-                        }}
-                        className="w-full text-left px-3.5 py-2 font-semibold hover:bg-gray-50 text-gray-700 dark:text-gray-300"
-                      >
-                        Book at PostEx
-                      </button>
-                      <div className="border-t border-gray-100 my-1" />
-                      <button onClick={() => handleStatusChange('pending')} className="w-full text-left px-3.5 py-1.5 font-medium hover:bg-gray-50 text-amber-600">Mark as Pending</button>
-                      <button onClick={() => handleStatusChange('confirmed')} className="w-full text-left px-3.5 py-1.5 font-medium hover:bg-gray-50 text-blue-600">Mark as Confirmed</button>
-                      <button onClick={() => handleStatusChange('shipped')} className="w-full text-left px-3.5 py-1.5 font-medium hover:bg-gray-50 text-purple-600">Mark as Shipped</button>
-                      <button onClick={() => handleStatusChange('delivered')} className="w-full text-left px-3.5 py-1.5 font-medium hover:bg-gray-50 text-emerald-600">Mark as Delivered</button>
-                      <button onClick={() => handleStatusChange('cancelled')} className="w-full text-left px-3.5 py-1.5 font-medium hover:bg-gray-50 text-red-600">Mark as Cancelled</button>
-                      {order.tracking_number && (
-                        <button onClick={handleCancelShipment} disabled={isUpdating} className="w-full text-left px-3.5 py-1.5 font-medium text-orange-600">Cancel Shipment</button>
-                      )}
-                      <button onClick={() => { handleMoveToTrash(); setIsDropdownOpen(false); }} className="w-full text-left px-3.5 py-1.5 font-medium text-red-600">Move to Trash</button>
-                    </div>
-                  </>
-                )}
-              </div>
+              <button
+                onClick={() => setIsDropdownOpen(true)}
+                className="px-2.5 h-6 rounded-md bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 text-[11px] font-bold shadow-2xs flex items-center gap-0.5 cursor-pointer active:scale-95 transition-all"
+                title="More actions"
+              >
+                <span>More</span>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
             </div>
           </div>
 
@@ -447,8 +418,15 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
           </div>
         </div>
         {(isNavigatingOrder || isUpdating) && (
-          <div className="h-0.5 w-full bg-gray-200/70 dark:bg-gray-800 overflow-hidden rounded-full">
-            <div className="h-full w-2/5 bg-[#e94560] animate-pulse rounded-full" />
+          /* Visible pending indicator — a still screen reads as "button kaam nahi kar raha".
+             Reuses the shared `indeterminate` keyframe (app/globals.css) so motion is
+             identical everywhere, and collapses to a solid bar with reduced motion. */
+          <div
+            role="progressbar"
+            aria-label={isNavigatingOrder ? 'Loading order' : 'Saving changes'}
+            className="h-[3px] w-full bg-gray-200/70 dark:bg-gray-800 overflow-hidden rounded-full"
+          >
+            <div className="h-full w-1/3 bg-[#e94560] rounded-full animate-[indeterminate_1.2s_ease-in-out_infinite] motion-reduce:animate-none motion-reduce:w-full" />
           </div>
         )}
       </div>
@@ -489,17 +467,15 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   <div key={idx} className="flex items-center sm:items-start gap-2.5 sm:gap-3.5 px-3 py-2 sm:px-4 sm:py-3 border-b border-gray-100 dark:border-gray-800/80 bg-white dark:bg-[#16162a] last:border-b-0">
                     <TableThumbnail
                       url={displayImage || null}
-                      alt={item.product?.name || 'Product'}
+                      alt=""
+
                       onPreview={(url) => setLightboxImage(url)}
                       className="w-11 h-11 sm:w-13 sm:h-13 rounded-lg flex-shrink-0"
                       quantity={item.quantity}
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start gap-1.5">
-                        <span
-                          className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text"
-                          title={item.product?.name || 'Product'}
-                        >
+                        <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text">
                           {item.product?.name || 'Product'}
                         </span>
                         {item.product?.id && (

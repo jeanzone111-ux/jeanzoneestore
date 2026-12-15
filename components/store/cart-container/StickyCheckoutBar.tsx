@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Lock, ArrowRight, Send } from '@/components/common/Icons';
+import { ArrowRight, Lock, Send } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import ShareCartButton from './ShareCartButton';
-import type { SharedCartLine } from '@/lib/cart/share-token';
 
 const subscribeNoop = () => () => {};
 
@@ -12,8 +10,6 @@ interface StickyCheckoutBarProps {
   total: number;
   itemCount: number;
   currencySymbol: string;
-  /** cart identities, so the share action works from the bar too */
-  lines?: SharedCartLine[];
   /** id of the in-page CTA — the bar only appears once that CTA scrolls away */
   watchId: string;
   // ── Mode A (cart step): navigate to the checkout view ──
@@ -33,17 +29,22 @@ interface StickyCheckoutBarProps {
  *              the `form` attribute, so the server action path is identical to
  *              the in-page button; no duplicated submit logic).
  *
- * Sits exactly one layer above the mobile bottom nav on phones
- * (`--offset-cart-bar` = nav height + safe-area) and floats bottom-center on
- * desktop. It stays hidden while the real CTA is on screen, so the page never
- * shows two CTAs at once — it only rescues the user once that CTA has scrolled
- * out of view. Theme colours come from CSS variables; nothing hardcoded.
+ * Shape: a full-width 56px action strip pinned exactly one layer above the
+ * mobile bottom nav (`--offset-cart-bar`) and flush to the viewport edges on
+ * desktop. Left = item count + payable total, right = the single primary CTA
+ * (44px target). No share button here — sharing lives in the cart header so
+ * this strip stays a pure "keep going" affordance on a 320px screen.
+ *
+ * It stays hidden while the real in-page CTA is on screen, so the page never
+ * shows two CTAs at once. Theme colours come from CSS variables.
+ *
+ * Text uses <span> (not <p>) on purpose: the global unlayered `p` base rule
+ * renders every paragraph at 16px and would override these utility sizes.
  */
 export default function StickyCheckoutBar({
   total,
   itemCount,
   currencySymbol,
-  lines = [],
   watchId,
   onCheckout,
   formId,
@@ -55,6 +56,7 @@ export default function StickyCheckoutBar({
 
   const isSubmitMode = Boolean(formId);
   const actionLabel = label || (isSubmitMode ? 'Confirm Order' : 'Checkout');
+  const priceText = formatPrice(total, currencySymbol);
 
   useEffect(() => {
     if (!mounted) return;
@@ -77,25 +79,25 @@ export default function StickyCheckoutBar({
 
   return (
     <div
-      className={`fixed inset-x-0 z-[var(--z-sticky-cta)] px-3 transition-all duration-300 ${
-        visible ? 'opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-8'
+      className={`fixed inset-x-0 z-[var(--z-sticky-cta)] transition-all duration-300 ${
+        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'
       }`}
       style={{ bottom: 'var(--offset-cart-bar)' }}
       aria-hidden={!visible}
     >
-      <div className="mx-auto max-w-md md:max-w-2xl">
-        <div className="flex items-center gap-2 rounded-2xl border border-gray-200/90 dark:border-white/15 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.18)] px-2.5 py-2">
-          <div className="min-w-0 flex-1 pl-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 leading-none">
+      <div className="border-t border-gray-200/80 dark:border-white/10 bg-white/97 dark:bg-[#16162a]/97 backdrop-blur-md shadow-[0_-8px_28px_rgba(0,0,0,0.12)]">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-3 sm:px-4">
+          {/* Left: count + payable total */}
+          <div className="min-w-0 flex-1">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 leading-none">
               {itemCount} item{itemCount === 1 ? '' : 's'}
-            </p>
-            <p className="text-[15px] font-black text-gray-900 dark:text-white truncate leading-tight mt-1">
-              {formatPrice(total, currencySymbol)}
-            </p>
+            </span>
+            <span className="block text-[16px] font-black text-gray-900 dark:text-white truncate leading-tight mt-1 tabular-nums">
+              {priceText}
+            </span>
           </div>
 
-          {lines.length > 0 && <ShareCartButton lines={lines} iconOnly />}
-
+          {/* Right: the one action for this step */}
           {isSubmitMode ? (
             <button
               type="submit"
@@ -103,20 +105,20 @@ export default function StickyCheckoutBar({
               disabled={loading}
               tabIndex={visible ? 0 : -1}
               style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
-              className={`flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-black text-white transition-all duration-200 select-none shrink-0 shadow-sm active:scale-95 ${
+              className={`flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-black text-white select-none transition-all duration-200 active:scale-95 ${
                 loading ? 'opacity-90 cursor-wait' : 'hover:brightness-105 cursor-pointer'
               }`}
-              aria-label={`${actionLabel} — ${formatPrice(total, currencySymbol)}`}
+              aria-label={`${actionLabel} — ${priceText}`}
             >
               {loading ? (
                 <>
-                  <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0" />
-                  <span>Processing…</span>
+                  <span className="h-4 w-4 shrink-0 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  <span>Placing…</span>
                 </>
               ) : (
                 <>
-                  <Send className="h-4 w-4 shrink-0 opacity-80" />
                   <span>{actionLabel}</span>
+                  <Send className="h-4 w-4 shrink-0 opacity-90" />
                 </>
               )}
             </button>
@@ -125,10 +127,10 @@ export default function StickyCheckoutBar({
               type="button"
               onClick={onCheckout}
               tabIndex={visible ? 0 : -1}
-              className="flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-black text-white bg-[var(--secondary)] hover:bg-[var(--accent)] transition-colors duration-200 select-none cursor-pointer active:scale-95 shadow-sm shrink-0"
-              aria-label={`${actionLabel} — ${formatPrice(total, currencySymbol)}`}
+              className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-black text-white select-none transition-all duration-200 cursor-pointer active:scale-95 bg-[var(--secondary)] hover:bg-[var(--accent)]"
+              aria-label={`${actionLabel} — ${priceText}`}
             >
-              <Lock className="h-4 w-4 shrink-0 opacity-80" />
+              <Lock className="h-4 w-4 shrink-0 opacity-90" />
               <span>{actionLabel}</span>
               <ArrowRight className="h-4 w-4 shrink-0" />
             </button>

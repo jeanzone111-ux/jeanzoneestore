@@ -74,7 +74,7 @@ export default function PhoneInput({
 
   return (
     <div className={className} style={{ scrollMarginTop: '96px' }} id={`${inputId}-field`}>
-      <label htmlFor={inputId} className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">
+      <label htmlFor={inputId} className="field-label">
         {label}
         {required && <span className="text-red-500 ml-0.5">*</span>}
         <button
@@ -111,12 +111,8 @@ export default function PhoneInput({
           aria-required={required}
           aria-invalid={!!shownError}
           aria-describedby={describedBy}
-          className={`w-full rounded-xl border bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 pr-10 text-sm font-medium text-gray-900 dark:text-white placeholder:text-gray-400 placeholder:font-normal placeholder:italic focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all ${
-            shownError
-              ? 'border-red-400 focus:border-red-500'
-              : valid
-                ? 'border-emerald-400 focus:border-emerald-500'
-                : 'border-gray-200 dark:border-gray-800 focus:border-[#e94560]'
+          className={`field-input pr-10 ${
+            shownError ? 'field-input--invalid' : valid ? 'field-input--valid' : ''
           }`}
         />
         <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
@@ -148,10 +144,10 @@ export default function PhoneInput({
       </div>
 
       {shownError ? (
-        <p id={errId} className="mt-1 text-[11px] font-semibold text-red-500">{shownError}</p>
+        <p id={errId} className="field-error">{shownError}</p>
       ) : (
-        <p id={helpId} className="mt-1 text-[11px] font-medium text-gray-400">
-          Sirf 11 digits, 03XX se shuru (0300, 0333, 0370 — sab chalega). Order updates WhatsApp par aayenge.
+        <p id={helpId} className="field-hint">
+          Sirf 11 digits, 03XX se shuru (0300, 0333, 0370). Order updates WhatsApp par.
         </p>
       )}
     </div>

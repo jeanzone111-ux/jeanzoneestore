@@ -142,7 +142,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3">
         <div className="h-8 w-8 rounded-full border-2 border-[#EA580C] border-t-transparent animate-spin" />
-        <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Loading shared cart…</p>
+        <span className="block text-xs font-bold uppercase tracking-wider text-gray-400">Loading shared cart…</span>
       </div>
     );
   }
@@ -276,7 +276,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
                 {loadingMethods ? (
                   <div className="animate-pulse h-10 bg-gray-100 dark:bg-gray-800 rounded-xl" />
                 ) : shippingMethods.length === 0 ? (
-                  <p className="text-sm text-gray-400">Contact us for shipping options.</p>
+                  <p className="field-hint">Shipping options ke liye WhatsApp par raabta karein.</p>
                 ) : (
                   <div className="grid gap-2">
                     {shippingMethods.map(method => {
@@ -330,9 +330,9 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
                 <ArrowRight className="h-5 w-5 shrink-0 group-hover:translate-x-1 transition-transform text-white" />
               </button>
 
-              <p className="text-center text-xs text-gray-400 font-semibold">
+              <span className="block text-center text-[12px] leading-snug text-gray-400 font-semibold">
                 🔒 Secure WhatsApp checkout · No account required
-              </p>
+              </span>
             </div>
           </div>
 
@@ -348,7 +348,6 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
           total={summaryProps.finalTotal}
           itemCount={itemCount}
           currencySymbol={settings.currency_symbol}
-          lines={shareLines}
           onCheckout={() => setView('checkout')}
           watchId="cart-primary-checkout"
         />
@@ -398,7 +397,6 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
       setHoneypot={setHoneypot}
       finalTotal={summaryProps.finalTotal}
       itemCount={itemCount}
-      shareLines={shareLines}
     />
   );
 }

@@ -141,3 +141,22 @@ Before completing any UI change in Admin/POS:
    - Minimum visual spin time (`450ms`) + safety timeout (`10s`) guarantee the spinner never flickers away unreadably or hangs indefinitely.
 
 
+
+---
+
+## 13. Never-Stuck Actions & Shared Action Menu (RULE PWA5 — MANDATORY SSOT)
+
+**Symptom this rule exists to kill (real report):** "kuch time use ke baad koi button kaam nahi karta, aur kahin loading animation bhi nahi aati." Root cause: a pending flag that drives `pointer-events-none` / `disabled` was cleared only on the request's *happy path*. One hung fetch on a slow connection, or a superseded navigation whose callback early-returned, left the screen permanently non-interactive with no visible feedback.
+
+1. **No pending flag may block the UI without a watchdog.**
+   - Any state that makes a region non-interactive (`pointer-events-none`, `disabled`, full-screen overlay) MUST be reset by a `finally` block **and** by a timeout watchdog (order detail: `NAV_WATCHDOG_MS = 10s`).
+   - Any request that can leave such a flag ON MUST be abortable: `AbortController` + explicit timeout (`NAV_FETCH_TIMEOUT_MS = 7s` for adjacent-order loads, `12s` for `Orders Log` list fetch). NEVER `await fetch()` unbounded before a UI-locking flag is cleared.
+   - Cleared in a `finally`, never only on success. Reference implementation: `components/admin/order-detail/hooks/useOrderDetailState.ts`.
+2. **Every pending state must be visible.**
+   - A blocking/pending action MUST show motion within one frame: the thin progress bar under the Order Detail header, table skeleton rows, or a spinner inside the tapped control. Silent pending = a bug (RULE DS27).
+3. **ONE shared "More actions" menu — `components/admin/shared/ActionMenu.tsx`.**
+   - Never hand-roll an `absolute` dropdown with its own `fixed inset-0` backdrop. Absolute menus get clipped by the sticky admin header and drift off-screen at 320–390px (the "More options adhoora dikhta hai" report).
+   - `ActionMenu` renders through the shared overlay system (RULE MODAL1): bottom sheet on phones, centered dialog on sm+, 44px minimum row height (RULE PWA1), scrollable when long, safe-area padded, always closes on tap **before** running the action.
+   - Menu items are declared once as a typed array (`ActionMenuItem[]`) and shared by every breakpoint; conditional rows use `false | null` entries, never duplicated menu markup.
+4. **Decorative thumbnails carry no duplicate text.**
+   - A product thumbnail sitting next to its visible product title is decorative → `alt=""` and **no** `title` attribute equal to the visible name. Duplicating the name in `alt`/`title` made copied text and screen readers repeat every product twice (RULE PWA2 item titles stay single-source).

@@ -357,7 +357,8 @@ export function OrderQuickViewModal({
                     {/* Thumbnail with Eye Overlay & Qty Badge */}
                     <TableThumbnail
                       url={imageUrl || null}
-                      alt={item.product?.name || (item as unknown as { title?: string }).title || 'Item'}
+                      alt=""
+
                       onPreview={setPreviewImageUrl}
                       className="w-12 h-12 rounded-lg"
                       quantity={item.quantity}
@@ -366,10 +367,7 @@ export function OrderQuickViewModal({
                     {/* Article Details & Variations */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start gap-1.5">
-                        <span
-                          className="text-[12.5px] sm:text-[13px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text"
-                          title={item.product?.name || (item as unknown as { title?: string }).title || 'Item'}
-                        >
+                        <span className="text-[12.5px] sm:text-[13px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text">
                           {item.product?.name || (item as unknown as { title?: string }).title || 'Item'}
                         </span>
                         {item.product?.id && (
