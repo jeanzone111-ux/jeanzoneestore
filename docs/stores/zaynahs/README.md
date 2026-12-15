@@ -26,7 +26,7 @@
 
 | File | Covers |
 |---|---|
-| [DEPLOY.md](DEPLOY.md) | repo, workflow, image, ports, smoke host, rollback |
+| [DEPLOY.md](DEPLOY.md) | repo, Vercel project, build trigger, rollback, verification gates |
 | [STORAGE.md](STORAGE.md) | media backend, paths, public URL, upload rules |
 | [CACHE.md](CACHE.md) | CF zone/rules, ISR, purge secret location |
 | [SECRETS.md](SECRETS.md) | where every credential comes from (no values) |

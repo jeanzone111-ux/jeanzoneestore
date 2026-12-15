@@ -2,10 +2,10 @@
 
 | Item | Value |
 |---|---|
-| Platform cache | Vercel (Mode B) |
+| Platform cache | Vercel (Mode B) + Cloudflare edge |
 | Cloudflare zone | 10d964449186f64d7896f8dcac4e5eff |
-| Static archive | /opt/<store>/static-archive |
-| Image cache dir | /opt/<store>/image-cache |
+| Static archive | n/a — Vercel serverless (no disk archive) |
+| Image cache dir | n/a — served by Supabase Storage |
 | Revalidate endpoint | `/api/revalidate` (secret header) |
 | Purge secret | stored in `env-backups/zaynahs.env.local` → `REVALIDATE_SECRET` (**must be unique to this store**) |
 | CF purge skip | `false` |

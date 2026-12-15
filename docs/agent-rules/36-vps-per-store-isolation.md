@@ -125,13 +125,16 @@ Every store in `env-backups/*.env.local` must have a directory (auto-generated, 
 | File | Holds |
 |---|---|
 | `docs/stores/<store>/README.md` | identity: domain(s), region, app dir, ports, media base, deploy target, which platform it runs on |
-| `docs/stores/<store>/DEPLOY.md` | its repo, workflow file, GHCR image, blue/green ports, smoke host, rollback |
+| `docs/stores/<store>/DEPLOY.md` | its deploy target (VPS or Vercel), repo, workflow/project, ports, smoke host, rollback, PAT/author-gate notes |
 | `docs/stores/<store>/STORAGE.md` | its media backend (VPS disk root / R2 bucket / Supabase bucket), public base, upload path |
 | `docs/stores/<store>/CACHE.md` | its CF zone + rule summary, ISR revalidate, purge secret **location** (never the value) |
 | `docs/stores/<store>/SECRETS.md` | **where** each credential comes from (panel path), never the value |
+| `docs/stores/<store>/<FILE>.notes.md` | hand-written, store-specific facts — auto-appended to `<FILE>.md` under "Store-specific notes" |
 
 Regenerate the skeleton from the store's own env:
 `npm run stores:docs` → `scripts/gen-store-docs.mjs` (never overwrites a file you edited by hand; use `--force` deliberately).
+
+> **Where do hand-notes go?** Into `<FILE>.notes.md`, **never** straight into the generated `<FILE>.md` — the generator picks the fragment up on every run, including `--force`, so regeneration can never delete store-specific knowledge. `DEPLOY.md` is template-aware: VPS stores get the blue-green/Caddy/rollback pipeline, Vercel stores get the project/build-trigger/rollback + PAT & author-gate pipeline.
 
 ### 2. Never borrow another store's facts
 - A command, path, port, bucket, zone, SSH key, GHCR token, database, workflow secret, or `.env` value from store A may **never** appear in store B's guide, env, script, or deploy.

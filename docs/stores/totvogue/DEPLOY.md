@@ -4,7 +4,7 @@
 |---|---|
 | Target | VPS (Contabo) |
 | Repository | totvoguepk-bot/zaynahsestore-tv |
-| Workflow | `.github/workflows/totvogue-vps-deploy.yml` (repo-guarded) |
+| Workflow | `.github/workflows/vps-deploy.yml` (repo-guarded) |
 | VPS host | 80.190.84.110 |
 | VPS user | deploy (port 22) |
 | App dir | /opt/totvogue |
@@ -19,6 +19,7 @@
 2. Workflow SSHes in with **this store's** key and runs `/opt/totvogue/vps-deploy.sh <image:tag>`.
 3. Script: pull → start idle colour → `/api/health?deep=1` → smoke (`/`, `/shop`, `/api/search/catalog`) → switch Caddy → stop old colour → warm pages.
 4. Rollback: `/opt/totvogue/vps-rollback.sh` (uses `previous_image`), or pass an explicit image tag.
+5. After a green deploy: `npm run stores:purge -- --store=totvogue` (this zone + ISR only).
 
 ## Required repository secrets (this repo only)
 

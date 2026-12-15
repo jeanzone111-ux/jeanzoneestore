@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Platform cache | VPS (Contabo) |
+| Platform cache | VPS (Contabo) + Cloudflare edge |
 | Cloudflare zone | 67de36682ea50da46689771df9943806 |
 | Static archive | /opt/jeanzone/static-archive |
 | Image cache dir | /opt/jeanzone/image-cache |

@@ -19,6 +19,7 @@
 2. Workflow SSHes in with **this store's** key and runs `/opt/jeanzone/vps-deploy.sh <image:tag>`.
 3. Script: pull → start idle colour → `/api/health?deep=1` → smoke (`/`, `/shop`, `/api/search/catalog`) → switch Caddy → stop old colour → warm pages.
 4. Rollback: `/opt/jeanzone/vps-rollback.sh` (uses `previous_image`), or pass an explicit image tag.
+5. After a green deploy: `npm run stores:purge -- --store=jeanzone` (this zone + ISR only).
 
 ## Required repository secrets (this repo only)
 
