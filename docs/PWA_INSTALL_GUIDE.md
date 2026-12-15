@@ -61,43 +61,61 @@ useEffect(() => {
 
 ---
 
-## 3. Service Worker Strategy ("Self-Destruct" Approach)
+## 3. Service Worker Strategy (asset + image acceleration, HTML never cached)
 
-**File:** `public/sw.js`
+**File:** `public/sw.js` · **Registered by:** `components/common/PwaServiceWorker.tsx` (production only)
 
-```js
-// Install: immediately take over
-self.addEventListener('install', (e) => { self.skipWaiting(); });
-
-// Activate: delete ALL caches → unregister itself → claim clients
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(cacheNames.map((name) => caches.delete(name)));
-    }).then(() => self.registration.unregister())
-     .then(() => self.clients.claim())
-  );
-});
-
-// Fetch: DO NOT intercept anything (passive)
-self.addEventListener('fetch', (e) => { /* no-op */ });
+```
+stat ic-v2  → /_next/static/*   cache-first (hashed filenames = immutable),
+                                7-day ceiling so a poisoned entry self-heals
+media-v2    → images            stale-while-revalidate, LRU 120
 ```
 
-- **Purpose:** PWA installable rahe (manifest valid hai) lekin SW caching se hone wale stale-asset bugs na hon
-- **Kaise?** — SW install hote hi sab caches delete kar deta hai, phir khud ko unregister kar leta hai
-- **Cloudflare CDN** caching sambhalta hai, SW koi request intercept nahi karta
-- Root layout har page load par existing SW ko bhi force-unregister kar deta hai (`navigator.serviceWorker.getRegistrations()`)
+- **Never cached:** HTML documents, RSC payloads (`?_rsc` / `RSC: 1`), `/admin`, `/api`, non-GET.
+  Price/stock freshness (RULE D12 / C9) and ISR/edge purges stay byte-for-byte live.
+- **Navigations go to the network.** Only when the network is completely absent does the
+  SW answer with a tiny "You are offline" shell — never a stale page.
+- **Version bump = clean slate.** `activate` deletes every cache that is not
+  `static-v2` / `media-v2`, so an older worker's caches (including the legacy
+  `pages-*` cache from a previous experimental version) are dropped.
+- **Broken-chunk recovery:** `ChunkErrorListener` posts `CLEAR_STATIC` (and deletes
+  `static-*` itself) before its single safe reload, so a truncated cached chunk can
+  never trap a visitor in a reload loop.
+- **Cloudflare** must bypass the edge cache for `/sw.js` and `/manifest.json`
+  (`scripts/lib/cf-cache-rules.js` → `PROBE_BYPASS_PATHS`) or a cached shell file can pin
+  an old worker / stale manifest.
 
 ---
 
 ## 4. Install Prompt
 
-**Custom install prompt nahi hai.** Codebase mein kahin bhi `beforeinstallprompt` event listener, `deferredPrompt`, ya custom "Install App" button nahi hai.
+**One banner, at the TOP of the page** — `components/store/PwaInstallPrompt.tsx`, mounted
+inside `app/(store)/layout.tsx` directly under the navbar (in normal flow, not an overlay).
+
+- **Placement rule (hard):** it must never float over product cards, the sticky checkout bar
+  or the bottom nav. A bottom sheet covered the product grid and swallowed taps (real bug,
+  fixed 2026-12-15) — do not move it back to the bottom.
+- **At most once per session** (`sessionStorage: pwa_install_prompted`) plus a **14-day**
+  dismiss (`localStorage: pwa_install_dismissed_at`); hidden when already installed
+  (standalone), on desktop (`md:hidden`), and on `/checkout`, `/login`, `/signup`,
+  `/reset-password`, `/track-order`.
+- **Android/Chrome:** `beforeinstallprompt` is captured and `prompt()` is called from the
+  real tap, so Chrome accepts it (never auto-prompted).
+- **iOS/Safari:** no install event exists → a one-line `Share → Add to Home Screen` hint
+  after a short dwell.
+- **Type sizes are `<span>`/`<div>`, never `<p>`** — the global unlayered `p { … text-base … }`
+  base rule would inflate them to 16px (this is why the old card rendered oversized).
+
+**Fallback without the banner:** a valid manifest + HTTPS + an active service worker is all
+Chrome/Safari need, so the native install affordance still exists on its own.
 
 **Yeh rely karta hai browser ke default PWA install flow par:**
 - Valid manifest serve ho raha hai (storefront ya admin)
 - HTTPS par serve ho raha hai
 - Browser apne aap "Add to Home Screen" prompt dikhata hai jab conditions satisfy hon
+
+> ⚠️ `preventDefault()` sirf tab, jab wahin user gesture par `prompt()` bhi call ho — warna
+> Chrome install banner permanently suppress kar deta hai. `PwaInstallPrompt` isi rule par chalta hai.
 
 Admin ya storefront — dono ke liye browser ka default prompt hi kaam karta hai.
 

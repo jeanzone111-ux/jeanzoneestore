@@ -16,7 +16,7 @@
  * Never touched: `/admin`, `/api`, non-GET, `?_rsc` payloads, HTML documents.
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC = `static-${VERSION}`;
 const MEDIA = `media-${VERSION}`;
 const MAX_MEDIA = 120;
@@ -45,6 +45,13 @@ self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
+/** Messages from the app: drop the asset cache after a broken-chunk reload. */
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_STATIC') {
+    event.waitUntil(caches.delete(STATIC));
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
@@ -65,11 +72,21 @@ async function trimCache(name, max) {
   await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)));
 }
 
-/** Hashed build asset: cache-first, never revalidate (immutable by name). */
+/**
+ * Hashed build asset: cache-first (immutable by filename), with a 7-day ceiling
+ * so a corrupted/partial entry stored on a flaky connection can never poison a
+ * visitor forever — after that window the asset is re-fetched and re-cached.
+ */
+const STATIC_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 async function handleStatic(request) {
   const cache = await caches.open(STATIC);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached) {
+    const stored = Date.parse(cached.headers.get('date') || '');
+    const fresh = Number.isNaN(stored) || Date.now() - stored < STATIC_MAX_AGE_MS;
+    if (fresh) return cached;
+  }
   const res = await fetch(request);
   if (res && res.ok) cache.put(request, res.clone());
   return res;

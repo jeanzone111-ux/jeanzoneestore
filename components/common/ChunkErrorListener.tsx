@@ -53,7 +53,24 @@ export default function ChunkErrorListener() {
         // ignore sessionStorage blocks
       }
       console.warn('[ChunkErrorListener] Reloading once after genuine deploy chunk mismatch:', reasonLabel);
-      window.location.reload();
+
+      // A failed hashed chunk may also be a poisoned local cache entry (flaky
+      // connection stored a truncated body). Drop the asset cache so the reload
+      // fetches clean bytes instead of looping on the same broken file.
+      const purgeThenReload = () => window.location.reload();
+      try {
+        navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_STATIC' });
+        if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+          caches
+            .keys()
+            .then((names) => Promise.all(names.filter((n) => n.startsWith('static-')).map((n) => caches.delete(n))))
+            .then(purgeThenReload, purgeThenReload);
+          return;
+        }
+      } catch {
+        // fall through to a plain reload
+      }
+      purgeThenReload();
     };
 
     const verifyAssetMissingAndReload = async (assetUrl: string, kind: string) => {
