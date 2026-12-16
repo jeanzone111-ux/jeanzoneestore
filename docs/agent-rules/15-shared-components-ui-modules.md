@@ -1,3 +1,5 @@
+> **Canonical UI law:** `AGENTS.md` → "STRICT UI RULES". Shared primitives are mandatory (RULE SSOT-UI1): use the canonical `Button`/loader/modal/header/toast primitive, extend it if needed, never fork. Every async control shows busy on itself, disables while busy, prevents double-submit, and reports success/error. Run `npm run ui:check`.
+
 # 15 — Shared Components / UI Modules (SHARED_MODULES_RULE, STRICTLY ENFORCED)
 
 Any new page/feature in `/admin` or `/store` MUST reuse these shared modules. If a pattern doesn't exist yet, build it inside the shared directory first (`components/admin/shared/`, `components/store/shared/`, `components/common/`), then consume it — NEVER build inline, page-local UI/logic for anything conceptually reusable.

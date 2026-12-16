@@ -288,11 +288,11 @@ export function CustomizerPreview({
     storeSettings?.header_top_bar_bg ||
     storeSettings?.theme_config?.colors?.headerTopBarBg ||
     storeSettings?.theme_config?.colors?.primary ||
-    '#0F2A5E';
+ '#0F2A5E';
   const bottomFill =
     storeSettings?.header_bg ||
     storeSettings?.theme_config?.colors?.surface ||
-    '#ffffff';
+ '#ffffff';
 
   const currentCssW = viewportMode === 'mobile' ? mob.cssW
     : viewportMode === 'tablet' ? tab.cssW : desk.cssW;
@@ -315,7 +315,7 @@ export function CustomizerPreview({
           safeTop: 0,
           safeBottom: 0,
         },
-        '*'
+ '*'
       );
     } catch { /* cross-origin */ }
   }, [viewportMode, mobileKey, iframeRef, currentCssW, currentCssH]);
@@ -329,7 +329,7 @@ export function CustomizerPreview({
 
       {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
       {/* Single horizontally-scrollable row — no absolute centering (which
-          overlapped the device chips on narrow panes), no backdrop-blur
+          overlapped the device chips on narrow panes), no
           (RULE M10b: solid bg only on scroll-adjacent bars). */}
       <div className="shrink-0 min-h-10 bg-white/95 dark:bg-[#13131f] border-b border-gray-200/60 dark:border-white/5 flex items-center gap-2 px-3 py-1.5 overflow-x-auto scrollbar-none select-none z-10 text-[10px]">
 

@@ -62,7 +62,7 @@ function CampaignsStudioInner() {
   const [promoBadge, setPromoBadge] = useState('SPECIAL OFFER');
   const [couponCode, setCouponCode] = useState('');
   const [messageBody, setMessageBody] = useState(
-    'Hi {{name}},\n\nWe handpicked these top styles with an exclusive limited-time offer just for you. Grab your favorite pieces before stock sells out!'
+ 'Hi {{name}},\n\nWe handpicked these top styles with an exclusive limited-time offer just for you. Grab your favorite pieces before stock sells out!'
   );
   const [ctaLabel, setCtaLabel] = useState('Shop Offer Now');
   const [ctaUrl, setCtaUrl] = useState('/shop');
@@ -84,11 +84,11 @@ function CampaignsStudioInner() {
     const audParam = searchParams.get('audience') || searchParams.get('sources');
     if (audParam) {
       const valid: AudienceKey[] = [
-        'abandoned_carts',
-        'orders',
-        'customers',
-        'email_subscribers',
-        'whatsapp_leads',
+ 'abandoned_carts',
+ 'orders',
+ 'customers',
+ 'email_subscribers',
+ 'whatsapp_leads',
       ];
       const parts = audParam
         .split(',')
@@ -703,7 +703,7 @@ function CampaignsStudioInner() {
 
       {/* Live Preview Modal */}
       {previewHtml && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
             <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
               <div className="text-sm font-black text-gray-900 dark:text-white">Live Email Offer Preview</div>

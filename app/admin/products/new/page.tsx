@@ -24,23 +24,50 @@ function buildDuplicatedProduct(original: Product): Product {
   const cleanName = original.name
     .replace(/(\s*\(Copy\))+$/gi, '')
     .trim();
-  const shortSuffix = Date.now().toString().slice(-4);
+  const shortSuffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.slice(-6);
+
+  // Copy product SKU: strip any old copy suffix, then assign a guaranteed-unique suffix.
+  const cleanSkuBase = (original.sku || '').replace(/(-copy(-\w+)?)+$/gi, '').trim();
+  const productSku = cleanSkuBase ? `${cleanSkuBase}-copy-${shortSuffix}` : `copy-${shortSuffix}`;
+
+  // Every variant is an independent row: new ID (server-generated), no parent id,
+  // NO inherited image/thumbnail (the duplicate starts with a clean gallery), and a
+  // guaranteed-unique SKU so the copy can never collide with the original.
+  const usedSkus = new Set<string>([productSku]);
+  const makeUniqueSku = (rawBase: string): string => {
+    const base = rawBase.replace(/(-copy(-\w+)?)+$/gi, '').trim() || productSku;
+    let candidate = `${base}-copy-${shortSuffix}`;
+    let n = 1;
+    while (usedSkus.has(candidate)) {
+      candidate = `${base}-copy-${shortSuffix}-${n++}`;
+    }
+    usedSkus.add(candidate);
+    return candidate;
+  };
+
   return {
     ...original,
     id: '',
     slug: `${baseSlug}-copy-${shortSuffix}`,
-    sku: original.sku ? `${original.sku.replace(/(-copy)+$/gi, '')}-copy` : '',
+    sku: productSku,
     name: `${cleanName} (Copy)`,
-    // Detach variant row IDs and clear hidden non-color variant images so
-    // duplicated size-only products never leak the source product's old image.
+    // Duplicate starts with an empty gallery — never inherit the original product's
+    // photos/thumbnails. Merchant selects fresh media for the copy.
+    images: [],
+    // Size chart image is part of images; strip the old chart so it never leaks either.
+    size_guide: undefined,
+    // Independent variants: strip row ids, parent ids, variant images/swatches and
+    // reassign unique SKUs.
     variants: (original.variants || []).map((v) => {
-      const hasColor = Boolean(v.color && v.color.trim());
+      const skuSeed = v.sku?.trim()
+        || [original.sku, v.color, v.size, v.material, v.custom_value].filter(Boolean).join('-');
       return {
         ...v,
         id: '',
         product_id: '',
-        image_url: hasColor ? v.image_url : undefined,
-        show_image_swatch: hasColor ? v.show_image_swatch : false,
+        sku: makeUniqueSku(skuSeed),
+        image_url: undefined,
+        show_image_swatch: false,
       };
     }),
     created_at: '',

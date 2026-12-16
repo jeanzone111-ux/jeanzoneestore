@@ -80,7 +80,7 @@ export default function OrderLog({
               try {
                 if (o.selectedOrderIds.length > 0) {
                   sessionStorage.setItem(
-                    'campaign_target_handoff',
+ 'campaign_target_handoff',
                     JSON.stringify({ order_ids: o.selectedOrderIds })
                   );
                 } else {
@@ -165,7 +165,7 @@ export default function OrderLog({
         {/* Mobile Layout (< md): Native App Smart Controls + Full-Width Pill Tabs */}
         <div className="md:hidden space-y-2">
           {/* Mobile Top Controls Bar */}
-          <div className="flex items-center gap-2 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 rounded-xl px-2.5 py-1.5 shadow-2xs">
+          <div className="flex items-center gap-2 bg-white/95 dark:bg-[#16162a]/95 border border-gray-200 dark:border-gray-800 rounded-xl px-2.5 py-1.5 shadow-2xs">
             <button
               type="button"
               onClick={() => o.setIsSearchExpanded(!o.isSearchExpanded)}
@@ -253,7 +253,7 @@ export default function OrderLog({
         </div>
 
         {/* Desktop Layout (>= md): Classic Unified Header Bar */}
-        <div className="hidden md:flex filter-tabs-row items-center gap-2 border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md rounded-t-xl px-2 sm:px-3 py-1 select-none shadow-xs">
+        <div className="hidden md:flex filter-tabs-row items-center gap-2 border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-[#16162a]/95 rounded-t-xl px-2 sm:px-3 py-1 select-none shadow-xs">
           {/* Scrollable tabs — kept separate from the action icons so tabs never clip */}
           <div 
             ref={desktopTabsRef}
@@ -329,7 +329,7 @@ export default function OrderLog({
 
         {/* Expanded Search Input */}
         {o.isSearchExpanded && (
-          <div className="bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border-x border-gray-200 dark:border-gray-800 px-4 py-3 flex gap-2 animate-fade-in border-b shadow-xs">
+          <div className="bg-white/95 dark:bg-[#16162a]/95 border-x border-gray-200 dark:border-gray-800 px-4 py-3 flex gap-2 animate-fade-in border-b shadow-xs">
             <AdminSearchInput
               value={o.searchQuery}
               onChange={o.setSearchQuery}
@@ -341,7 +341,7 @@ export default function OrderLog({
 
         {/* Expanded Filters Panel */}
         {o.isFiltersExpanded && (
-          <div className="bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border-x border-gray-200 dark:border-gray-800 px-4 py-3.5 flex flex-wrap items-center gap-3.5 animate-fade-in border-b shadow-xs">
+          <div className="bg-white/95 dark:bg-[#16162a]/95 border-x border-gray-200 dark:border-gray-800 px-4 py-3.5 flex flex-wrap items-center gap-3.5 animate-fade-in border-b shadow-xs">
             <AdminDateFilter
               value={o.dateFilter}
               onChange={o.setDateFilter}
@@ -433,7 +433,7 @@ export default function OrderLog({
           -ms-overflow-style: none;
           scrollbar-width: none;
         }
-      ` }} />
+ ` }} />
 
       {/* Order Creator Canvas Drawer */}
       <OrderCreateCanvas

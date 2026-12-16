@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useTransition } from 'react';
+import { formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { StoreSettings, CartItem } from '@/lib/types';
 import { isFeatureEnabled } from '@/lib/features/premium';
@@ -64,14 +65,12 @@ export function useCartContainerState(
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [localView, setLocalView] = useState<CartView | null>(null);
-  const view: CartView =
-    localView ||
-    (searchParams.get('step') === 'checkout'
-      ? 'checkout'
-      : searchParams.get('step') === 'success'
-      ? 'success'
-      : 'cart');
+  // URL is the single source of truth for the step: every step has its own
+  // history entry, so browser back / swipe-back and the designed back button
+  // return to the previous step with items and typed checkout details intact.
+  const step = searchParams.get('step');
+  const view: CartView = step === 'checkout' || step === 'success' ? step : 'cart';
+  const [isViewPending, startViewTransition] = useTransition();
 
   useEffect(() => {
     if (view === 'checkout') {
@@ -150,7 +149,6 @@ export function useCartContainerState(
             toast.error(`Sorry! ${removedNames.join(', ')} is now sold out and was removed from your cart.`, { duration: 6000 });
             if (view === 'checkout') {
               setSubmitError(null);
-              setLocalView('cart');
               router.replace('/cart');
             }
           } else if (removedNames.length > 0 || adjustedNames.length > 0) {
@@ -180,13 +178,32 @@ export function useCartContainerState(
   }, [view]);
 
   const setView = (newView: CartView) => {
-    setLocalView(newView);
+    if (newView === view) return;
     if (newView === 'checkout') {
-      router.push('/cart?step=checkout');
-    } else if (newView === 'success') {
-      router.push('/cart?step=success');
+      try {
+        window.sessionStorage.setItem('cart_step_from', 'cart');
+      } catch {}
+      startViewTransition(() => {
+        router.push('/cart?step=checkout');
+      });
+    } else if (newView === 'cart') {
+      // History-aware back: if the visitor came from the cart step, pop the
+      // checkout entry (exact previous entry, no new history entry). Direct
+      // deep links replace instead so browser back still leaves cleanly.
+      let cameFromCart = false;
+      try {
+        cameFromCart = window.sessionStorage.getItem('cart_step_from') === 'cart';
+        if (cameFromCart) window.sessionStorage.removeItem('cart_step_from');
+      } catch {}
+      if (cameFromCart) {
+        router.back();
+      } else {
+        router.replace('/cart');
+      }
     } else {
-      router.push('/cart');
+      startViewTransition(() => {
+        router.replace('/cart?step=success');
+      });
     }
   };
 
@@ -208,6 +225,7 @@ export function useCartContainerState(
 
   const [discountCode, setDiscountCode] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -274,20 +292,26 @@ export function useCartContainerState(
     const clean = discountCode.trim().toUpperCase();
     if (!clean) return;
 
-    setLoading(true);
+    if (applyingCoupon) return;
+    setApplyingCoupon(true);
     setCouponError('');
-    const result = await validateCouponCode(clean, subtotal);
-    if (result && 'coupon' in result) {
-      applyCoupon(result.coupon);
-      setDiscountCode('');
-      setCouponError('');
-      toast.success(`Coupon "${result.coupon.code}" applied successfully!`);
-    } else if (result && 'error' in result) {
-      setCouponError(result.error);
-    } else {
+    try {
+      const result = await validateCouponCode(clean, subtotal);
+      if (result && 'coupon' in result) {
+        applyCoupon(result.coupon);
+        setDiscountCode('');
+        setCouponError('');
+        toast.success(`Coupon "${result.coupon.code}" applied successfully!`);
+      } else if (result && 'error' in result) {
+        setCouponError(result.error);
+      } else {
+        setCouponError('Invalid or expired coupon code');
+      }
+    } catch {
       setCouponError('Invalid or expired coupon code');
+    } finally {
+      setApplyingCoupon(false);
     }
-    setLoading(false);
   };
 
   const handleOrderSubmit = async (e: React.FormEvent) => {
@@ -311,7 +335,6 @@ export function useCartContainerState(
           invalidateClientSearchCatalog();
           if (useCartStore.getState().items.length === 0) {
             setSubmitError(null);
-            setLocalView('cart');
             router.replace('/cart');
           }
           return;
@@ -367,7 +390,7 @@ export function useCartContainerState(
         emailOrPhone.trim() ? `Contact: ${emailOrPhone.trim()}` : '',
         notes.trim() ? `Notes: ${notes.trim()}` : '',
         coordinates.trim() ? `Coordinates: ${coordinates.trim()}` : '',
-        `Payment Method: ${selectedPayment?.name ?? 'Cash on delivery'}`,
+        `Payment Method: ${formatPaymentMethodLabel(selectedPayment?.name)}`,
         volumeDiscountAmount > 0
           ? `Volume Discount: -${formatPrice(volumeDiscountAmount, settings.currency_symbol)}`
           : '',
@@ -436,7 +459,6 @@ export function useCartContainerState(
           toast.error(`Sorry! ${soldList} just went out of stock and was removed from your cart.`, {
             duration: 6000,
           });
-          setLocalView('cart');
           router.replace('/cart');
           return;
         }
@@ -498,7 +520,7 @@ export function useCartContainerState(
           ? `• Coupon Discount (${appliedCoupon?.code}): -${formatPrice(couponDiscountAmount, settings.currency_symbol)}`
           : '',
         `• Shipping: ${shippingMethodLabel} (${formatPrice(shippingCost, settings.currency_symbol)})`,
-        `• Payment Method: ${selectedPayment?.name ?? 'Cash on delivery'}`,
+        `• Payment Method: ${formatPaymentMethodLabel(selectedPayment?.name)}`,
         `*Grand Total: ${formatPrice(finalTotal, settings.currency_symbol)}*`,
         '',
         `• Order No: ${order.order_number}`,
@@ -542,7 +564,6 @@ export function useCartContainerState(
 
       localStorage.setItem('last_placed_order', JSON.stringify(orderData));
       setPlacedOrder(orderData);
-      setLocalView('success');
       setSubmitError(null);
 
       // Non-blocking markOrdered (never delays customer transition)
@@ -622,6 +643,7 @@ export function useCartContainerState(
     couponError,
     setCouponError,
     handleApplyDiscount,
+    applyingCoupon,
     qualifiesForFreeShipping,
     freeShippingThreshold,
     amountToFreeShipping,
@@ -643,6 +665,7 @@ export function useCartContainerState(
     clearCart,
     view,
     setView,
+    isViewPending,
     mounted: timerState.mounted,
     timeLeftStr: timerState.timeLeftStr,
     isTimerExpired: timerState.isTimerExpired,

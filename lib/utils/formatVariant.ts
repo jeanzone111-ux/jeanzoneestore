@@ -118,18 +118,36 @@ export function getItemImageUrl(
 ): string | undefined {
   if (!item) return undefined;
 
-  const variant = getItemVariant(item);
-  if (variant.imageUrl) return variant.imageUrl;
-
   const rawItem = item as unknown as Record<string, unknown>;
   const rawProd = rawItem.product as Record<string, unknown> | undefined;
   const imgs = Array.isArray(rawProd?.images) ? (rawProd.images as Array<string | { url?: string; is_primary?: boolean; isPrimary?: boolean }>) : [];
-  if (imgs.length > 0) {
-    const primary = imgs.find((img) => typeof img !== 'string' && Boolean(img?.is_primary || img?.isPrimary));
-    const chosen = primary ?? imgs[0];
-    const url = typeof chosen === 'string' ? chosen : chosen?.url;
-    if (typeof url === 'string' && url.trim()) return url.trim();
+
+  const galleryUrls: string[] = [];
+  let primaryUrl: string | undefined;
+  for (const img of imgs) {
+    const url = typeof img === 'string' ? img : img?.url;
+    if (typeof url !== 'string' || !url.trim()) continue;
+    const clean = url.trim();
+    galleryUrls.push(clean);
+    if (!primaryUrl && typeof img !== 'string' && (img?.is_primary || img?.isPrimary)) {
+      primaryUrl = clean;
+    }
   }
+  if (!primaryUrl && galleryUrls.length > 0) primaryUrl = galleryUrls[0];
+
+  const variant = getItemVariant(item);
+  if (variant.imageUrl) {
+    const variantUrl = variant.imageUrl.trim();
+    // A variant image is trustworthy ONLY when it belongs to the product's current
+    // gallery (or the product has no gallery at all — legacy rows). A duplicate or
+    // edited product that replaced its photos can otherwise still carry the old
+    // variant thumbnail in snapshots (cart/order/admin); fall back to the current
+    // gallery primary so old images never leak anywhere.
+    if (galleryUrls.length === 0) return variantUrl;
+    if (galleryUrls.includes(variantUrl)) return variantUrl;
+  }
+
+  if (primaryUrl) return primaryUrl;
 
   for (const candidate of [
     rawItem.imageUrl,
@@ -146,26 +164,28 @@ export function getItemImageUrl(
 }
 
 /**
- * Clears orphaned variant image_url values that are not present in the product's
- * current gallery (e.g. after duplicating a product and replacing its photos).
+ * Clears variant image_url values that are not present in the product's current
+ * gallery. Runs at every write boundary (create/update/duplicate). When the
+ * gallery is empty, variant images are cleared too — a fresh/duplicated product
+ * must never carry the source product's old thumbnail. `show_image_swatch` is
+ * disabled whenever the linked image is removed.
  */
 export function sanitizeVariantImages<T extends { image_url?: string | null; show_image_swatch?: boolean | null }>(
   variants: T[],
   images: Array<{ url?: string | null }>
 ): T[] {
   if (!Array.isArray(variants) || variants.length === 0) return variants;
-  if (!Array.isArray(images) || images.length === 0) return variants;
 
   const galleryUrls = new Set(
-    images
+    (Array.isArray(images) ? images : [])
       .map((img) => (typeof img?.url === 'string' ? img.url.trim() : ''))
       .filter(Boolean)
   );
-  if (galleryUrls.size === 0) return variants;
 
   return variants.map((v) => {
     const varUrl = typeof v.image_url === 'string' ? v.image_url.trim() : '';
-    if (!varUrl || galleryUrls.has(varUrl)) return v;
+    if (!varUrl) return v;
+    if (galleryUrls.has(varUrl)) return v;
     return {
       ...v,
       image_url: undefined,

@@ -12,6 +12,9 @@ metadata:
 
 # Supabase Postgres Best Practices
 
+> **STRICT UI RULES (mandatory):** Read `AGENTS.md` → "STRICT UI RULES" before any UI/UX change. Every clickable needs instant press feedback, the tapped control shows loading + disabled (no double-submit), visible success/error, shared primitives only, instant navigation with progress/skeletons, fast saves/background status, safe optimistic rollback, smooth reduced-motion, and zero `backdrop-blur`. Run `npm run ui:check` before claiming done.
+
+
 Comprehensive performance optimization guide for Postgres, maintained by Supabase. Contains rules across 8 categories, prioritized by impact to guide automated query optimization and schema design.
 
 ## When to Apply

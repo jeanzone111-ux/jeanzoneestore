@@ -22,8 +22,8 @@ function projectMercator(lng: number, lat: number): { x: number; y: number } {
 }
 
 const NAME_ALIASES: Record<string, string> = {
-  'United States': 'United States of America',
-  'South Korea': 'Republic of Korea',
+ 'United States': 'United States of America',
+ 'South Korea': 'Republic of Korea',
   Russia: 'Russian Federation',
   Iran: 'Iran (Islamic Republic of)',
   Syria: 'Syrian Arab Republic',
@@ -33,14 +33,14 @@ const NAME_ALIASES: Record<string, string> = {
   Bolivia: 'Bolivia (Plurinational State of)',
   Venezuela: 'Venezuela (Bolivarian Republic of)',
   Brunei: 'Brunei Darussalam',
-  'Ivory Coast': "Côte d'Ivoire",
-  'Czech Republic': 'Czechia',
-  'East Timor': 'Timor-Leste',
+ 'Ivory Coast': "Côte d'Ivoire",
+ 'Czech Republic': 'Czechia',
+ 'East Timor': 'Timor-Leste',
   Palestine: 'Palestine, State of',
   Turkey: 'Türkiye',
-  'Cape Verde': 'Cabo Verde',
-  'DR Congo': 'Democratic Republic of the Congo',
-  'North Korea': "Democratic People's Republic of Korea",
+ 'Cape Verde': 'Cabo Verde',
+ 'DR Congo': 'Democratic Republic of the Congo',
+ 'North Korea': "Democratic People's Republic of Korea",
   Myanmar: 'Myanmar',
   Laos: "Lao People's Democratic Republic",
 };
@@ -701,7 +701,7 @@ export default function TrafficWorldMap({
         <button
           type="button"
           onClick={() => handlePresetRegion('pakistan')}
-          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer backdrop-blur-md shadow-xs border ${
+          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer shadow-xs border ${
             activePreset === 'pakistan'
               ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
               : 'bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-300 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-[#1f1f38]'
@@ -713,7 +713,7 @@ export default function TrafficWorldMap({
         <button
           type="button"
           onClick={handleFitActiveCities}
-          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer backdrop-blur-md shadow-xs border ${
+          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer shadow-xs border ${
             activePreset === 'cities'
               ? 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-500/20'
               : 'bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-300 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-[#1f1f38]'
@@ -725,7 +725,7 @@ export default function TrafficWorldMap({
         <button
           type="button"
           onClick={() => handlePresetRegion('punjab')}
-          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer backdrop-blur-md shadow-xs border ${
+          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer shadow-xs border ${
             activePreset === 'punjab'
               ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
               : 'bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-300 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-[#1f1f38]'
@@ -737,7 +737,7 @@ export default function TrafficWorldMap({
         <button
           type="button"
           onClick={() => handlePresetRegion('sindh')}
-          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer backdrop-blur-md shadow-xs border ${
+          className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer shadow-xs border ${
             activePreset === 'sindh'
               ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
               : 'bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-300 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-[#1f1f38]'
@@ -749,7 +749,7 @@ export default function TrafficWorldMap({
         <button
           type="button"
           onClick={() => handlePresetRegion('north')}
-          className={`hidden sm:inline-flex shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer backdrop-blur-md shadow-xs border ${
+          className={`hidden sm:inline-flex shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer shadow-xs border ${
             activePreset === 'north'
               ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
               : 'bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-300 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-[#1f1f38]'

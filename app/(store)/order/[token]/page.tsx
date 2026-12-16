@@ -5,7 +5,8 @@ import { notFound } from 'next/navigation';
 import { getOrderByToken } from '@/lib/services/orders';
 import { getSettings } from '@/lib/services/settings';
 import OrderResultCard from '@/components/store/OrderResultCard';
-import { Package } from '@/components/common/Icons';
+import StorePageHeader from '@/components/store/StorePageHeader';
+import { getStorePageTitle } from '@/lib/utils/pageTitles';
 
 // The token is the secret (like a receipt URL) — never index these pages.
 export const metadata: Metadata = {
@@ -28,24 +29,31 @@ export default async function OrderTokenPage({ params }: PageProps) {
 
   if (!order) notFound();
 
+  const trackTitle = getStorePageTitle(settings, 'track');
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
-      <div className="text-center mb-2">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}>
-          <Package className="h-6 w-6" />
-        </div>
-        <h1 className="text-xl font-black tracking-tight text-gray-900 dark:text-white">Your Order</h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+    <div className="min-h-screen bg-white dark:bg-[#0f0f1b]">
+      <StorePageHeader
+        title={trackTitle}
+        backHref={`/track-order`}
+        backLabel="Track another order"
+        breadcrumb={[
+          { label: 'Home', href: '/' },
+          { label: trackTitle, href: '/track-order' },
+          { label: order.order_number || 'Order' },
+        ]}
+      />
+      <div className="mx-auto max-w-2xl px-4 py-5 sm:py-8">
+        <p className="mb-4 text-center text-[13px] text-gray-500 dark:text-gray-400">
           Bookmark this page to check your order status anytime.
         </p>
+
+        <OrderResultCard order={order} currencySymbol={settings.currency_symbol || 'Rs.'} storeName={settings.store_name || undefined} />
+
+        <p className="mt-4 text-center text-[12px] text-gray-400">
+          Need help?{' '}
+          <Link href="/track-order" className="font-bold text-[#EA580C] hover:underline">Track another order</Link>
+        </p>
       </div>
-
-      <OrderResultCard order={order} currencySymbol={settings.currency_symbol || 'Rs.'} storeName={settings.store_name || undefined} />
-
-      <p className="mt-4 text-center text-[12px] text-gray-400">
-        Need help?{' '}
-        <Link href="/track-order" className="font-bold text-[#EA580C] hover:underline">Track another order</Link>
-      </p>
     </div>
   );
 }

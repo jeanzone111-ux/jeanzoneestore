@@ -1,3 +1,5 @@
+> **Canonical UI law:** `AGENTS.md` → "STRICT UI RULES". Native-app feel = instant <0.1s press feedback, loader on the tapped control + disabled, success/error feedback, instant navigation with progress/skeleton, safe-area respect, reduced-motion support, zero `backdrop-blur`, and bars never covering inputs when the keyboard is open. Run `npm run ui:check`.
+
 # 17 — Mobile Card / Native App Style Rules
 
 ## Visual style (modern native-app feel)

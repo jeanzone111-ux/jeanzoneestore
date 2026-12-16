@@ -184,7 +184,8 @@ export default function MetaSyncTab() {
               <button
                 type="button"
                 onClick={handleCopyFeed}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                disabled={copied}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-70 disabled:cursor-default"
               >
                 {copied ? (
                   <>

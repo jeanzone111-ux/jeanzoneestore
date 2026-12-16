@@ -408,6 +408,7 @@ export default function AbandonedCartDetailCanvas({
   };
 
   const handleDeleteCart = async () => {
+    if (isUpdating) return;
     const confirmed = await confirm({
       title: 'Delete Cart Record',
       message: 'Permanently delete this abandoned cart record?',
@@ -709,10 +710,12 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={handleDeleteCart}
-                  className="px-2 h-6 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold"
+                  disabled={isUpdating}
+                  aria-busy={isUpdating || undefined}
+                  className="px-2 h-6 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold disabled:opacity-60 disabled:cursor-wait"
                   title="Delete cart"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  {isUpdating ? <span className="block h-3 w-3 rounded-full border-2 border-rose-300 border-t-rose-600 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                 </button>
               </div>
             </div>

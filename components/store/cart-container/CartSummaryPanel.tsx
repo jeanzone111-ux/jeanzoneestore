@@ -23,6 +23,8 @@ interface CartSummaryPanelProps {
   couponError: string;
   setCouponError: (err: string) => void;
   handleApplyDiscount: (e: React.MouseEvent) => void;
+  /** True while the coupon code is being validated server-side. */
+  applyingCoupon: boolean;
   qualifiesForFreeShipping: boolean;
   freeShippingThreshold: number;
   amountToFreeShipping: number;
@@ -52,6 +54,7 @@ export default function CartSummaryPanel({
   couponError,
   setCouponError,
   handleApplyDiscount,
+  applyingCoupon,
   qualifiesForFreeShipping,
   freeShippingThreshold,
   amountToFreeShipping,
@@ -120,10 +123,14 @@ export default function CartSummaryPanel({
                 <button
                   type="button"
                   onClick={handleApplyDiscount}
-                  disabled={!discountCode.trim()}
-                  className="px-4 py-2.5 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                  disabled={!discountCode.trim() || applyingCoupon}
+                  aria-busy={applyingCoupon || undefined}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                 >
-                  Apply
+                  {applyingCoupon && (
+                    <span className="h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden="true" />
+                  )}
+                  <span>{applyingCoupon ? 'Checking…' : 'Apply'}</span>
                 </button>
               </div>
               {couponError && (
@@ -142,7 +149,7 @@ export default function CartSummaryPanel({
           <div className="flex justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
             {qualifiesForFreeShipping ? (
               <span className="text-emerald-500 dark:text-emerald-400 flex items-center gap-1.5">
-                <Truck className="w-4 h-4" /> You've unlocked free shipping!
+                <Truck className="w-4 h-4" /> You&apos;ve unlocked free shipping!
               </span>
             ) : (
               <span>Add {formatPrice(amountToFreeShipping, settings.currency_symbol)} for free shipping</span>

@@ -50,6 +50,39 @@ export default function ShareLinkButton({
 }: ShareLinkButtonProps) {
   const [busy, setBusy] = useState(false);
 
+  /**
+   * Clipboard fallback for browsers/webviews where `navigator.clipboard` is
+   * unavailable or rejects (in-app browsers, non-secure contexts). Uses a
+   * temporary textarea + execCommand so the share link is never silently lost.
+   */
+  const copyWithFallback = async (text: string): Promise<boolean> => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fall through to legacy path.
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
   const handleShare = async () => {
     if (busy || disabled) return;
     setBusy(true);
@@ -76,8 +109,9 @@ export default function ShareLinkButton({
         }
       }
 
-      await navigator.clipboard.writeText(data.url);
-      toast.success(successMessage);
+      const copied = await copyWithFallback(data.url);
+      if (copied) toast.success(successMessage);
+      else toast.error(errorMessage);
     } catch {
       toast.error(errorMessage);
     } finally {

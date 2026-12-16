@@ -45,11 +45,6 @@ export async function generateMetadata(): Promise<Metadata> {
       timestamp
     );
 
-    const appleTouchIcon = withCacheBuster(
-      settings.logo_url || settings.favicon_url || '/favicon.ico',
-      timestamp
-    );
-
     const ogImage = settings.banner_url
       ? settings.banner_url
       : settings.logo_url
@@ -74,22 +69,28 @@ export async function generateMetadata(): Promise<Metadata> {
       icons: {
         icon: [
           {
-            url: fav,
-            type: getFaviconType(fav),
+            url: '/api/pwa-icon/192',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            url: '/api/pwa-icon/512',
+            sizes: '512x512',
+            type: 'image/png',
           },
           {
             url: fav,
-            sizes: '32x32',
-            type: getFaviconType(fav),
-          },
-          {
-            url: fav,
-            sizes: '16x16',
             type: getFaviconType(fav),
           },
         ],
         shortcut: fav,
-        apple: appleTouchIcon,
+        apple: [
+          {
+            url: '/api/pwa-icon/180',
+            sizes: '180x180',
+            type: 'image/png',
+          },
+        ],
       },
       verification: {
         google: process.env.GOOGLE_SITE_VERIFICATION || '',
@@ -127,6 +128,13 @@ export async function generateMetadata(): Promise<Metadata> {
         capable: true,
         statusBarStyle: "default",
         title: brandName,
+      },
+      icons: {
+        icon: [
+          { url: '/api/pwa-icon/192', sizes: '192x192', type: 'image/png' },
+          { url: '/api/pwa-icon/512', sizes: '512x512', type: 'image/png' },
+        ],
+        apple: [{ url: '/api/pwa-icon/180', sizes: '180x180', type: 'image/png' }],
       },
       verification: {
         google: process.env.GOOGLE_SITE_VERIFICATION || '',
@@ -244,12 +252,11 @@ export default async function RootLayout({
           <Toaster 
             position="bottom-center" 
             toastOptions={{
-              className: 'dark:bg-[#16162a] dark:text-white dark:border-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 font-semibold',
+              className: 'toast-safe dark:bg-[#16162a] dark:text-white dark:border-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 font-semibold',
               style: {
                 fontSize: '12px',
                 padding: '12px 16px',
                 maxWidth: 'min(92vw, 380px)',
-                marginBottom: 'calc(84px + env(safe-area-inset-bottom, 0px))',
               }
             }} 
             closeButton 

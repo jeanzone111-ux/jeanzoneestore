@@ -7,6 +7,7 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { Order } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 import { getItemVariant } from '@/lib/utils/formatVariant';
 import { CustomerRecord } from './types';
 
@@ -209,7 +210,7 @@ export default function CustomerOrdersModal({
                             })()}
                             <div className="flex justify-between">
                               <span>Payment Method</span>
-                              <span className="font-bold text-gray-950 dark:text-white">Cash on Delivery</span>
+                              <span className="font-bold text-gray-950 dark:text-white">{extractPaymentMethodFromNotes(order.notes)}</span>
                             </div>
                             <div className="flex justify-between pt-2 border-t border-gray-200 dark:border-gray-800 text-sm font-black text-gray-900 dark:text-white">
                               <span>Total Paid</span>

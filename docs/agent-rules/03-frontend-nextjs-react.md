@@ -1,3 +1,5 @@
+> **Canonical UI law:** `AGENTS.md` → "STRICT UI RULES" (press feedback <0.1s, loader on tapped control + disabled/no double-submit, visible success/error, shared primitives only, instant navigation with progress/skeletons, fast saves with background status, safe optimistic rollback, smooth reduced-motion, zero `backdrop-blur`). Every UI change must satisfy them + `npm run ui:check`.
+
 # 03 — Frontend Rules (Next.js / React)
 
 - Follow App Router conventions — correctly separate server vs client components.

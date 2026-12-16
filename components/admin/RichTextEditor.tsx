@@ -23,6 +23,7 @@ import {
   Minus,
   Unlink
 } from '@/components/common/Icons';
+import PromptDialog from '@/components/common/PromptDialog';
 
 interface RichTextEditorProps {
   value: string;
@@ -67,6 +68,8 @@ export default function RichTextEditor({
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showHighlightMenu, setShowHighlightMenu] = useState(false);
   const [customColor, setCustomColor] = useState('#111827');
+  const [linkPromptOpen, setLinkPromptOpen] = useState(false);
+  const savedSelectionRef = useRef<Range | null>(null);
   
   const localEditorRef = useRef<HTMLDivElement>(null);
   const editorRef = externalEditorRef || localEditorRef;
@@ -123,13 +126,24 @@ export default function RichTextEditor({
   };
 
   const handleInsertLink = () => {
-    const url = window.prompt('Enter link URL (e.g. https://example.com):');
-    if (url && url.trim()) {
-      const normalizedUrl = url.trim().startsWith('http://') || url.trim().startsWith('https://') 
-        ? url.trim() 
-        : `https://${url.trim()}`;
+    const sel = window.getSelection();
+    savedSelectionRef.current = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+    setLinkPromptOpen(true);
+  };
+
+  const applyInsertLink = (url: string) => {
+    const trimmed = url.trim();
+    const normalizedUrl = trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`;
+    setLinkPromptOpen(false);
+    requestAnimationFrame(() => {
+      if (editorRef.current) editorRef.current.focus();
+      const sel = window.getSelection();
+      if (sel && savedSelectionRef.current) {
+        sel.removeAllRanges();
+        sel.addRange(savedSelectionRef.current);
+      }
       execCommand('createLink', normalizedUrl);
-    }
+    });
   };
 
   return (
@@ -509,6 +523,15 @@ export default function RichTextEditor({
           />
         )}
       </div>
+      <PromptDialog
+        open={linkPromptOpen}
+        title="Insert Link"
+        label="Link URL"
+        placeholder="https://example.com"
+        confirmLabel="Insert Link"
+        onClose={() => setLinkPromptOpen(false)}
+        onSubmit={applyInsertLink}
+      />
     </div>
   );
 }

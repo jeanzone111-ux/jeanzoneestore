@@ -29,7 +29,7 @@ export function AdminHeader({
 }: AdminHeaderProps) {
 
   return (
-    <header className="sticky top-0 z-40 w-full h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-14 flex-shrink-0 bg-white/95 dark:bg-[#0c0c16]/95 backdrop-blur-md border-b border-gray-100 dark:border-white/5 flex items-center justify-between px-3 sm:px-4 md:px-6 pt-[env(safe-area-inset-top,0px)] md:pt-0 transition-colors">
+    <header className="sticky top-0 z-40 w-full h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-14 flex-shrink-0 bg-white/95 dark:bg-[#0c0c16]/95 border-b border-gray-100 dark:border-white/5 flex items-center justify-between px-3 sm:px-4 md:px-6 pt-[env(safe-area-inset-top,0px)] md:pt-0 transition-colors">
       {/* Left: Mobile Menu Toggle + Title */}
       <div className="flex items-center gap-2.5 min-w-0">
         {/* Hamburger Menu Toggle (Mobile & Tablet) - Pure Icon */}

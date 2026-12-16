@@ -10,6 +10,7 @@ import ScrollRestorer from '@/components/store/ScrollRestorer';
 import TrafficBeacon from '@/components/store/TrafficBeacon';
 import PwaServiceWorker from '@/components/common/PwaServiceWorker';
 import PwaInstallPrompt from '@/components/store/PwaInstallPrompt';
+import KeyboardInsetController from '@/components/store/KeyboardInsetController';
 import { getSettings } from '@/lib/services/settings';
 import { getDomainBrand } from '@/lib/utils/getDomainBrand';
 
@@ -51,6 +52,7 @@ export default async function StoreLayout({
       />
       <FloatingContacts settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
+      <KeyboardInsetController />
       <PwaServiceWorker />
       <Suspense fallback={null}>
         <SeasonalEffectsLayer config={settings.seasonal_effects} />

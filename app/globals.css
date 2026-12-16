@@ -93,6 +93,8 @@
   --offset-cart-bar: calc(var(--bottom-nav-h) + var(--safe-bottom) + var(--overlay-gap));
   --offset-above-cart: calc(var(--offset-cart-bar) + var(--cart-bar-h) + 0.65rem);
   --offset-above-nav: calc(var(--bottom-nav-h) + var(--safe-bottom) + 0.65rem);
+  --keyboard-inset: 0px;
+  --toast-bottom-offset: var(--offset-above-cart);
 
   /* z-index scale — ordered, no collisions */
   --z-bottom-nav: 60;
@@ -114,7 +116,30 @@
     --offset-cart-bar: 1.5rem;
     --offset-above-cart: 1.5rem;
     --offset-above-nav: 1.5rem;
+    --toast-bottom-offset: calc(1.5rem + 3.25rem + 0.5rem);
   }
+}
+
+/* ---------------------------------------------------------------------
+   Keyboard-inset helpers (storefront). KeyboardInsetController sets
+   html[data-keyboard-open="true"] + --keyboard-inset while the on-screen
+   keyboard is open. Sticky bars / bottom nav / floating contacts hide so
+   they never cover the focused field; toasts float above the keyboard.
+   --------------------------------------------------------------------- */
+:root {
+  --keyboard-inset: 0px;
+}
+
+html[data-keyboard-open="true"] .keyboard-hide {
+  display: none !important;
+}
+
+.toast-safe {
+  margin-bottom: calc(var(--toast-bottom-offset, 84px) + var(--keyboard-inset, 0px)) !important;
+}
+
+html[data-keyboard-open="true"] .toast-safe {
+  margin-bottom: calc(var(--keyboard-inset, 0px) + 0.75rem + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 .dark {

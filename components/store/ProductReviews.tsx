@@ -7,6 +7,7 @@ import { Review, Product } from '@/lib/types';
 import StarRating from './StarRating';
 import ReviewsList from './ReviewsList';
 import ReviewForm from './ReviewForm';
+import { buildRatingDistribution, getRatingPercentages } from '@/lib/utils/ratingStats';
 
 interface ProductReviewsProps {
   product: Product;
@@ -31,58 +32,18 @@ export default function ProductReviews({
     });
   };
 
-  const totalCount = reviews.length + socialProofCount;
-  const distribution = {
-    5: socialProofCount,
-    4: 0,
-    3: 0,
-    2: 0,
-    1: 0
-  };
+  const distribution = buildRatingDistribution(
+    reviews.map((review) => review.rating),
+    socialProofCount
+  );
+  const percentages = getRatingPercentages(distribution);
 
-  reviews.forEach(review => {
-    const r = Math.round(review.rating);
-    if (r >= 1 && r <= 5) {
-      distribution[r as 1 | 2 | 3 | 4 | 5]++;
-    }
-  });
-
-  const getPercentage = (starNum: 5 | 4 | 3 | 2 | 1) => {
-    if (totalCount > 0) {
-      return Math.round((distribution[starNum] / totalCount) * 100);
-    }
-    const rating = (averageRating.count > 0 ? averageRating.average : null) ?? product.rating ?? 5;
-    const count = averageRating.count ?? product.reviews_count ?? 0;
-    if (count === 0) return 0;
-    if (rating === 5) return starNum === 5 ? 100 : 0;
-    if (rating >= 4.8) {
-      if (starNum === 5) return 88;
-      if (starNum === 4) return 9;
-      if (starNum === 3) return 3;
-      return 0;
-    }
-    if (rating >= 4.5) {
-      if (starNum === 5) return 72;
-      if (starNum === 4) return 21;
-      if (starNum === 3) return 7;
-      return 0;
-    }
-    if (rating >= 4.0) {
-      if (starNum === 5) return 58;
-      if (starNum === 4) return 28;
-      if (starNum === 3) return 10;
-      if (starNum === 2) return 4;
-      return 0;
-    }
-    if (starNum === 5) return 45;
-    if (starNum === 4) return 30;
-    if (starNum === 3) return 15;
-    if (starNum === 2) return 8;
-    return 2;
-  };
-
-  const displayRating = (averageRating && averageRating.count > 0) ? averageRating.average : (product.rating ?? 5);
-  const displayCount = (averageRating ? averageRating.count : (product.reviews_count ?? 0)) + socialProofCount;
+  const displayRating =
+    averageRating && averageRating.count > 0
+      ? averageRating.average
+      : (product.rating ?? 0);
+  const displayCount =
+    (averageRating ? averageRating.count : (product.reviews_count ?? 0)) + socialProofCount;
 
   return (
     <div className="space-y-8 pt-8 border-t border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white">
@@ -93,7 +54,7 @@ export default function ProductReviews({
           <h3 className="text-sm font-bold uppercase tracking-wider text-gray-405 text-gray-400">Customer Reviews</h3>
           <div className="flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold tracking-tight text-gray-950 dark:text-white">
-              {displayRating > 0 ? displayRating.toFixed(1) : '5.0'}
+              {displayRating > 0 ? displayRating.toFixed(1) : '—'}
             </span>
             <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">out of 5</span>
           </div>
@@ -109,7 +70,7 @@ export default function ProductReviews({
         {/* Middle: Bars */}
         <div className="flex-1 max-w-sm space-y-2 w-full">
           {([5, 4, 3, 2, 1] as const).map((starNum) => {
-            const pct = getPercentage(starNum);
+            const pct = percentages[starNum] ?? 0;
             return (
               <div key={starNum} className="flex items-center text-xs font-semibold text-gray-600 dark:text-gray-300">
                 <span className="w-10 text-right">{starNum} star</span>

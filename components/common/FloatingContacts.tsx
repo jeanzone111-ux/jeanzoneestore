@@ -106,7 +106,7 @@ export default function FloatingContacts({ settings }: FloatingContactsProps) {
   };
 
   return (
-    <div style={containerStyle}>
+    <div style={containerStyle} className="keyboard-hide">
       {/* Instagram Button */}
       {instagramUrlFormatted && (
         <a

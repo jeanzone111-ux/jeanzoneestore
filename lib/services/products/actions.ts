@@ -120,57 +120,7 @@ export async function createProductAction(
     // half-saved product (no images/variants/categories) is left behind. Since this
     // is a brand-new product, the compensating action is to delete it + all children.
     try {
-      if (images.length > 0) {
-        const { error: imgError } = await supabase
-          .from('product_images')
-          .insert(images.map(img => ({
-            product_id: productId,
-            url: img.url,
-            alt: img.alt,
-            sort_order: img.sort_order,
-            is_primary: img.is_primary
-          })));
-        if (imgError) throw imgError;
-      }
-
       const cleanVariants = sanitizeVariantImages(variants, images);
-      if (product.has_variants && cleanVariants.length > 0) {
-        const { error: varError } = await supabase
-          .from('product_variants')
-          .insert(cleanVariants.map(v => ({
-            product_id: productId,
-            color: v.color,
-            size: v.size,
-            material: v.material,
-            custom_option: v.custom_option,
-            custom_value: v.custom_value,
-            color_hex: v.color_hex,
-            price: v.price,
-            compare_price: v.compare_price,
-            stock: v.stock,
-            sku: v.sku,
-            image_url: v.image_url ?? null,
-            show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
-            active: v.active,
-            sort_order: v.sort_order,
-            inventory_threshold: v.inventory_threshold || 0
-          })));
-        if (varError) throw varError;
-      }
-
-      if (modifiers.length > 0) {
-        const { error: modError } = await supabase
-          .from('product_modifiers')
-          .insert(modifiers.map(m => ({
-            product_id: productId,
-            name: m.name,
-            price: m.price,
-            active: m.active,
-            sort_order: m.sort_order
-          })));
-        if (modError) throw modError;
-      }
-
       const categoryIdsToInsert = product.product_categories?.map(pc => pc.category_id) || [];
       if (categoryIdsToInsert.length === 0 && product.category_id) {
         categoryIdsToInsert.push(product.category_id);
@@ -179,13 +129,80 @@ export async function createProductAction(
         categoryIdsToInsert.push(SHOP_CATEGORY_ID);
       }
 
-      const { error: pcInsErr } = await supabase
-        .from('product_categories')
-        .insert(categoryIdsToInsert.map(categoryId => ({
-          product_id: productId,
-          category_id: categoryId
-        })));
-      if (pcInsErr) throw pcInsErr;
+      // Child tables are independent once the parent row exists — run them in
+      // parallel (allSettled) and let the compensating rollback clean everything
+      // if any write fails. No write is left in flight when rollback starts.
+      const childWrites: Promise<void>[] = [];
+
+      if (images.length > 0) {
+        childWrites.push((async () => {
+          const { error: imgError } = await supabase
+            .from('product_images')
+            .insert(images.map(img => ({
+              product_id: productId,
+              url: img.url,
+              alt: img.alt,
+              sort_order: img.sort_order,
+              is_primary: img.is_primary
+            })));
+          if (imgError) throw imgError;
+        })());
+      }
+
+      if (product.has_variants && cleanVariants.length > 0) {
+        childWrites.push((async () => {
+          const { error: varError } = await supabase
+            .from('product_variants')
+            .insert(cleanVariants.map(v => ({
+              product_id: productId,
+              color: v.color,
+              size: v.size,
+              material: v.material,
+              custom_option: v.custom_option,
+              custom_value: v.custom_value,
+              color_hex: v.color_hex,
+              price: v.price,
+              compare_price: v.compare_price,
+              stock: v.stock,
+              sku: v.sku,
+              image_url: v.image_url ?? null,
+              show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
+              active: v.active,
+              sort_order: v.sort_order,
+              inventory_threshold: v.inventory_threshold || 0
+            })));
+          if (varError) throw varError;
+        })());
+      }
+
+      if (modifiers.length > 0) {
+        childWrites.push((async () => {
+          const { error: modError } = await supabase
+            .from('product_modifiers')
+            .insert(modifiers.map(m => ({
+              product_id: productId,
+              name: m.name,
+              price: m.price,
+              active: m.active,
+              sort_order: m.sort_order
+            })));
+          if (modError) throw modError;
+        })());
+      }
+
+      childWrites.push((async () => {
+        const { error: pcInsErr } = await supabase
+          .from('product_categories')
+          .insert(categoryIdsToInsert.map(categoryId => ({
+            product_id: productId,
+            category_id: categoryId
+          })));
+        if (pcInsErr) throw pcInsErr;
+      })());
+
+      const settled = await Promise.allSettled(childWrites);
+      const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (failed) throw failed.reason;
     } catch (writeErr) {
       // Compensating rollback — remove the partially-created product + all children.
       await rollbackCreatedProduct(supabase, productId);
@@ -285,116 +302,127 @@ export async function updateProductAction(
 
       if (prodError) throw prodError;
 
-      const { error: imgDelError } = await supabase
-        .from('product_images')
-        .delete()
-        .eq('product_id', id);
-      if (imgDelError) throw imgDelError;
+      // Child tables are independent — run each table's delete/replace pipeline in
+      // parallel and wait for all to settle before rolling back on any failure.
+      const childOps: Promise<void>[] = [];
 
-      if (images.length > 0) {
-        const { error: imgInsError } = await supabase
+      // product_images
+      childOps.push((async () => {
+        const { error: imgDelError } = await supabase
           .from('product_images')
-          .insert(images.map(img => ({
-            product_id: id,
-            url: img.url,
-            alt: img.alt,
-            sort_order: img.sort_order,
-            is_primary: img.is_primary
-          })));
-        if (imgInsError) throw imgInsError;
-      }
+          .delete()
+          .eq('product_id', id);
+        if (imgDelError) throw imgDelError;
 
-      // RULE OP1/D15: do NOT wipe existing variants when hasVariants is true but the incoming
-      // array is empty (stale/filtered client state) — that is the "save succeeds then variants
-      // vanish" data-loss bug. Only manage variants when switching to a simple product
-      // (hasVariants === false) OR we actually have variants to insert.
-      const shouldManageVariants = product.has_variants === false || variants.length > 0;
-
-      if (shouldManageVariants) {
-        if (product.has_variants === false) {
-          // Switched to simple product — delete all variants
-          const { error: varDelError } = await supabase
-            .from('product_variants')
-            .delete()
-            .eq('product_id', id);
-          if (varDelError) throw varDelError;
-        } else if (variants.length > 0) {
-          // RULE D15 / SSOT: Preserve existing variant UUIDs to avoid orphaning orders & breaking stock deduction!
-          const { data: existingVariants } = await supabase
-            .from('product_variants')
-            .select('id, size, color, material, custom_value')
-            .eq('product_id', id);
-
-          const existingMap = new Map<string, string>();
-          (existingVariants || []).forEach((ev) => {
-            const key = `${(ev.size || '').trim().toLowerCase()}_${(ev.color || '').trim().toLowerCase()}_${(ev.material || '').trim().toLowerCase()}_${(ev.custom_value || '').trim().toLowerCase()}`;
-            existingMap.set(key, ev.id);
-          });
-
-          const cleanVariants = sanitizeVariantImages(variants, images);
-          const variantRows = cleanVariants.map((v) => {
-            const vAny = v as { id?: string; [key: string]: unknown };
-            const key = `${(v.size || '').trim().toLowerCase()}_${(v.color || '').trim().toLowerCase()}_${(v.material || '').trim().toLowerCase()}_${(v.custom_value || '').trim().toLowerCase()}`;
-            const preservedId = vAny.id || existingMap.get(key) || crypto.randomUUID();
-            return {
-              id: preservedId,
+        if (images.length > 0) {
+          const { error: imgInsError } = await supabase
+            .from('product_images')
+            .insert(images.map(img => ({
               product_id: id,
-              color: v.color,
-              size: v.size,
-              material: v.material,
-              custom_option: v.custom_option,
-              custom_value: v.custom_value,
-              color_hex: v.color_hex,
-              price: v.price,
-              compare_price: v.compare_price,
-              stock: v.stock,
-              sku: v.sku,
-              image_url: v.image_url ?? null,
-              show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
-              active: v.active,
-              sort_order: v.sort_order,
-              inventory_threshold: v.inventory_threshold || 0,
-            };
-          });
+              url: img.url,
+              alt: img.alt,
+              sort_order: img.sort_order,
+              is_primary: img.is_primary
+            })));
+          if (imgInsError) throw imgInsError;
+        }
+      })());
 
-          const activeIds = variantRows.map((vr) => vr.id);
-
-          // Delete only variants removed by the merchant
-          if (activeIds.length > 0) {
-            await supabase
+      // product_variants — RULE OP1/D15: do NOT wipe existing variants when hasVariants
+      // is true but the incoming array is empty; only manage when switching to a simple
+      // product OR when variants are actually provided.
+      const shouldManageVariants = product.has_variants === false || variants.length > 0;
+      if (shouldManageVariants) {
+        childOps.push((async () => {
+          if (product.has_variants === false) {
+            const { error: varDelError } = await supabase
               .from('product_variants')
               .delete()
-              .eq('product_id', id)
-              .not('id', 'in', `(${activeIds.map((i) => `"${i}"`).join(',')})`);
+              .eq('product_id', id);
+            if (varDelError) throw varDelError;
+          } else if (variants.length > 0) {
+            // Preserve existing variant UUIDs to avoid orphaning orders & breaking stock deduction.
+            const { data: existingVariants } = await supabase
+              .from('product_variants')
+              .select('id, size, color, material, custom_value')
+              .eq('product_id', id);
+
+            const existingMap = new Map<string, string>();
+            (existingVariants || []).forEach((ev) => {
+              const key = `${(ev.size || '').trim().toLowerCase()}_${(ev.color || '').trim().toLowerCase()}_${(ev.material || '').trim().toLowerCase()}_${(ev.custom_value || '').trim().toLowerCase()}`;
+              existingMap.set(key, ev.id);
+            });
+
+            const cleanVariants = sanitizeVariantImages(variants, images);
+            const variantRows = cleanVariants.map((v) => {
+              const vAny = v as { id?: string; [key: string]: unknown };
+              const key = `${(v.size || '').trim().toLowerCase()}_${(v.color || '').trim().toLowerCase()}_${(v.material || '').trim().toLowerCase()}_${(v.custom_value || '').trim().toLowerCase()}`;
+              const preservedId = vAny.id || existingMap.get(key) || crypto.randomUUID();
+              return {
+                id: preservedId,
+                product_id: id,
+                color: v.color,
+                size: v.size,
+                material: v.material,
+                custom_option: v.custom_option,
+                custom_value: v.custom_value,
+                color_hex: v.color_hex,
+                price: v.price,
+                compare_price: v.compare_price,
+                stock: v.stock,
+                sku: v.sku,
+                image_url: v.image_url ?? null,
+                show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
+                active: v.active,
+                sort_order: v.sort_order,
+                inventory_threshold: v.inventory_threshold || 0,
+              };
+            });
+
+            const activeIds = variantRows.map((vr) => vr.id);
+
+            // Delete only variants removed by the merchant
+            if (activeIds.length > 0) {
+              const { error: varPruneError } = await supabase
+                .from('product_variants')
+                .delete()
+                .eq('product_id', id)
+                .not('id', 'in', `(${activeIds.map((i) => `"${i}"`).join(',')})`);
+              if (varPruneError) throw varPruneError;
+            }
+
+            // Upsert preserved variants with stable UUIDs
+            const { error: varUpsertError } = await supabase
+              .from('product_variants')
+              .upsert(variantRows, { onConflict: 'id' });
+            if (varUpsertError) throw varUpsertError;
           }
-
-          // Upsert preserved variants with stable UUIDs
-          const { error: varUpsertError } = await supabase
-            .from('product_variants')
-            .upsert(variantRows, { onConflict: 'id' });
-          if (varUpsertError) throw varUpsertError;
-        }
+        })());
       }
 
-      const { error: modDelError } = await supabase
-        .from('product_modifiers')
-        .delete()
-        .eq('product_id', id);
-      if (modDelError) throw modDelError;
-
-      if (modifiers.length > 0) {
-        const { error: modInsError } = await supabase
+      // product_modifiers
+      childOps.push((async () => {
+        const { error: modDelError } = await supabase
           .from('product_modifiers')
-          .insert(modifiers.map(m => ({
-            product_id: id,
-            name: m.name,
-            price: m.price,
-            active: m.active,
-            sort_order: m.sort_order
-          })));
-        if (modInsError) throw modInsError;
-      }
+          .delete()
+          .eq('product_id', id);
+        if (modDelError) throw modDelError;
 
+        if (modifiers.length > 0) {
+          const { error: modInsError } = await supabase
+            .from('product_modifiers')
+            .insert(modifiers.map(m => ({
+              product_id: id,
+              name: m.name,
+              price: m.price,
+              active: m.active,
+              sort_order: m.sort_order
+            })));
+          if (modInsError) throw modInsError;
+        }
+      })());
+
+      // product_categories
       const categoryIdsToUpdate = product.product_categories?.map(pc => pc.category_id) || [];
       if (categoryIdsToUpdate.length === 0 && product.category_id) {
         categoryIdsToUpdate.push(product.category_id);
@@ -402,22 +430,27 @@ export async function updateProductAction(
       if (!categoryIdsToUpdate.includes(SHOP_CATEGORY_ID)) {
         categoryIdsToUpdate.push(SHOP_CATEGORY_ID);
       }
-
-      const { error: pcDelError } = await supabase
-        .from('product_categories')
-        .delete()
-        .eq('product_id', id);
-      if (pcDelError) throw pcDelError;
-
-      if (categoryIdsToUpdate.length > 0) {
-        const { error: pcInsError } = await supabase
+      childOps.push((async () => {
+        const { error: pcDelError } = await supabase
           .from('product_categories')
-          .insert(categoryIdsToUpdate.map(categoryId => ({
-            product_id: id,
-            category_id: categoryId
-          })));
-        if (pcInsError) throw pcInsError;
-      }
+          .delete()
+          .eq('product_id', id);
+        if (pcDelError) throw pcDelError;
+
+        if (categoryIdsToUpdate.length > 0) {
+          const { error: pcInsError } = await supabase
+            .from('product_categories')
+            .insert(categoryIdsToUpdate.map(categoryId => ({
+              product_id: id,
+              category_id: categoryId
+            })));
+          if (pcInsError) throw pcInsError;
+        }
+      })());
+
+      const settledOps = await Promise.allSettled(childOps);
+      const failedOp = settledOps.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (failedOp) throw failedOp.reason;
     } catch (writeErr) {
       // Any part failed → restore the pre-write snapshot so nothing is left half-saved.
       await restoreProductSnapshot(supabase, id, snapshot);

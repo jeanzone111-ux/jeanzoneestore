@@ -7,6 +7,7 @@ import { getDomainConfig } from '@/lib/config/domains';
 import { getDomainBrand, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import ReviewsPageClient from './ReviewsPageClient';
+import { buildRatingDistribution, getAverageFromDistribution } from '@/lib/utils/ratingStats';
 
 interface PageProps {
   searchParams: Promise<{ search?: string; rating?: string; sort?: string; page?: string; tab?: string }>;
@@ -72,10 +73,9 @@ export default async function ReviewsPage({ searchParams }: PageProps) {
 
   const storeName = getDomainConfig(siteUrl || 'localhost:3000').name;
 
-  const combinedTotal = total + socialProofs.length;
 
-  // Rating distribution calculation from approved reviews
-  const distribution: Record<number, number> = { 5: socialProofs.length, 4: 0, 3: 0, 2: 0, 1: 0 };
+  // Rating distribution calculation from ALL approved reviews + proof wall (SSOT utility)
+  let distribution = buildRatingDistribution([], socialProofs.length);
   try {
     const { data: ratingRows } = await supabaseAdmin
       .from('reviews')
@@ -85,16 +85,15 @@ export default async function ReviewsPage({ searchParams }: PageProps) {
       .is('deleted_at', null);
 
     if (ratingRows) {
-      for (const row of ratingRows) {
-        const r = Math.round(row.rating);
-        if (r >= 1 && r <= 5) {
-          distribution[r] = (distribution[r] || 0) + 1;
-        }
-      }
+      distribution = buildRatingDistribution(
+        ratingRows.map((row) => (row as { rating?: number | null }).rating),
+        socialProofs.length
+      );
     }
   } catch (err) {
     console.error('Error fetching rating distribution:', err);
   }
+  const overallAverageRating = getAverageFromDistribution(distribution);
 
   // Active products for Write Review modal product picker
   let activeProducts: { id: string; name: string; slug: string; image?: string; price?: number }[] = [];
@@ -128,10 +127,11 @@ export default async function ReviewsPage({ searchParams }: PageProps) {
   }
 
   // Generate Google-compliant Schema.org Store and Breadcrumb rich snippets
-  const aggregateRating = reviews.length + socialProofs.length > 0
+  const distributionCount = Object.values(distribution).reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const aggregateRating = distributionCount > 0
     ? {
-        average: (reviews.reduce((sum, r) => sum + r.rating, 0) + socialProofs.length * 5) / (reviews.length + socialProofs.length),
-        count: combinedTotal,
+        average: overallAverageRating,
+        count: distributionCount,
       }
     : null;
 
@@ -203,6 +203,7 @@ export default async function ReviewsPage({ searchParams }: PageProps) {
         initialSocialProofs={socialProofs}
         storeUrl={siteUrl}
         ratingDistribution={distribution}
+        averageRating={overallAverageRating}
         products={activeProducts}
       />
     </>

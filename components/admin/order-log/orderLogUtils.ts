@@ -1,4 +1,5 @@
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
+import { extractPaymentMethodFromNotes, isPrepaidPaymentMethod } from '@/lib/utils/paymentMethodLabel';
 
 export interface OrderRow {
   id: string;
@@ -77,37 +78,13 @@ export const isOrderUnfulfilled = (order: Order): boolean => {
 export const isOrderPaid = (order: Order) => {
   // Authoritative real column (backfilled). Fall back to legacy notes-sniffing only if unset.
   if (order.payment_status) return order.payment_status === 'paid';
-  const notesText = order.notes || '';
-  const lines = notesText.split('\n');
-  let paymentMethod = '';
-  lines.forEach(line => {
-    const l = line.toLowerCase();
-    if (l.startsWith('payment method:')) {
-      paymentMethod = line.substring('payment method:'.length).trim();
-    }
-  });
-  const pm = paymentMethod.toLowerCase();
-  if (!pm) return false;
-  if (pm.includes('cash') || pm.includes('cod') || pm.includes('delivery')) {
-    return false;
-  }
-  if (pm.includes('transfer') || pm.includes('bank') || pm.includes('nayapay') || pm.includes('easypaisa') || pm.includes('jazzcash') || pm.includes('card') || pm.includes('online')) {
-    return true;
-  }
-  return false;
+  const paymentMethod = extractPaymentMethodFromNotes(order.notes, null);
+  if (!paymentMethod) return false;
+  return isPrepaidPaymentMethod(paymentMethod);
 };
 
 export const getOrderPaymentMethod = (order: Order) => {
-  const notesText = order.notes || '';
-  const lines = notesText.split('\n');
-  let paymentMethod = '';
-  lines.forEach(line => {
-    const l = line.toLowerCase();
-    if (l.startsWith('payment method:')) {
-      paymentMethod = line.substring('payment method:'.length).trim();
-    }
-  });
-  return paymentMethod || 'Cash on delivery';
+  return extractPaymentMethodFromNotes(order.notes, 'Cash on Delivery');
 };
 
 export const getDeliveryStatus = (status: Order['status']) => {

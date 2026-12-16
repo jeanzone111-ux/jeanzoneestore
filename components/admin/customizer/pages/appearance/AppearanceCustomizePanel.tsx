@@ -16,6 +16,7 @@ interface AppearanceCustomizePanelProps {
 export function AppearanceCustomizePanel({ settings, onUpdateSettings }: AppearanceCustomizePanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeCustomizeTab, setActiveCustomizeTab] = useState<'colors' | 'fonts' | 'elements'>('colors');
+  const [resettingPreset, setResettingPreset] = useState(false);
   const { confirm } = useConfirm();
 
   const activePresetId = settings.theme_preset || 'classic_white';
@@ -46,6 +47,7 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
 
   // Reset to default active preset values
   const handleResetPreset = async () => {
+    if (resettingPreset) return;
     const confirmed = await confirm({
       title: 'Reset Theme',
       message: `Reset theme variables back to standard "${defaultPreset.name}" configuration?`,
@@ -53,14 +55,19 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
       confirmText: 'Reset'
     });
     if (confirmed) {
-      onUpdateSettings({
-        theme_config: defaultPreset.config,
-        header_top_bar_bg: defaultPreset.header_top_bar_bg ?? defaultPreset.config.colors.headerTopBarBg ?? defaultPreset.config.colors.primary,
-        header_top_bar_text_color: defaultPreset.header_top_bar_text_color ?? defaultPreset.config.colors.headerTopBarTextColor ?? '#FFFFFF',
-        footer_bg: defaultPreset.footer_bg ?? defaultPreset.config.colors.footerBg ?? (defaultPreset.config.colors.background === '#0E0E10' || defaultPreset.config.colors.background === '#0B1120' || defaultPreset.config.colors.background === '#121212' ? defaultPreset.config.colors.surface : '#FFFFFF'),
-        footer_text_color: defaultPreset.footer_text_color ?? defaultPreset.config.colors.footerTextColor ?? defaultPreset.config.colors.textSecondary,
-      });
-      toast.success(`Reset back to default "${defaultPreset.name}" settings.`);
+      setResettingPreset(true);
+      try {
+        onUpdateSettings({
+          theme_config: defaultPreset.config,
+          header_top_bar_bg: defaultPreset.header_top_bar_bg ?? defaultPreset.config.colors.headerTopBarBg ?? defaultPreset.config.colors.primary,
+          header_top_bar_text_color: defaultPreset.header_top_bar_text_color ?? defaultPreset.config.colors.headerTopBarTextColor ?? '#FFFFFF',
+          footer_bg: defaultPreset.footer_bg ?? defaultPreset.config.colors.footerBg ?? (defaultPreset.config.colors.background === '#0E0E10' || defaultPreset.config.colors.background === '#0B1120' || defaultPreset.config.colors.background === '#121212' ? defaultPreset.config.colors.surface : '#FFFFFF'),
+          footer_text_color: defaultPreset.footer_text_color ?? defaultPreset.config.colors.footerTextColor ?? defaultPreset.config.colors.textSecondary,
+        });
+        toast.success(`Reset back to default "${defaultPreset.name}" settings.`);
+      } finally {
+        setResettingPreset(false);
+      }
     }
   };
 
@@ -304,10 +311,12 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
       <div className="border-t border-gray-150 dark:border-gray-850 pt-5 space-y-3">
         <button
           onClick={handleResetPreset}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer"
+          disabled={resettingPreset}
+          aria-busy={resettingPreset || undefined}
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Reset Preset Defaults
+          <RefreshCw className={`h-3.5 w-3.5 ${resettingPreset ? 'animate-spin' : ''}`} />
+          {resettingPreset ? 'Resetting…' : 'Reset Preset Defaults'}
         </button>
 
         <div className="grid grid-cols-2 gap-2">

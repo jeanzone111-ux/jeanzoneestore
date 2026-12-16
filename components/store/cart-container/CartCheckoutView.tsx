@@ -1,16 +1,22 @@
 'use client';
 
 import React from 'react';
-import { ChevronLeft, ChevronRight, Truck, Lock, Send, AlertCircle, WhatsAppIcon } from '@/components/common/Icons';
+import { ChevronRight, Truck, Lock, Send, AlertCircle, WhatsAppIcon } from '@/components/common/Icons';
 import { StoreSettings, ShippingMethod, PaymentMethod, CartItem, ShippingZone } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import PhoneInput from '@/components/store/PhoneInput';
 import CitySelect from '@/components/store/CitySelect';
+import StorePageHeader from '@/components/store/StorePageHeader';
+import HelpTooltip from '@/components/common/HelpTooltip';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
 import StickyCheckoutBar from './StickyCheckoutBar';
 
 interface CartCheckoutViewProps {
   settings: StoreSettings;
+  /** Customizer page title for checkout. */
+  pageTitle: string;
+  /** Customizer page title for cart (breadcrumb). */
+  cartPageTitle: string;
   items: CartItem[];
   emailOrPhone: string;
   setEmailOrPhone: (val: string) => void;
@@ -55,6 +61,8 @@ interface CartCheckoutViewProps {
 
 export default function CartCheckoutView({
   settings,
+  pageTitle,
+  cartPageTitle,
   items,
   emailOrPhone,
   setEmailOrPhone,
@@ -99,7 +107,16 @@ export default function CartCheckoutView({
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 pb-32 md:pb-24">
+      <StorePageHeader
+        title={pageTitle}
+        backLabel="Back to cart"
+        breadcrumb={[
+          { label: 'Home', href: '/' },
+          { label: cartPageTitle, onClick: onBackToCart },
+          { label: pageTitle },
+        ]}
+      />
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-5 pb-32 md:pb-24">
         <form id="cart-checkout-form" onSubmit={handleOrderSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
 
           {/* Invisible Anti-Bot Honeypot: 0px, offscreen, tabIndex -1. Real users never see or fill this. Bots auto-fill all inputs. */}
@@ -128,26 +145,24 @@ export default function CartCheckoutView({
           </div>
 
           {/* LEFT: Checkout form */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-5">
 
-            {/* Back to cart */}
-            <button
-              type="button"
-              onClick={onBackToCart}
-              className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-[#e94560] transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Back to Cart
-            </button>
-
-            {/* Progress */}
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <span className="text-gray-400">Cart</span>
-              <ChevronRight className="h-3 w-3 text-gray-300" />
-              <span className="text-[#e94560] font-black">Checkout</span>
-              <ChevronRight className="h-3 w-3 text-gray-300" />
-              <span className="text-gray-400">WhatsApp Confirm</span>
-            </div>
+            {/* Compact horizontal progress (no duplicate back link — it lives in the header) */}
+            <ol className="flex items-center gap-2 text-[11px] font-semibold" aria-label="Checkout progress">
+              <li>
+                <button
+                  type="button"
+                  onClick={onBackToCart}
+                  className="text-gray-400 hover:text-[#e94560] transition-colors cursor-pointer min-h-[32px] px-0.5"
+                >
+                  Cart
+                </button>
+              </li>
+              <ChevronRight className="h-3 w-3 text-gray-300 shrink-0" aria-hidden="true" />
+              <li aria-current="step" className="text-[#e94560] font-black">Checkout</li>
+              <ChevronRight className="h-3 w-3 text-gray-300 shrink-0" aria-hidden="true" />
+              <li className="text-gray-400">WhatsApp Confirm</li>
+            </ol>
 
             {/* Contact */}
             <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800 p-4 sm:p-6 shadow-sm space-y-4">
@@ -233,10 +248,16 @@ export default function CartCheckoutView({
               {/* City + Postal */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <span className="field-label">
-                    City<span className="text-red-500 ml-0.5">*</span>
-                  </span>
-                  <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Karachi" />
+                  <div className="flex items-center justify-between gap-1" style={{ marginBottom: 6 }}>
+                    <span className="field-label" style={{ marginBottom: 0 }}>
+                      City<span className="text-red-500 ml-0.5">*</span>
+                    </span>
+                    <HelpTooltip
+                      label="City help"
+                      text={'Shehar list mein nahi mila? Type karke "Use …" dabaein — order phir bhi place ho jayega.'}
+                    />
+                  </div>
+                  <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Select city…" />
                 </div>
                 <div>
                   <label htmlFor="checkout-postal" className="field-label">
@@ -251,11 +272,6 @@ export default function CartCheckoutView({
                   />
                 </div>
               </div>
-
-              {/* City hint — full width, never squeezed into one column */}
-              <p className="field-hint">
-                City list mein naam nahi? Type karke &quot;Use …&quot; dabaein — order phir bhi place ho jayega.
-              </p>
 
               {/* Phone */}
               <PhoneInput value={phone} onChange={setPhone} />

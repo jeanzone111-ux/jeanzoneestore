@@ -6,6 +6,7 @@ import { getAllProductsAdminAction } from '@/lib/services/products/actions';
 import { Order, Product } from '@/lib/types';
 import { useOrderCustomerEditing } from './useOrderCustomerEditing';
 import { useOrderActions } from './useOrderActions';
+import { extractPaymentMethodFromNotes, isPrepaidPaymentMethod } from '@/lib/utils/paymentMethodLabel';
 
 /** Hard ceiling for the "loading next order" state (see watchdog below). */
 const NAV_WATCHDOG_MS = 10_000;
@@ -452,29 +453,8 @@ export function useOrderDetailState(initialOrder: Order) {
     }
   }, [navigateToOrder]);
 
-  const paymentMethod = (() => {
-    const notesText = order.notes || '';
-    const lines = notesText.split('\n');
-    let pm = '';
-    lines.forEach(line => {
-      const l = line.toLowerCase();
-      if (l.startsWith('payment method:')) {
-        pm = line.substring('payment method:'.length).trim();
-      }
-    });
-    return pm || 'Cash on delivery';
-  })();
-
-  const isPaid = (() => {
-    const pm = paymentMethod.toLowerCase();
-    if (pm.includes('cash') || pm.includes('cod') || pm.includes('delivery')) {
-      return false;
-    }
-    if (pm.includes('transfer') || pm.includes('bank') || pm.includes('nayapay') || pm.includes('easypaisa') || pm.includes('jazzcash') || pm.includes('card') || pm.includes('online')) {
-      return true;
-    }
-    return false;
-  })();
+  const paymentMethod = extractPaymentMethodFromNotes(order.notes, 'Cash on Delivery');
+  const isPaid = isPrepaidPaymentMethod(paymentMethod);
 
   useEffect(() => {
     if (isEditingOrder && allProducts.length === 0) {
@@ -483,7 +463,7 @@ export function useOrderDetailState(initialOrder: Order) {
   }, [isEditingOrder, allProducts.length]);
 
   const customerEditing = useOrderCustomerEditing(order, setOrder, setIsUpdating);
-  const actions = useOrderActions(order, setOrder, setIsUpdating, setIsDropdownOpen);
+  const actions = useOrderActions(order, setOrder, setIsUpdating);
 
   return {
     router,

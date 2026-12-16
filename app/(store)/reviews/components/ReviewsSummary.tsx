@@ -3,6 +3,7 @@
 import React from 'react';
 import StarRating from '@/components/store/StarRating';
 import { Star, Edit } from '@/components/common/Icons';
+import { getRatingPercentages } from '@/lib/utils/ratingStats';
 
 interface ReviewsSummaryProps {
   avgRating: number;
@@ -23,6 +24,7 @@ export default function ReviewsSummary({
   onRatingFilter,
   onWriteReview,
 }: ReviewsSummaryProps) {
+  const percentages = getRatingPercentages(distribution);
   return (
     <div
       className="p-5 sm:p-6 mb-6 shadow-xs transition-colors border"
@@ -40,14 +42,14 @@ export default function ReviewsSummary({
           </span>
           <div className="flex items-baseline gap-2">
             <span className="text-4xl sm:text-5xl font-black tracking-tight text-gray-900 dark:text-white">
-              {avgRating > 0 ? avgRating.toFixed(1) : '5.0'}
+              {avgRating > 0 ? avgRating.toFixed(1) : '—'}
             </span>
             <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
               out of 5
             </span>
           </div>
           <div className="mt-2">
-            <StarRating rating={avgRating > 0 ? avgRating : 5} showText={false} starSize={18} />
+            <StarRating rating={avgRating} showText={false} starSize={18} />
           </div>
           <p className="mt-2 text-xs font-medium text-gray-500 dark:text-gray-400">
             Based on <span className="font-bold text-gray-900 dark:text-white">{totalReviews}</span> review{totalReviews !== 1 ? 's' : ''}
@@ -63,7 +65,7 @@ export default function ReviewsSummary({
         <div className="flex-1 max-w-md w-full space-y-2">
           {([5, 4, 3, 2, 1] as const).map((star) => {
             const count = distribution[star] || 0;
-            const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
+            const pct = percentages[star] ?? 0;
             const isSelected = activeRating === star;
 
             return (

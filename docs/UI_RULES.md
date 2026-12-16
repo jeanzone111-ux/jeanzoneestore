@@ -2,6 +2,7 @@
 
 > Referenced by `docs/agent-rules/14-design-system.md` and `docs/DEEP_AUDIT_PLAN.md` (P7).
 > Mobile-first, Shopify-style admin console. This is the single reference for consistent UI.
+> **STRICT UI RULES (instant press feedback, loader on tapped control + disabled, success/error outcome, shared primitives, instant nav, fast save + background status, optimistic rollback, reduced motion, zero `backdrop-blur`) are canonical in `AGENTS.md` → "STRICT UI RULES". Read them before any UI change; run `npm run ui:check`.**
 
 ## 1. Buttons (RULE: use the shared primitive)
 Use `components/common/Button.tsx` for all primary user actions. Do NOT hand-roll a
@@ -13,9 +14,7 @@ color, height, touch-target and loading state stay consistent.
 - Loading: pass `isLoading` (shows spinner, disables) instead of manual disable+spinner.
 - Icons: `leftIcon` / `rightIcon`.
 
-Acceptable exceptions (inline `<button>` allowed): icon-only affordances inside dense tables/
-cards (delete/edit/reorder icons, toggles, swatches, color pickers). These MUST still set
-`type="button"` when inside a form or a clickable card.
+Exceptions are NARROWED (STRICT UI RULES in `AGENTS.md`): a raw `<button>` is allowed ONLY for non-async, self-evident icon affordances inside dense tables/cards (reorder handle, swatch, colour picker, close X). It MUST still have press feedback, a 44px touch target, `aria-label`, `type="button"` inside forms, and — if it triggers ANY async work — an on-control busy state + disabled guard (or be migrated to the shared `Button`/async icon primitive). A raw `<button>` for a primary/secondary/danger async action is a violation.
 
 ## 2. Color tokens (no hardcoded hex for new work)
 - Brand primary: `#e94560` (tokenised as `primary` / `--color-primary`).

@@ -54,6 +54,15 @@ export interface ThemeConfig {
   cards: {
     borderRadius: number;
   };
+  /**
+   * Storefront page titles (customizer → Global Settings → Pages). Optional and
+   * additive so existing `theme_config` JSONB rows need no migration.
+   */
+  page_titles?: {
+    cart?: string;
+    checkout?: string;
+    track?: string;
+  };
 }
 
 export interface HomepageSection {

@@ -154,7 +154,7 @@ export function Modal({
       const panel = panelRef.current;
       if (!panel) return;
       const focusable = panel.querySelector<HTMLElement>(
-        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+ 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
       );
       (focusable || panel).focus();
     }, 20);
@@ -172,7 +172,7 @@ export function Modal({
     const panel = panelRef.current;
     if (!panel) return;
     const nodes = panel.querySelectorAll<HTMLElement>(
-      'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+ 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
     );
     if (nodes.length === 0) return;
     const first = nodes[0];
@@ -234,11 +234,11 @@ export function Modal({
     panelBase = 'relative w-full h-full flex items-center justify-center';
   } else if (isDrawer) {
     panelBase =
-      'relative bg-white dark:bg-[#16162a] w-[88%] max-w-sm h-[100dvh] shadow-2xl flex flex-col overflow-hidden';
+ 'relative bg-white dark:bg-[#16162a] w-[88%] max-w-sm h-[100dvh] shadow-2xl flex flex-col overflow-hidden';
   } else {
     panelBase = [
-      'relative bg-white dark:bg-[#16162a] shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden w-full',
-      'max-h-[92dvh] sm:max-h-[90dvh]',
+ 'relative bg-white dark:bg-[#16162a] shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden w-full',
+ 'max-h-[92dvh] sm:max-h-[90dvh]',
       SIZE_MAX[size],
       isSheet ? 'rounded-t-3xl sm:rounded-2xl' : 'rounded-2xl',
     ].join(' ');
@@ -315,7 +315,7 @@ export function Modal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-[35] w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-white/90 dark:bg-black/70 backdrop-blur-sm shadow text-gray-700 dark:text-white hover:bg-white dark:hover:bg-black transition-all cursor-pointer border border-black/5 dark:border-white/10"
+              className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-[35] w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-white/90 dark:bg-black/70 shadow text-gray-700 dark:text-white hover:bg-white dark:hover:bg-black transition-all cursor-pointer border border-black/5 dark:border-white/10"
             >
               <X className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>

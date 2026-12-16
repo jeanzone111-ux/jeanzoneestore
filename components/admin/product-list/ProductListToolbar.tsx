@@ -102,7 +102,7 @@ export default function ProductListToolbar({
           ============================================================ */}
       <div className="md:hidden space-y-2">
         {/* Top Single Row: Search + Filters + Add + More Menu */}
-        <div className="flex items-center gap-1.5 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 rounded-xl p-1.5 shadow-2xs">
+        <div className="flex items-center gap-1.5 bg-white/95 dark:bg-[#16162a]/95 border border-gray-200 dark:border-gray-800 rounded-xl p-1.5 shadow-2xs">
           {/* Compact Search */}
           <div className="flex-1 min-w-0">
             <AdminSearchInput
@@ -193,7 +193,7 @@ export default function ProductListToolbar({
 
         {/* Collapsible Mobile Filter Drawer */}
         {isMobileFiltersOpen && (
-          <div className="bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 rounded-xl p-3 shadow-sm space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="bg-white/95 dark:bg-[#16162a]/95 border border-gray-200 dark:border-gray-800 rounded-xl p-3 shadow-sm space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
             <div className="flex items-center justify-between pb-1 border-b border-gray-100 dark:border-gray-800/80">
               <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Product Filters</span>
               {hasActiveFilters && (

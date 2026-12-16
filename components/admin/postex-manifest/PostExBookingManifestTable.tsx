@@ -1,4 +1,5 @@
 'use client';
+import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,15 +27,7 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
         || cities.find(c => o.shippingAddress?.toUpperCase().includes(c))
         || '';
 
-      let paymentMethod = 'Cash on delivery';
-      const noteLines = (o.notes || '').split('\n');
-      noteLines.forEach(line => {
-        const lower = line.toLowerCase().trim();
-        if (lower.startsWith('payment method:')) {
-          const pm = line.substring('payment method:'.length).trim();
-          if (pm) paymentMethod = pm;
-        }
-      });
+      const paymentMethod = extractPaymentMethodFromNotes(o.notes, 'Cash on Delivery');
 
       const autoPieces = settings.postex_pieces_check === '1';
       const piecesCount = autoPieces

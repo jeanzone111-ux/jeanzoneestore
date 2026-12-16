@@ -104,8 +104,10 @@ export default function ShopPageControls({
             <span>Filter</span>
           </button>
 
-          <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
-            Showing {displayProductsCount} of {totalResults} results
+          <span className="text-xs font-bold text-gray-500 dark:text-gray-400" aria-live="polite">
+            {totalResults > 0
+              ? `Showing ${displayProductsCount} of ${totalResults} results`
+              : 'No products found'}
           </span>
         </div>
 
@@ -189,7 +191,7 @@ export default function ShopPageControls({
 
           {searchQuery && (
             <span className="inline-flex items-center gap-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs px-2.5 py-1 rounded-full font-bold text-gray-800 dark:text-gray-200">
-              Search: "{searchQuery}"
+              Search: &ldquo;{searchQuery}&rdquo;
               <button onClick={() => setSearchQuery('')} className="hover:text-red-500 shrink-0"><X className="h-3 w-3" /></button>
             </span>
           )}

@@ -4,6 +4,7 @@ import React, { useState, useCallback, useTransition, useMemo, useEffect, useRef
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Review, SocialProof } from '@/lib/types';
 import { formatDistanceToNow, parseISO } from 'date-fns';
+import { getAverageFromDistribution } from '@/lib/utils/ratingStats';
 
 import ReviewsSummary from './components/ReviewsSummary';
 import ReviewsToolbar, { SortKey } from './components/ReviewsToolbar';
@@ -20,6 +21,8 @@ interface ReviewsPageClientProps {
   initialSocialProofs: SocialProof[];
   storeUrl: string;
   ratingDistribution: Record<number, number>;
+  /** Overall average across ALL approved reviews + proof wall (server-computed). */
+  averageRating?: number;
   products: { id: string; name: string; slug: string; image?: string; price?: number }[];
 }
 
@@ -31,6 +34,7 @@ export default function ReviewsPageClient({
   initialTotal,
   initialSocialProofs,
   ratingDistribution,
+  averageRating,
   products,
 }: ReviewsPageClientProps) {
   const router = useRouter();
@@ -65,13 +69,12 @@ export default function ReviewsPageClient({
   const [activeLightboxData, setActiveLightboxData] = useState<ReviewLightboxData | null>(null);
   const [writeModalOpen, setWriteModalOpen] = useState(false);
 
-  // Overall average rating calculation
-  const avgRating = useMemo(() => {
-    const totalItems = reviews.length + proofCount;
-    if (totalItems === 0) return 0;
-    const sum = reviews.reduce((acc, r) => acc + r.rating, 0) + proofCount * 5;
-    return Math.round((sum / totalItems) * 10) / 10;
-  }, [reviews, proofCount]);
+  // Overall average is derived from the full server-side distribution — never
+  // from only the current page (which made the header jump between pages).
+  const avgRating = useMemo(
+    () => (typeof averageRating === 'number' ? averageRating : getAverageFromDistribution(ratingDistribution)),
+    [averageRating, ratingDistribution]
+  );
 
   // URL builder for filters
   const buildUrl = useCallback(

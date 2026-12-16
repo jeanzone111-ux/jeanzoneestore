@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { SizeGuide } from '@/lib/types';
 import { Plus, Edit2, Trash2, Save } from '@/components/common/Icons';
+import PromptDialog from '@/components/common/PromptDialog';
 
 interface SizeGuideFormCardProps {
   editingGuide: SizeGuide | null;
@@ -35,6 +36,41 @@ export default function SizeGuideFormCard({
   setEditingGuide,
   confirm,
 }: SizeGuideFormCardProps) {
+  const [promptState, setPromptState] = useState<{ title: string; defaultValue: string; target: 'add' | 'rename'; col?: string } | null>(null);
+
+  const applyColumnPrompt = (value: string) => {
+    if (!promptState) return;
+    if (promptState.target === 'add') {
+      const val = newColumns ? `${newColumns}, ${value}` : value;
+      setNewColumns(val);
+      const cols = val.split(',').map((s) => s.trim()).filter(Boolean);
+      setNewRows((prev) =>
+        prev.map((row) => {
+          const updated = { ...row };
+          cols.forEach((col) => {
+            if (updated[col] === undefined) updated[col] = '';
+          });
+          return updated;
+        })
+      );
+      return;
+    }
+    const col = promptState.col || '';
+    if (value === col) return;
+    const cols = newColumns.split(',').map((s) => s.trim()).filter(Boolean);
+    setNewColumns(cols.map((c) => (c === col ? value : c)).join(', '));
+    setNewRows((prev) =>
+      prev.map((row) => {
+        const updated = { ...row };
+        if (updated[col] !== undefined) {
+          updated[value] = updated[col];
+          delete updated[col];
+        }
+        return updated;
+      })
+    );
+  };
+
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 p-6 shadow-sm space-y-4">
       <h2 className="text-sm font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -119,24 +155,7 @@ export default function SizeGuideFormCard({
           <label className="block text-xs font-bold text-gray-500 uppercase">Sizing Rows</label>
           <button
             type="button"
-            onClick={() => {
-              const colName = window.prompt('Enter new column name (e.g. Waist):');
-              if (colName && colName.trim()) {
-                const trimmed = colName.trim();
-                const val = newColumns ? `${newColumns}, ${trimmed}` : trimmed;
-                setNewColumns(val);
-                const cols = val.split(',').map((s) => s.trim()).filter(Boolean);
-                setNewRows((prev) =>
-                  prev.map((row) => {
-                    const updated = { ...row };
-                    cols.forEach((col) => {
-                      if (updated[col] === undefined) updated[col] = '';
-                    });
-                    return updated;
-                  })
-                );
-              }
-            }}
+            onClick={() => setPromptState({ title: 'Add Column', defaultValue: '', target: 'add' })}
             className="flex items-center gap-1.5 text-[#e94560] hover:text-[#d8344e] text-xs font-bold py-1.5 px-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer border border-[#e94560]/20 hover:border-[#e94560]/40"
           >
             <Plus className="h-3.5 w-3.5" /> Add Column
@@ -161,25 +180,7 @@ export default function SizeGuideFormCard({
                           <div className="flex items-center gap-1 ml-1 pl-2 border-l border-gray-200 dark:border-gray-700">
                             <button
                               type="button"
-                              onClick={() => {
-                                const colNewName = window.prompt('Edit column name:', col);
-                                if (colNewName && colNewName.trim() && colNewName.trim() !== col) {
-                                  const trimmed = colNewName.trim();
-                                  const cols = newColumns.split(',').map((s) => s.trim()).filter(Boolean);
-                                  const updatedCols = cols.map((c) => (c === col ? trimmed : c));
-                                  setNewColumns(updatedCols.join(', '));
-                                  setNewRows((prev) =>
-                                    prev.map((row) => {
-                                      const updated = { ...row };
-                                      if (updated[col] !== undefined) {
-                                        updated[trimmed] = updated[col];
-                                        delete updated[col];
-                                      }
-                                      return updated;
-                                    })
-                                  );
-                                }
-                              }}
+                              onClick={() => setPromptState({ title: 'Edit Column Name', defaultValue: col, target: 'rename', col })}
                               className="text-gray-400 hover:text-blue-500 transition-colors p-0.5"
                               title="Edit column name"
                             >
@@ -318,6 +319,16 @@ export default function SizeGuideFormCard({
           </button>
         )}
       </div>
+
+      <PromptDialog
+        open={Boolean(promptState)}
+        title={promptState?.title || ''}
+        placeholder={promptState?.target === 'add' ? 'e.g. Waist' : 'Column name'}
+        defaultValue={promptState?.defaultValue || ''}
+        confirmLabel={promptState?.target === 'add' ? 'Add Column' : 'Rename'}
+        onClose={() => setPromptState(null)}
+        onSubmit={applyColumnPrompt}
+      />
     </div>
   );
 }

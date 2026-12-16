@@ -7,8 +7,9 @@ import PhoneInput from '@/components/store/PhoneInput';
 import { trackOrder, type TrackOrderResult } from '@/lib/services/orders';
 import { isValidPkMobile } from '@/lib/phone';
 import OrderResultCard from '@/components/store/OrderResultCard';
+import StorePageHeader from '@/components/store/StorePageHeader';
 
-export default function TrackOrderClient({ currencySymbol = 'Rs.' }: { currencySymbol?: string }) {
+export default function TrackOrderClient({ currencySymbol = 'Rs.', pageTitle = 'Track Order' }: { currencySymbol?: string; pageTitle?: string }) {
   const searchParams = useSearchParams();
   const [orderNumber, setOrderNumber] = useState(searchParams?.get('order') || searchParams?.get('orderNumber') || '');
   const [phone, setPhone] = useState(searchParams?.get('phone') || '');
@@ -50,19 +51,19 @@ export default function TrackOrderClient({ currencySymbol = 'Rs.' }: { currencyS
   const order = result?.order;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-28 sm:pt-32 pb-16">
-      <div className="text-center mb-6">
-        <div
-          className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl shadow-sm text-white"
-          style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
-        >
-          <Package className="h-6 w-6" />
-        </div>
-        <h1 className="text-xl font-black tracking-tight text-gray-900 dark:text-white">Track Your Order</h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Order number aur WhatsApp number daalein.
-        </p>
-      </div>
+    <div className="min-h-screen bg-white dark:bg-[#0f0f1b]">
+      <StorePageHeader
+        title={pageTitle}
+        backHref="/"
+        breadcrumb={[
+          { label: 'Home', href: '/' },
+          { label: pageTitle },
+        ]}
+      />
+      <div className="mx-auto max-w-2xl px-4 py-6 pb-16">
+      <p className="mb-4 text-center text-[13px] text-gray-500 dark:text-gray-400">
+        Order number aur WhatsApp number daalein.
+      </p>
 
       <form
         onSubmit={onSubmit}
@@ -112,6 +113,7 @@ export default function TrackOrderClient({ currencySymbol = 'Rs.' }: { currencyS
       </form>
 
       {order && <OrderResultCard order={order} currencySymbol={currencySymbol} />}
+      </div>
     </div>
   );
 }

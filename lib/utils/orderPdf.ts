@@ -2,6 +2,7 @@
 
 import type { CartItem } from '@/lib/types';
 import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
+import { formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
 
 export interface OrderPdfInput {
   orderNumber: string;
@@ -395,7 +396,7 @@ export async function buildOrderReceiptPdfBytes(input: OrderPdfInput): Promise<U
 
   const rightLines: Array<{ text: string; bold?: boolean; color?: Rgb; uri?: string }> = [];
   rightLines.push({
-    text: `Payment: ${input.paymentMethodName || 'Cash on Delivery'}`,
+    text: `Payment: ${formatPaymentMethodLabel(input.paymentMethodName)}`,
     bold: true,
     color: [0.1, 0.12, 0.18],
   });

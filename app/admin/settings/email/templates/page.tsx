@@ -275,8 +275,9 @@ export default function EmailTemplatesPage() {
         </div>
         <div className="bg-red-55/10 border border-red-200 dark:border-red-900/50 p-6 rounded-2xl text-center">
           <p className="text-sm font-semibold text-red-600 dark:text-red-400">{error}</p>
-          <button onClick={fetchTemplates} className="mt-4 px-4 py-2 bg-[#e94560] text-white rounded-xl text-xs font-bold transition-all">
-            Retry
+          <button onClick={fetchTemplates} disabled={loading} className="mt-4 px-4 py-2 bg-[#e94560] text-white rounded-xl text-xs font-bold transition-all disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5">
+            {loading && <span className="h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />}
+            {loading ? 'Retrying…' : 'Retry'}
           </button>
         </div>
       </div>

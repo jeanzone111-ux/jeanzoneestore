@@ -1,4 +1,5 @@
 'use client';
+import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 
 import React, { useState, useMemo } from 'react';
 import { Order, StoreSettings, Product } from '@/lib/types';
@@ -206,11 +207,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       paymentStatus: o.payment_status ?? 'unpaid',
       orderStatus:   o.status,
       refundAmount:  o.refund_amount,
-      paymentMethod: (() => {
-        // Extract from notes or status_logs if present
-        const noteLine = (o.notes ?? '').split('\n').find((l: string) => l.toLowerCase().startsWith('payment method:'));
-        return noteLine ? noteLine.replace(/payment method:/i, '').trim() : undefined;
-      })(),
+      paymentMethod: extractPaymentMethodFromNotes(o.notes, null) || undefined,
       createdAt: o.created_at,
     })).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
   [filteredOrders]);

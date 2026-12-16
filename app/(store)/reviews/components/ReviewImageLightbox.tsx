@@ -110,7 +110,7 @@ export default function ReviewImageLightbox({
       ariaLabel="Customer Review Photo Viewer"
     >
       <div
-        className="relative w-full h-full flex flex-col items-center justify-between p-3 sm:p-5 select-none bg-black/95 backdrop-blur-md"
+        className="relative w-full h-full flex flex-col items-center justify-between p-3 sm:p-5 select-none bg-black/95"
         style={{ backgroundColor: 'rgba(0, 0, 0, 0.95)' }}
         onClick={onClose}
         onTouchStart={handleTouchStart}
@@ -133,7 +133,7 @@ export default function ReviewImageLightbox({
               </div>
             )}
             {customerName && (
-              <span className="hidden sm:inline-block text-xs font-semibold text-white/80 px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-xs">
+              <span className="hidden sm:inline-block text-xs font-semibold text-white/80 px-2.5 py-1 rounded-full bg-white/10">
                 Review by {customerName}
               </span>
             )}

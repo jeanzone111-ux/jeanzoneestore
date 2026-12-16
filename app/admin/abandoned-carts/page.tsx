@@ -102,7 +102,7 @@ export default function AbandonedCartsPage() {
               try {
                 if (selectedIds.length > 0) {
                   sessionStorage.setItem(
-                    'campaign_target_handoff',
+ 'campaign_target_handoff',
                     JSON.stringify({ abandoned_cart_ids: selectedIds })
                   );
                 } else {
@@ -211,7 +211,7 @@ export default function AbandonedCartsPage() {
 
       {/* Sticky Filter Tabs & Controls Toolbar (Flush with top, matching Orders Log) */}
       <div className="sticky top-0 z-20 -mt-3 sm:-mt-4 pt-3 sm:pt-4 -mx-3 sm:-mx-4 md:-mx-5 px-3 sm:px-4 md:px-5 bg-slate-50 dark:bg-[#0c0c16] pb-2">
-        <div className="filter-tabs-row flex items-center gap-2 border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md rounded-t-xl px-3 py-1 select-none shadow-xs">
+        <div className="filter-tabs-row flex items-center gap-2 border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-[#16162a]/95 rounded-t-xl px-3 py-1 select-none shadow-xs">
           {/* Scrollable tabs */}
           <div className="filter-tabs-scroll flex items-center flex-1 min-w-0 overflow-x-auto">
             {([

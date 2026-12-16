@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import type { Order } from '@/lib/types';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
 import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
+import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 
 const MILESTONE_STEPS = [
   { id: 'placed', label: 'Placed', icon: Check },
@@ -128,7 +129,7 @@ export default function OrderResultCard({
         apartment: getField('apt/suite:') || undefined,
         city: getField('city:') || undefined,
         postalCode: getField('postal:') || undefined,
-        paymentMethodName: getField('payment method:') || 'Cash on Delivery',
+        paymentMethodName: extractPaymentMethodFromNotes(order.notes, 'Cash on Delivery'),
         shippingMethodName: order.shipping_method_name || 'Standard Delivery',
         orderStatus: formatStatusLabel(order.status),
         trackingNumber: trackingNumber || undefined,

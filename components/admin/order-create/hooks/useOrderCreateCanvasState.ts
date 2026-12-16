@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
 import { Product, ProductVariant, CartItem, StoreSettings, Order, StatusLogItem } from '@/lib/types';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
@@ -30,7 +31,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
   const [selectedItems, setSelectedItems] = useState<CartItem[]>([]);
 
   // Payment & cost options
-  const [paymentMethod, setPaymentMethod] = useState('Cash on delivery');
+  const [paymentMethod, setPaymentMethod] = useState('Cash on Delivery');
   const [paymentMethods, setPaymentMethods] = useState<{ name: string; code: string }[]>([]);
   const [shippingFee, setShippingFee] = useState('0');
   const [discountAmount, setDiscountAmount] = useState('0');
@@ -186,7 +187,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
     try {
       const supabase = createClient();
 
-      const notes = `Address: ${customerState.customerAddress.trim()}\nCity: ${customerState.customerCity.trim()}\nPayment Method: ${paymentMethod}`;
+      const notes = `Address: ${customerState.customerAddress.trim()}\nCity: ${customerState.customerCity.trim()}\nPayment Method: ${formatPaymentMethodLabel(paymentMethod)}`;
 
       const creationLog: StatusLogItem = {
         id: crypto.randomUUID(),
@@ -201,7 +202,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
         finalLogs.push({
           id: crypto.randomUUID(),
           type: 'payment',
-          message: `Payment verified via ${paymentMethod}`,
+          message: `Payment verified via ${formatPaymentMethodLabel(paymentMethod)}`,
           notes: 'Prepaid order Confirmed by Admin',
           created_at: new Date().toISOString()
         });

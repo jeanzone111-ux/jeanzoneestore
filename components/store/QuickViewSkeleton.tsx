@@ -9,7 +9,7 @@ import React from 'react';
 export function QuickViewSkeleton() {
   return (
     <div
-      className="fixed inset-0 z-[var(--z-modal,80)] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[var(--z-modal,80)] flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4 animate-in fade-in duration-150"
       role="status"
       aria-label="Loading quick view"
     >

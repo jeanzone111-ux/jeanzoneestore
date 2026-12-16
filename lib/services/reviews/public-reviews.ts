@@ -5,6 +5,7 @@ import { mapReview, GlobalReviewFilters, DBReview } from './types';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { revalidateTagSafe } from '@/lib/revalidate';
+import { addRatingToDistribution, createEmptyRatingDistribution, getAverageFromDistribution } from '@/lib/utils/ratingStats';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder';
@@ -244,24 +245,32 @@ export const getTopReviews = async (limit: number = 8): Promise<(Review & { prod
   }
 };
 
-// 8. Fetch total approved review stats (cached SSOT)
+// 8. Fetch total approved review stats (cached SSOT) — real average from rated rows
 const fetchTotalReviewsStats = async (): Promise<{ totalCount: number; avgRating: number }> => {
   try {
-    const { count, error } = await staticSupabase
+    const { data, error } = await staticSupabase
       .from('reviews')
-      .select('id', { count: 'exact', head: true })
+      .select('rating')
       .eq('approved', true)
       .eq('hidden', false)
       .is('deleted_at', null);
 
     if (error) throw error;
+
+    const distribution = createEmptyRatingDistribution();
+    let totalCount = 0;
+    for (const row of data ?? []) {
+      totalCount += 1;
+      addRatingToDistribution(distribution, (row as { rating?: number | null }).rating);
+    }
+
     return {
-      totalCount: count ?? 0,
-      avgRating: 4.9,
+      totalCount,
+      avgRating: getAverageFromDistribution(distribution),
     };
   } catch (err) {
     console.error('[reviews] getTotalReviewsStats error:', err);
-    return { totalCount: 0, avgRating: 5.0 };
+    return { totalCount: 0, avgRating: 0 };
   }
 };
 

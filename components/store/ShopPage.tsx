@@ -95,19 +95,16 @@ export default function ShopPage({
   const CATEGORY_LIMIT = 8;
   const [moreCategoriesOpen, setMoreCategoriesOpen] = useState(false);
 
-  // Auto-expand if the currently active/selected category is beyond the initial limit
-  useEffect(() => {
-    if (selectedCategoryId) {
-      const activeIdx = displayCategories.findIndex(
+  // Keep an active category beyond the initial limit visible without a
+  // setState-in-effect cascade — derive the expanded state during render.
+  const activeCategoryIdx = selectedCategoryId
+    ? displayCategories.findIndex(
         (c) => c.id === selectedCategoryId || c.slug === selectedCategoryId
-      );
-      if (activeIdx >= CATEGORY_LIMIT) {
-        setMoreCategoriesOpen(true);
-      }
-    }
-  }, [selectedCategoryId, displayCategories]);
+      )
+    : -1;
+  const showAllCategories = moreCategoriesOpen || activeCategoryIdx >= CATEGORY_LIMIT;
 
-  const visibleCategories = moreCategoriesOpen
+  const visibleCategories = showAllCategories
     ? displayCategories
     : displayCategories.slice(0, CATEGORY_LIMIT);
 
@@ -258,16 +255,16 @@ export default function ShopPage({
                   type="button"
                   onClick={() => setMoreCategoriesOpen((prev) => !prev)}
                   className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer select-none ${
-                    moreCategoriesOpen
+                    showAllCategories
                       ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white shadow-xs'
                       : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
                   }`}
-                  aria-expanded={moreCategoriesOpen}
+                  aria-expanded={showAllCategories}
                 >
-                  <span>{moreCategoriesOpen ? 'Show Less' : `+ More (${displayCategories.length - CATEGORY_LIMIT})`}</span>
+                  <span>{showAllCategories ? 'Show Less' : `+ More (${displayCategories.length - CATEGORY_LIMIT})`}</span>
                   <ChevronDown
                     className={`h-3 w-3 transition-transform duration-200 ${
-                      moreCategoriesOpen ? 'rotate-180' : ''
+                      showAllCategories ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
@@ -310,21 +307,48 @@ export default function ShopPage({
           />
 
           {/* Catalog Listing */}
-          {filteredProducts.length === 0 ? (
-            <div className="bg-white dark:bg-[#16162a] p-10 rounded-2xl border border-gray-200 dark:border-gray-800 text-center shadow-sm">
-              <EmptyState />
-              <button
-                onClick={handleClearFilters}
-                style={{
-                  backgroundColor: 'var(--btn-primary-bg, var(--color-primary, #C2185B))',
-                  color: 'var(--btn-primary-text, #ffffff)',
-                  borderRadius: 'var(--border-radius-btn, 12px)',
-                }}
-                className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold transition-transform active:scale-95 shadow-md cursor-pointer"
-              >
-                Reset Filters
-              </button>
-            </div>
+          {totalResults === 0 ? (
+            (() => {
+              const hasActiveFilters = Boolean(
+                selectedCategoryId ||
+                  activeCategory?.id ||
+                  searchQuery.trim() ||
+                  availability.onSale ||
+                  availability.inStock ||
+                  availability.outStock ||
+                  priceMin > priceLimits.min ||
+                  priceMax < priceLimits.max ||
+                  selectedColors.length > 0 ||
+                  selectedSizes.length > 0 ||
+                  selectedMaterials.length > 0
+              );
+              return (
+                <div className="bg-white dark:bg-[#16162a] p-10 rounded-2xl border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+                  <EmptyState
+                    title={hasActiveFilters ? 'No products found' : 'No products available yet'}
+                    description={
+                      hasActiveFilters
+                        ? 'Try adjusting your search or filters to find what you are looking for.'
+                        : 'New products will appear here as soon as they are added to the store.'
+                    }
+                  />
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      style={{
+                        backgroundColor: 'var(--btn-primary-bg, var(--color-primary, #C2185B))',
+                        color: 'var(--btn-primary-text, #ffffff)',
+                        borderRadius: 'var(--border-radius-btn, 12px)',
+                      }}
+                      className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold transition-transform active:scale-95 shadow-md cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
+                </div>
+              );
+            })()
           ) : viewMode === 'list' ? (
             <div className="flex flex-col gap-4">
               {displayProducts.map((product: Product | import('@/lib/services/product-search').ProductSearchResult) => (

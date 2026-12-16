@@ -39,7 +39,7 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
   };
 
   return (
-    <div className="lg:col-span-2 space-y-4">
+    <div className="space-y-4">
       <h2 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
         <ShoppingBag className="h-5 w-5 text-[#e94560]" />
         Order History ({orders.length})

@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useTransition } from 'react';
+import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Mail, Phone, LogOut } from '@/components/common/Icons';
+import { User, Mail, Phone, LogOut, ShoppingBag, MapPin, Shield } from '@/components/common/Icons';
 import { customerLogout } from '@/lib/services/customers';
 import { Order } from '@/lib/types';
 import { toast } from 'sonner';
+import { Button } from '@/components/common/Button';
 import { AccountOrdersList } from './account/AccountOrdersList';
+import { AccountAddressTab } from './account/AccountAddressTab';
 import { AccountSecurityCard } from './account/AccountSecurityCard';
 
 interface AccountDashboardProps {
@@ -19,8 +21,17 @@ interface AccountDashboardProps {
   orders: Order[];
 }
 
+type AccountTab = 'orders' | 'address' | 'profile';
+
+const TABS: { id: AccountTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'orders', label: 'Orders', icon: ShoppingBag },
+  { id: 'address', label: 'Address', icon: MapPin },
+  { id: 'profile', label: 'Profile', icon: Shield },
+];
+
 export default function AccountDashboard({ profile, orders }: AccountDashboardProps) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<AccountTab>('orders');
   const [isPending, startTransition] = useTransition();
 
   const handleLogout = () => {
@@ -37,55 +48,98 @@ export default function AccountDashboard({ profile, orders }: AccountDashboardPr
     });
   };
 
+  const initials = (profile.name || 'Customer')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#0f0f1b] pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 animate-fade-in">
-      <div className="max-w-5xl mx-auto space-y-6">
-        
-        {/* Profile Details Header Card */}
-        <div className="bg-white dark:bg-[#16162a] rounded-3xl border border-gray-100 dark:border-gray-800/80 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e94560]/10 text-[#e94560] border border-[#e94560]/20 shrink-0">
-              <User className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-gray-900 dark:text-white leading-tight">
-                {profile.name}
-              </h1>
-              <p className="text-xs text-gray-400 dark:text-gray-500 font-semibold mt-1">Customer Profile Account</p>
+    <div className="min-h-screen bg-gray-50 dark:bg-[#0f0f1b] pt-20 sm:pt-24 pb-16">
+      {/* Compact app-like account header */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3 bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800/80 px-4 py-3.5 shadow-sm">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e94560]/10 text-[#e94560] border border-[#e94560]/20 text-sm font-black">
+            {initials || <User className="h-5 w-5" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base sm:text-lg font-black text-gray-900 dark:text-white leading-tight">
+              {profile.name}
+            </h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+              {profile.email && (
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <Mail className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[180px] sm:max-w-none">{profile.email}</span>
+                </span>
+              )}
+              {profile.phone && (
+                <span className="inline-flex items-center gap-1">
+                  <Phone className="h-3 w-3 shrink-0" />
+                  <span>{profile.phone}</span>
+                </span>
+              )}
             </div>
           </div>
-
-          {/* Contact Badges */}
-          <div className="flex flex-wrap gap-2 text-xs font-semibold">
-            {profile.email && (
-              <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-[#0f0f1b] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800">
-                <Mail className="h-3.5 w-3.5 text-gray-400" />
-                {profile.email}
-              </span>
-            )}
-            {profile.phone && (
-              <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-[#0f0f1b] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800">
-                <Phone className="h-3.5 w-3.5 text-gray-400" />
-                {profile.phone}
-              </span>
-            )}
-            <button
-              onClick={handleLogout}
-              disabled={isPending}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-950/20 dark:hover:bg-red-950/40 dark:text-red-400 border border-red-100 dark:border-red-900/30 transition-all cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Logout
-            </button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            isLoading={isPending}
+            leftIcon={<LogOut className="h-4 w-4" />}
+            className="shrink-0 !min-h-[40px] px-3 text-xs border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-950/20 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200"
+          >
+            <span className="hidden sm:inline">Logout</span>
+          </Button>
         </div>
 
-        {/* Dynamic Multi-column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          <AccountOrdersList orders={orders} />
-          <AccountSecurityCard />
+        {/* App-like segmented tabs: Orders | Address | Profile */}
+        <div
+          role="tablist"
+          aria-label="Account sections"
+          className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-100 dark:border-gray-800/80 p-1 shadow-sm"
+        >
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`account-panel-${tab.id}`}
+                id={`account-tab-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-black transition-all duration-150 cursor-pointer active:scale-95 ${
+                  selected
+                    ? 'bg-[#e94560] text-white shadow-sm'
+                    : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.id === 'orders' && orders.length > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                      selected ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    {orders.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
+        <div className="mt-4" role="tabpanel" id={`account-panel-${activeTab}`} aria-labelledby={`account-tab-${activeTab}`}>
+          {activeTab === 'orders' && <AccountOrdersList orders={orders} />}
+          {activeTab === 'address' && <AccountAddressTab profile={profile} />}
+          {activeTab === 'profile' && <AccountSecurityCard />}
+        </div>
       </div>
     </div>
   );

@@ -79,13 +79,13 @@ export default function StickyCheckoutBar({
 
   return (
     <div
-      className={`fixed inset-x-0 z-[var(--z-sticky-cta)] transition-all duration-300 ${
+      className={`keyboard-hide fixed inset-x-0 z-[var(--z-sticky-cta)] transition-all duration-300 ${
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'
       }`}
       style={{ bottom: 'var(--offset-cart-bar)' }}
       aria-hidden={!visible}
     >
-      <div className="border-t border-gray-200/80 dark:border-white/10 bg-white/97 dark:bg-[#16162a]/97 backdrop-blur-md shadow-[0_-8px_28px_rgba(0,0,0,0.12)]">
+      <div className="border-t border-gray-200/80 dark:border-white/10 bg-white/97 dark:bg-[#16162a]/97 shadow-[0_-8px_28px_rgba(0,0,0,0.12)]">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-3 sm:px-4">
           {/* Left: count + payable total */}
           <div className="min-w-0 flex-1">
@@ -126,13 +126,24 @@ export default function StickyCheckoutBar({
             <button
               type="button"
               onClick={onCheckout}
+              disabled={loading}
+              aria-busy={loading || undefined}
               tabIndex={visible ? 0 : -1}
-              className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-black text-white select-none transition-all duration-200 cursor-pointer active:scale-95 bg-[var(--secondary)] hover:bg-[var(--accent)]"
+              className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-black text-white select-none transition-all duration-200 cursor-pointer active:scale-95 bg-[var(--secondary)] hover:bg-[var(--accent)] disabled:opacity-90 disabled:cursor-wait"
               aria-label={`${actionLabel} — ${priceText}`}
             >
-              <Lock className="h-4 w-4 shrink-0 opacity-90" />
-              <span>{actionLabel}</span>
-              <ArrowRight className="h-4 w-4 shrink-0" />
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 shrink-0 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden="true" />
+                  <span>Opening…</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-4 w-4 shrink-0 opacity-90" />
+                  <span>{actionLabel}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </>
+              )}
             </button>
           )}
         </div>

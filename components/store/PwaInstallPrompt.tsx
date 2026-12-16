@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
-import { X, Download, Share2, Plus } from '@/components/common/Icons';
+import { X, Download, Share2, Plus, ExternalLink } from '@/components/common/Icons';
 
+const GUIDE_SEEN_KEY = 'pwa_install_guide_seen';
 const DISMISS_KEY = 'pwa_install_dismissed_at';
 const SESSION_KEY = 'pwa_install_prompted';
 const DISMISS_DAYS = 14;
@@ -14,6 +15,7 @@ const IOS_HINT_DELAY_MS = 12_000;
  * in-flow banner (never an overlay), so it can never cover a CTA or a card.
  */
 const QUIET_PREFIXES = ['/checkout', '/login', '/signup', '/reset-password', '/track-order'];
+const IN_APP_BROWSER_RE = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|TikTok|MicroMessenger|Snapchat|LinkedInApp/i;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -27,6 +29,22 @@ function isStandalone(): boolean {
     // iOS Safari
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   );
+}
+
+function guideAlreadySeen(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markGuideSeen(): void {
+  try {
+    localStorage.setItem(GUIDE_SEEN_KEY, '1');
+  } catch {
+    // ignore
+  }
 }
 
 function recentlyDismissed(): boolean {
@@ -54,12 +72,14 @@ function alreadyPromptedThisSession(): boolean {
  * floating card over the content.
  *
  * Why top + in-flow: a bottom sheet (the previous version) covered the product
- * grid and swallowed taps, and it re-appeared on every page load. This version:
+ * grid and swallowed taps. This version:
  *   • renders at the top of the store layout, directly under the navbar, so it
  *     can never sit on top of a product card, sticky CTA or the bottom nav;
- *   • shows at most once per browser session, plus a 14-day dismiss;
- *   • is hidden when already installed (standalone), on desktop, and on
- *     auth/checkout/tracking routes.
+ *   • shows the permanent one-time install guide (`pwa_install_guide_seen`),
+ *     hidden once installed (standalone), on desktop, and on auth/checkout/
+ *     tracking routes;
+ *   • inside in-app browsers (Instagram / WhatsApp / Facebook …) shows an
+ *     "Open in Safari" action because install prompts are unavailable there.
  *
  * Android/Chrome → native `prompt()` from the real tap (never auto-prompted).
  * iOS/Safari → "Share → Add to Home Screen" hint (no install event exists).
@@ -72,16 +92,18 @@ export default function PwaInstallPrompt() {
   const quiet = QUIET_PREFIXES.some((p) => (pathname || '/').startsWith(p));
 
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [platform, setPlatform] = useState<'android' | 'ios' | null>(null);
+  const [platform, setPlatform] = useState<'android' | 'ios' | 'in-app' | null>(null);
   const [hidden, setHidden] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [, startTransition] = useTransition();
 
   useEffect(() => {
-    if (isStandalone() || recentlyDismissed() || alreadyPromptedThisSession()) return;
+    if (isStandalone() || guideAlreadySeen() || recentlyDismissed() || alreadyPromptedThisSession()) return;
 
     const ua = navigator.userAgent || '';
     const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
     const isAndroid = /Android/.test(ua);
+    const inApp = IN_APP_BROWSER_RE.test(ua) && (isIOS || isAndroid);
 
     const remember = () => {
       try {
@@ -91,17 +113,24 @@ export default function PwaInstallPrompt() {
       }
     };
 
+    const reveal = (nextPlatform: 'android' | 'ios' | 'in-app') => {
+      setPlatform(nextPlatform);
+      setHidden(false);
+      remember();
+      // Permanent one-time guide — never re-shown on later visits.
+      markGuideSeen();
+    };
+
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setDeferred(e as BeforeInstallPromptEvent);
-      setPlatform('android');
-      setHidden(false);
-      remember();
+      reveal('android');
     };
 
     const onInstalled = () => {
       setHidden(true);
       setDeferred(null);
+      markGuideSeen();
       try {
         localStorage.removeItem(DISMISS_KEY);
       } catch {
@@ -114,23 +143,24 @@ export default function PwaInstallPrompt() {
 
     // iOS has no install event — offer the manual path once, after a short dwell.
     let iosTimer: ReturnType<typeof setTimeout> | undefined;
-    if (isIOS && !isAndroid) {
-      iosTimer = setTimeout(() => {
-        setPlatform('ios');
-        setHidden(false);
-        remember();
-      }, IOS_HINT_DELAY_MS);
+    let inAppTimer: ReturnType<typeof setTimeout> | undefined;
+    if (inApp) {
+      inAppTimer = setTimeout(() => reveal('in-app'), 1_200);
+    } else if (isIOS && !isAndroid) {
+      iosTimer = setTimeout(() => reveal('ios'), IOS_HINT_DELAY_MS);
     }
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt);
       window.removeEventListener('appinstalled', onInstalled);
       if (iosTimer) clearTimeout(iosTimer);
+      if (inAppTimer) clearTimeout(inAppTimer);
     };
   }, []);
 
   const dismiss = () => {
     setHidden(true);
+    markGuideSeen();
     try {
       localStorage.setItem(DISMISS_KEY, String(Date.now()));
     } catch {
@@ -144,14 +174,41 @@ export default function PwaInstallPrompt() {
     try {
       await deferred.prompt();
       const choice = await deferred.userChoice;
-      if (choice.outcome === 'accepted') setHidden(true);
-      else dismiss();
+      if (choice.outcome === 'accepted') {
+        setHidden(true);
+        markGuideSeen();
+      } else {
+        dismiss();
+      }
     } catch {
       dismiss();
     } finally {
       setBusy(false);
       setDeferred(null);
     }
+  };
+
+  const openInBrowser = () => {
+    if (busy) return;
+    setBusy(true);
+    startTransition(() => {
+      try {
+        const href = window.location.href;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+        if (isIOS) {
+          // Opens the current page in Safari from iOS in-app webviews.
+          window.location.href = href.replace(/^https?:\/\//i, 'x-safari-https://');
+        } else {
+          const withoutScheme = href.replace(/^https?:\/\//i, '');
+          window.location.href =
+            `intent://${withoutScheme}#Intent;scheme=https;package=com.android.chrome;end`;
+        }
+      } catch {
+        // Leave the banner open if the OS blocks the handoff.
+      }
+      setBusy(false);
+    });
   };
 
   if (hidden || !platform || quiet) return null;
@@ -176,21 +233,41 @@ export default function PwaInstallPrompt() {
             Install the app
           </span>
           <span className="block truncate text-[11px] leading-tight text-gray-500 dark:text-gray-400">
-            {platform === 'ios'
+            {platform === 'in-app'
+              ? 'Open this page in Safari to add it to your Home Screen.'
+              : platform === 'ios'
               ? 'Share → Add to Home Screen for full screen.'
               : 'Full screen, one-tap reopen, faster.'}
           </span>
         </div>
 
-        {platform === 'android' ? (
+        {platform === 'in-app' ? (
+          <button
+            type="button"
+            onClick={openInBrowser}
+            disabled={busy}
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-3 text-[12px] font-black text-white transition-transform active:scale-95 disabled:opacity-60"
+            style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
+          >
+            {busy ? (
+              <span className="h-3.5 w-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden="true" />
+            ) : (
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{busy ? 'Opening…' : 'Open in Safari'}</span>
+          </button>
+        ) : platform === 'android' ? (
           <button
             type="button"
             onClick={install}
             disabled={busy}
-            className="h-9 shrink-0 rounded-lg px-3.5 text-[12px] font-black text-white transition-transform active:scale-95 disabled:opacity-60"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-[12px] font-black text-white transition-transform active:scale-95 disabled:opacity-60"
             style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
           >
-            {busy ? '…' : 'Install'}
+            {busy && (
+              <span className="h-3.5 w-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden="true" />
+            )}
+            <span>{busy ? '…' : 'Install'}</span>
           </button>
         ) : (
           <span className="flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 dark:bg-white/10 px-2 py-1.5 text-[11px] font-bold text-gray-700 dark:text-gray-200">

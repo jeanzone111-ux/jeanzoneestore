@@ -16,7 +16,7 @@
  * Never touched: `/admin`, `/api`, non-GET, `?_rsc` payloads, HTML documents.
  */
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC = `static-${VERSION}`;
 const MEDIA = `media-${VERSION}`;
 const MAX_MEDIA = 120;
@@ -47,8 +47,11 @@ self.addEventListener('install', () => {
 
 /** Messages from the app: drop the asset cache after a broken-chunk reload. */
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'CLEAR_STATIC') {
+  if (!event.data) return;
+  if (event.data.type === 'CLEAR_STATIC') {
     event.waitUntil(caches.delete(STATIC));
+  } else if (event.data.type === 'SKIP_WAITING') {
+    event.waitUntil(self.skipWaiting());
   }
 });
 

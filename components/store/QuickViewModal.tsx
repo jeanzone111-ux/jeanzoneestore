@@ -263,7 +263,7 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <span className="product-price text-xl font-extrabold text-[#1a1a2e] dark:text-white">
                     {hasPriceRange ? (
-                      `${formatPrice(minPrice, settings.currency_symbol)} – ${formatPrice(maxPrice, settings.currency_symbol)}`
+ `${formatPrice(minPrice, settings.currency_symbol)} – ${formatPrice(maxPrice, settings.currency_symbol)}`
                     ) : (
                       formatPrice(basePrice, settings.currency_symbol)
                     )}
@@ -346,7 +346,7 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
               )}
 
               {/* Qty + Add to Cart — sticky to bottom so it stays reachable while scrolling.
-                  Solid bg (no backdrop-blur) per RULE M10b. */}
+                  Solid bg (no) per RULE M10b. */}
               <div className="sticky bottom-0 -mx-5 px-5 py-3 mt-auto bg-white dark:bg-[#16162a] border-t border-gray-100 dark:border-gray-800 flex gap-3 items-center">
                 <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-[#16162a]">
                   <button

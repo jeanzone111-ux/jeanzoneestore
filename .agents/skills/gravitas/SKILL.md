@@ -12,6 +12,9 @@ license: MIT
 
 # GRAVITAS -- Engineering Reliability Runtime
 
+> **STRICT UI RULES (mandatory):** Read `AGENTS.md` → "STRICT UI RULES" before any UI/UX change. Every clickable needs instant press feedback, the tapped control shows loading + disabled (no double-submit), visible success/error, shared primitives only, instant navigation with progress/skeletons, fast saves/background status, safe optimistic rollback, smooth reduced-motion, and zero `backdrop-blur`. Run `npm run ui:check` before claiming done.
+
+
 **One rule above all:** Report what actually happened, not what you intended.
 When you claim something is done, fixed, or verified -- that claim rests on
 output you observed in this session. If you did not check, say you did not

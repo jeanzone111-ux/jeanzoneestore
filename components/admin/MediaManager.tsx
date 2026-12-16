@@ -387,7 +387,7 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
             {selectedLibraryUrls?.size > 0 ? (
               <span className="text-[#e94560] font-bold">{selectedLibraryUrls.size} item(s) selected</span>
             ) : (
-              'Click an image to select'
+ 'Click an image to select'
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -460,7 +460,7 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
       )}
       {/* Floating Sticky Bulk Actions Bar */}
       {mode === 'library' && selectedIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 sm:gap-3 bg-gray-950/95 dark:bg-[#1a1a2e]/95 text-white backdrop-blur-md px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl shadow-2xl border border-white/10 animate-in fade-in slide-in-from-bottom-4 duration-200 max-w-[95vw]">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 sm:gap-3 bg-gray-950/95 dark:bg-[#1a1a2e]/95 text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl shadow-2xl border border-white/10 animate-in fade-in slide-in-from-bottom-4 duration-200 max-w-[95vw]">
           <div className="flex items-center gap-2 pr-3 border-r border-white/20 text-xs font-bold whitespace-nowrap">
             <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
             <span>{selectedIds.length} {selectedIds.length === 1 ? 'item' : 'items'} selected</span>

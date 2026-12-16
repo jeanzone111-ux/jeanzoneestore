@@ -582,7 +582,7 @@ export async function buildVariables(emailType: string, data: EmailVariableData)
     vars.order_shipping_fee = formatPrice(shippingAmount, currencySymbol);
 
     vars.order_status = String(order.status || '');
-    vars.order_payment_method = 'Cash on delivery';
+    vars.order_payment_method = 'Cash on Delivery';
 
     const address = (order.shipping_address as Record<string, unknown>) || data.customer || {};
     const addressName = customerName || (address.name as string) || 'Customer';
@@ -608,7 +608,10 @@ export async function buildVariables(emailType: string, data: EmailVariableData)
       if (cityMatch) city = cityMatch[1].trim();
       if (postalMatch) postalCode = postalMatch[1].trim();
       if (phoneMatch) phone = phoneMatch[1].trim();
-      if (paymentMatch) vars.order_payment_method = paymentMatch[1].trim();
+      if (paymentMatch) {
+        const { formatPaymentMethodLabel } = await import('@/lib/utils/paymentMethodLabel');
+        vars.order_payment_method = formatPaymentMethodLabel(paymentMatch[1].trim());
+      }
     }
 
     vars['shipping_address.name'] = addressName;

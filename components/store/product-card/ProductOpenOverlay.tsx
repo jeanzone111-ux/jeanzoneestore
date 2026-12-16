@@ -20,7 +20,7 @@ export default function ProductOpenOverlay({ show }: { show: boolean }) {
     <div
       aria-hidden="true"
       data-product-open-overlay=""
-      className="pointer-events-none absolute inset-0 z-[30] flex items-center justify-center rounded-[inherit] bg-white/55 backdrop-blur-[1px] dark:bg-black/45"
+      className="pointer-events-none absolute inset-0 z-[30] flex items-center justify-center rounded-[inherit] bg-white/55-[1px] dark:bg-black/45"
     >
       <span className="h-7 w-7 rounded-full border-2 border-gray-300 border-t-gray-800 animate-spin motion-reduce:animate-none dark:border-white/25 dark:border-t-white" />
     </div>

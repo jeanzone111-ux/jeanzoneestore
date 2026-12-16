@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { extractPaymentMethodFromNotes, formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
 import { useRouter } from 'next/navigation';
 import { Order } from '@/lib/types';
 import { updateOrderDetailsSafe } from '@/lib/services/orders';
@@ -62,7 +63,7 @@ export function useOrderCustomerEditing(
       setEditCity(parsedCity);
       setEditPostal(parsedPostal);
       setEditContact(parsedContact);
-      setEditPayment(parsedPayment);
+      setEditPayment(parsedPayment ? extractPaymentMethodFromNotes(order.notes, '') : '');
       setEditOtherNotes(unstructuredLines.join('\n'));
     }
   }, [isEditingCustomer, isEditingNotes, order.notes]);
@@ -133,7 +134,7 @@ export function useOrderCustomerEditing(
 
       retainedLines.forEach((l) => newNotesLines.push(l));
 
-      if (editPayment.trim()) newNotesLines.push(`Payment Method: ${editPayment.trim()}`);
+      if (editPayment.trim()) newNotesLines.push(`Payment Method: ${formatPaymentMethodLabel(editPayment)}`);
 
       const result = await updateOrderDetailsSafe(order.id, {
         customerName: editCustomerName,

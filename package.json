@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/check-setup-sync.mjs",
+    "prebuild": "node scripts/check-setup-sync.mjs && node scripts/check-ui-rules.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
@@ -58,7 +58,8 @@
     "cf:protect:all": "node scripts/fix-cf-bot-protection.mjs",
     "cf:protect:store": "node scripts/fix-cf-bot-protection.mjs --store=",
     "cache:populate:totvogue": "node scripts/populate-r2-cache.mjs --store=totvogue",
-    "cache:populate:zaynahs": "node scripts/populate-r2-cache.mjs --store=zaynahs"
+    "cache:populate:zaynahs": "node scripts/populate-r2-cache.mjs --store=zaynahs",
+    "ui:check": "node scripts/check-ui-rules.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",

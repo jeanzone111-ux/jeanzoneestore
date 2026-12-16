@@ -104,7 +104,7 @@ export function MediaCard({
             className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all duration-150 shadow-md ${
               isSelected
                 ? 'bg-blue-600 border-2 border-white text-white scale-105 shadow-blue-500/40 ring-2 ring-blue-500/30'
-                : 'bg-black/55 hover:bg-black/80 backdrop-blur-md border-2 border-white/90 hover:border-white text-transparent hover:scale-110 shadow-black/40'
+                : 'bg-black/55 hover:bg-black/80 border-2 border-white/90 hover:border-white text-transparent hover:scale-110 shadow-black/40'
             }`}
           >
             {isSelected ? (

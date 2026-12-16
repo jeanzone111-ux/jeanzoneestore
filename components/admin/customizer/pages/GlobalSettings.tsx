@@ -197,6 +197,50 @@ export default function GlobalSettings({
           )}
         </div>
 
+        {/* 3. Storefront Page Titles (cart / checkout / tracking) */}
+        <div className="space-y-3 p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-between">
+            <div>
+              <h5 className="text-xs font-black text-gray-900 dark:text-white">Page Titles</h5>
+              <p className="text-[10px] text-gray-400">Shown in the compact header on cart, checkout &amp; tracking pages (empty = default)</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {([
+              { key: 'cart', label: 'Cart', fallback: 'Cart' },
+              { key: 'checkout', label: 'Checkout', fallback: 'Checkout' },
+              { key: 'track', label: 'Track Order', fallback: 'Track Order' },
+            ] as const).map((field) => {
+              const current = settings.theme_config?.page_titles?.[field.key] ?? '';
+              return (
+                <div key={field.key} className="space-y-1">
+                  <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
+                    {field.label}
+                  </label>
+                  <input
+                    type="text"
+                    value={current}
+                    placeholder={field.fallback}
+                    maxLength={40}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        theme_config: {
+                          ...(settings.theme_config || {}),
+                          page_titles: {
+                            ...(settings.theme_config?.page_titles || {}),
+                            [field.key]: e.target.value,
+                          },
+                        } as NonNullable<StoreSettings['theme_config']>,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-900 dark:text-gray-50"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-[11px] text-blue-700 dark:text-blue-300 space-y-1 leading-relaxed">
           <div className="font-bold flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-blue-500" />

@@ -124,11 +124,14 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     }
   };
 
+  // Trigger element the shared ActionMenu dropdown anchors under (desktop or mobile button).
+  const [moreAnchorEl, setMoreAnchorEl] = React.useState<HTMLElement | null>(null);
+
   /**
    * ONE shared action list (SSOT) rendered by the single `ActionMenu` below, for
-   * both the desktop "More actions" and mobile "More" buttons. Previously each
-   * breakpoint had its own hand-rolled absolute dropdown, which was clipped by
-   * the sticky header and drifted off-screen on narrow phones.
+   * both the desktop "More actions" and mobile "More" buttons — anchored
+   * dropdown right under the button (never a blocking popup) with a spinner on
+   * the tapped row while an async action runs.
    */
   const moreActionItems = [
     { label: 'Book at PostEx', sectionLabel: 'Fulfillment', onClick: () => router.push(`/admin/orders/postex-booking?id=${order.id}`) },
@@ -152,12 +155,12 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
       aria-busy={isNavigatingOrder || isUpdating}
     >
 
-      {/* Shared "More actions" overlay (bottom sheet on phones, dialog on sm+).
-          One instance serves both header breakpoints. */}
+      {/* Shared "More actions" anchored dropdown. One instance serves both header breakpoints. */}
       <ActionMenu
         open={isDropdownOpen}
         onClose={() => setIsDropdownOpen(false)}
-        title={order.order_number}
+        title={`More actions — ${order.order_number}`}
+        anchorEl={moreAnchorEl}
         items={moreActionItems}
       />
 
@@ -284,10 +287,20 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               Print
             </button>
 
-            {/* More Actions — shared overlay menu (RULE MODAL1), never clipped */}
+            {/* More Actions — shared anchored dropdown (never a modal popup) */}
             <button
-              onClick={() => setIsDropdownOpen(true)}
-              className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              type="button"
+              onClick={(e) => {
+                const el = e.currentTarget;
+                setMoreAnchorEl(el);
+                setIsDropdownOpen((open) => {
+                  if (open && moreAnchorEl === el) return false;
+                  return true;
+                });
+              }}
+              aria-haspopup="menu"
+              aria-expanded={isDropdownOpen}
+              className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer active:scale-95"
               title="More actions"
             >
               <span>More actions</span>
@@ -346,7 +359,17 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                 Print
               </button>
               <button
-                onClick={() => setIsDropdownOpen(true)}
+                type="button"
+                onClick={(e) => {
+                  const el = e.currentTarget;
+                  setMoreAnchorEl(el);
+                  setIsDropdownOpen((open) => {
+                    if (open && moreAnchorEl === el) return false;
+                    return true;
+                  });
+                }}
+                aria-haspopup="menu"
+                aria-expanded={isDropdownOpen}
                 className="px-2.5 h-6 rounded-md bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 text-[11px] font-bold shadow-2xs flex items-center gap-0.5 cursor-pointer active:scale-95 transition-all"
                 title="More actions"
               >

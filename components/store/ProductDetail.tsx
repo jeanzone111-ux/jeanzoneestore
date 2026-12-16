@@ -131,7 +131,7 @@ export default function ProductDetail({ product, settings, averageRating, social
     ? 999
     : (selectedVariant ? selectedVariant.stock : currentProduct.stock);
 
-  const displayRating = (averageRating && averageRating.count > 0) ? averageRating.average : (product.rating ?? 5);
+  const displayRating = (averageRating && averageRating.count > 0) ? averageRating.average : (product.rating ?? 0);
   const displayCount = (averageRating ? averageRating.count : (product.reviews_count ?? 0)) + socialProofCount;
 
   const handleModifierToggle = (modifier: ProductModifier) => {

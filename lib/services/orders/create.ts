@@ -1,6 +1,7 @@
 'use server';
 
 import { after } from 'next/server';
+import { extractPaymentMethodFromNotes, isPrepaidPaymentMethod } from '@/lib/utils/paymentMethodLabel';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
 import { getItemImageUrl } from '@/lib/utils/formatVariant';
@@ -172,27 +173,8 @@ export const createOrder = async (order: {
     ];
 
     // Check if the order is pre-paid (transfer/digital options selected at checkout)
-    const notesText = order.notes || '';
-    const lines = notesText.split('\n');
-    let paymentMethod = '';
-    lines.forEach(line => {
-      const l = line.toLowerCase();
-      if (l.startsWith('payment method:')) {
-        paymentMethod = line.substring('payment method:'.length).trim();
-      }
-    });
-
-    const isPaidOption = (() => {
-      const pm = paymentMethod.toLowerCase();
-      if (!pm) return false;
-      if (pm.includes('cash') || pm.includes('cod') || pm.includes('delivery')) {
-        return false;
-      }
-      if (pm.includes('transfer') || pm.includes('bank') || pm.includes('nayapay') || pm.includes('easypaisa') || pm.includes('jazzcash') || pm.includes('card') || pm.includes('online')) {
-        return true;
-      }
-      return false;
-    })();
+    const paymentMethod = extractPaymentMethodFromNotes(order.notes, 'Cash on Delivery');
+    const isPaidOption = isPrepaidPaymentMethod(paymentMethod);
 
     if (isPaidOption) {
       initialLogs.push({

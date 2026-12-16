@@ -2,19 +2,6 @@ import { getSettings } from '@/lib/services/settings';
 
 export const revalidate = 0; // Serve dynamically to ensure dynamic branding updates
 
-/** Auto-detect MIME type from URL extension — prevents browser rejection */
-const getIconType = (url: string): string => {
-  const lower = url.toLowerCase().split('?')[0];
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.svg')) return 'image/svg+xml';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  if (lower.endsWith('.ico')) return 'image/x-icon';
-  if (lower.includes('.supabase.co/storage')) return 'image/webp';
-  return 'image/png';
-};
-
 export async function GET() {
   try {
     const settings = await getSettings();
@@ -36,27 +23,27 @@ export async function GET() {
       orientation: 'portrait',
       icons: [
         {
-          src: faviconUrl,
+          src: '/api/pwa-icon/192',
           sizes: '192x192',
-          type: getIconType(faviconUrl),
+          type: 'image/png',
           purpose: 'any'
         },
         {
-          src: faviconUrl,
+          src: '/api/pwa-icon/192',
           sizes: '192x192',
-          type: getIconType(faviconUrl),
+          type: 'image/png',
           purpose: 'maskable'
         },
         {
-          src: logoUrl,
+          src: '/api/pwa-icon/512',
           sizes: '512x512',
-          type: getIconType(logoUrl),
+          type: 'image/png',
           purpose: 'any'
         },
         {
-          src: logoUrl,
+          src: '/api/pwa-icon/512',
           sizes: '512x512',
-          type: getIconType(logoUrl),
+          type: 'image/png',
           purpose: 'maskable'
         }
       ]

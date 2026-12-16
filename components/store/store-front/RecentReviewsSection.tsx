@@ -59,7 +59,7 @@ export function RecentReviewsSection({
       ? passedTotalCount
       : approvedReviews.length) + socialProofCount;
 
-  const averageStars = passedAvgRating && passedAvgRating > 0 ? passedAvgRating : 4.9;
+  const averageStars = passedAvgRating && passedAvgRating > 0 ? passedAvgRating : 0;
 
   // Sort reviews based on method
   let sortedReviews: typeof reviews;
@@ -113,7 +113,7 @@ export function RecentReviewsSection({
           <div className="flex items-center gap-2">
             <StarRating rating={averageStars} showText={false} starSize={18} />
             <span className="text-sm font-black text-gray-900 dark:text-white">
-              {averageStars.toFixed(1)} / 5.0
+              {averageStars > 0 ? `${averageStars.toFixed(1)} / 5.0` : 'No ratings yet'}
             </span>
           </div>
           <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">

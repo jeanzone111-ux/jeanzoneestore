@@ -26,6 +26,7 @@ import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import { formatPaymentMethodLabel, isCashOnDelivery } from '@/lib/utils/paymentMethodLabel';
 import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
 import { toast } from 'sonner';
 import type { PlacedOrder } from './hooks/useCheckoutFormState';
@@ -61,13 +62,11 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
     }
   };
 
-  const isCOD =
-    !placedOrder.paymentMethodName ||
-    placedOrder.paymentMethodName.toLowerCase().includes('cod') ||
-    placedOrder.paymentMethodName.toLowerCase().includes('cash');
+  const displayPaymentMethod = formatPaymentMethodLabel(placedOrder.paymentMethodName);
+  const isCOD = isCashOnDelivery(displayPaymentMethod);
 
   const paymentIcon =
-    getPaymentMethodIcon(placedOrder.paymentMethodName || '') ||
+    getPaymentMethodIcon(displayPaymentMethod) ||
     (isCOD ? '/payments/cod.ico' : null);
 
   // WhatsApp support link
@@ -337,7 +336,7 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                       <img src={paymentIcon} alt="" className="h-3.5 w-3.5 object-contain" />
                     </div>
                   )}
-                  <span>{placedOrder.paymentMethodName || 'Cash on Delivery'}</span>
+                  <span>{displayPaymentMethod}</span>
                 </div>
               </div>
 
@@ -491,10 +490,16 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
               <button
                 type="button"
                 onClick={handleDownloadPdf}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5 bg-white dark:bg-[#16162a] text-gray-800 dark:text-white font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer text-center"
+                disabled={downloadingPdf}
+                aria-busy={downloadingPdf || undefined}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5 bg-white dark:bg-[#16162a] text-gray-800 dark:text-white font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-80 text-center"
               >
-                <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Download Order Receipt (PDF)</span>
+                {downloadingPdf ? (
+                  <span className="h-4 w-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-600 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                )}
+                <span>{downloadingPdf ? 'Preparing PDF…' : 'Download Order Receipt (PDF)'}</span>
               </button>
 
               <button

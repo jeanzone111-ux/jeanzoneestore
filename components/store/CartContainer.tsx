@@ -18,6 +18,7 @@ import CartHeader from './cart-container/CartHeader';
 import StickyCheckoutBar from './cart-container/StickyCheckoutBar';
 import { useSharedCartRestore } from './cart-container/hooks/useSharedCartRestore';
 import { Product } from '@/lib/types';
+import { getStorePageTitle } from '@/lib/utils/pageTitles';
 
 // Lazy-load step-specific views so their CSS/JS only loads when that step is
 // actually rendered. This removes the "preloaded but not used" console warnings
@@ -45,6 +46,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
     clearCart,
     view,
     setView,
+    isViewPending,
     timeLeftStr,
     isTimerExpired,
     isConfirmingClear,
@@ -136,6 +138,13 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
         />
       );
     }
+    // `?step=success` opened directly: wait for the saved receipt to hydrate
+    // before deciding what to render (never flash the checkout form).
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <div className="h-8 w-8 rounded-full border-2 border-[#EA580C] border-t-transparent animate-spin" />
+      </div>
+    );
   }
 
   if (!mounted) {
@@ -174,17 +183,17 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
   if (view === 'cart') {
     return (
       <div className="min-h-screen bg-white dark:bg-[#0f0f1b] text-gray-900 dark:text-white">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 pb-28 md:pb-24 space-y-6">
-          <CartHeader
-            itemCount={itemCount}
-            isConfirmingClear={isConfirmingClear}
-            onClearClick={handleClearClick}
-            shareLines={shareLines}
-            showTimer={isFeatureEnabled(settings, 'cart_timer')}
-            isTimerExpired={isTimerExpired}
-            timeLeftStr={timeLeftStr}
-          />
-
+        <CartHeader
+          title={getStorePageTitle(settings, 'cart')}
+          itemCount={itemCount}
+          isConfirmingClear={isConfirmingClear}
+          onClearClick={handleClearClick}
+          shareLines={shareLines}
+          showTimer={isFeatureEnabled(settings, 'cart_timer')}
+          isTimerExpired={isTimerExpired}
+          timeLeftStr={timeLeftStr}
+        />
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 pb-28 md:pb-24 space-y-6">
           {/* Main grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
             {/* LEFT: Item list */}
@@ -258,11 +267,22 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
                 type="button"
                 id="cart-primary-checkout"
                 onClick={() => setView('checkout')}
-                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1a1a2e] text-white hover:bg-[#e94560] active:scale-98 px-5 py-4.5 text-base font-black transition-all duration-200 shadow-xl shadow-gray-900/10 cursor-pointer group"
+                disabled={isViewPending}
+                aria-busy={isViewPending || undefined}
+                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1a1a2e] text-white hover:bg-[#e94560] active:scale-98 px-5 py-4.5 text-base font-black transition-all duration-200 shadow-xl shadow-gray-900/10 cursor-pointer group disabled:opacity-90 disabled:cursor-wait"
               >
-                <Lock className="h-5 w-5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity text-white" />
-                <span className="text-white">Secure Checkout</span>
-                <ArrowRight className="h-5 w-5 shrink-0 group-hover:translate-x-1 transition-transform text-white" />
+                {isViewPending ? (
+                  <>
+                    <span className="h-5 w-5 shrink-0 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden="true" />
+                    <span className="text-white">Opening Checkout…</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-5 w-5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity text-white" />
+                    <span className="text-white">Secure Checkout</span>
+                    <ArrowRight className="h-5 w-5 shrink-0 group-hover:translate-x-1 transition-transform text-white" />
+                  </>
+                )}
               </button>
 
               <span className="block text-center text-[12px] leading-snug text-gray-400 font-semibold">
@@ -285,6 +305,7 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
           currencySymbol={settings.currency_symbol}
           onCheckout={() => setView('checkout')}
           watchId="cart-primary-checkout"
+          loading={isViewPending}
         />
       </div>
     );
@@ -293,6 +314,8 @@ export default function CartContainer({ settings, initialCustomer, fallbackProdu
   return (
     <CartCheckoutView
       settings={settings}
+      pageTitle={getStorePageTitle(settings, 'checkout')}
+      cartPageTitle={getStorePageTitle(settings, 'cart')}
       items={items}
       emailOrPhone={emailOrPhone}
       setEmailOrPhone={setEmailOrPhone}

@@ -1,6 +1,7 @@
 import { CartItem, Order } from '@/lib/types';
 import { createOrder } from './create';
 import { validateCartItemsStock } from './stockCheck';
+import { formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
 
 export interface RecoveryOrderInput {
   customerName?: string | null;
@@ -48,7 +49,7 @@ export async function convertRecoveryItemsToOrder(
     input.address2 ? `Apt/Suite: ${input.address2}` : '',
     input.city ? `City: ${input.city}` : '',
     input.customerPhone ? `Phone: ${input.customerPhone}` : '',
-    `Payment Method: ${input.paymentMethod || 'Cash on delivery'}`,
+    `Payment Method: ${formatPaymentMethodLabel(input.paymentMethod)}`,
     input.sourceLabel,
     skippedItems.length > 0 ? `Skipped Out-of-Stock: ${skippedItems.join(', ')}` : '',
   ].filter(Boolean);
@@ -71,7 +72,7 @@ export async function convertRecoveryItemsToOrder(
       city: input.city || undefined,
       postalCode: input.postalCode || undefined,
       country: 'Pakistan',
-      paymentMethod: input.paymentMethod || 'Cash on delivery',
+      paymentMethod: formatPaymentMethodLabel(input.paymentMethod),
     },
     notes: noteParts.join('\n'),
     skipSecurity: true,

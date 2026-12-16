@@ -82,7 +82,7 @@ export default async function CatalogPage() {
     getTopReviews(8),
     getHomepageSections(true),
     getActiveSocialProofCount().catch(() => 0),
-    getTotalReviewsStats().catch(() => ({ totalCount: 0, avgRating: 5.0 }))
+    getTotalReviewsStats().catch(() => ({ totalCount: 0, avgRating: 0 }))
   ]);
 
   return (

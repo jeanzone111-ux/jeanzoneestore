@@ -1,6 +1,7 @@
 # 34 — RULE PWA1: Admin Responsive PWA & Native Phone App UI System (MANDATORY)
 
 > **Scope**: Strictly enforced on ALL Admin Dashboards, Management Portals, POS Systems, Courier Manager, and Internal Tools across all clone stores (`/admin/*`, POS, standalone manager apps).
+> **Canonical UI law:** `AGENTS.md` → "STRICT UI RULES" applies in full to /admin, POS and PWA: every clickable has instant press feedback, every async control loader+disabled+outcome, shared primitives only, fast save with visible status, zero one-off buttons, zero `backdrop-blur`. Run `npm run ui:check`.
 > Read this before ANY UI, layout, page, popup, navigation, or styling work on the admin side.
 
 ---

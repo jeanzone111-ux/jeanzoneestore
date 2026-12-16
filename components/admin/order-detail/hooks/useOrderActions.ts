@@ -12,8 +12,7 @@ import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 export function useOrderActions(
   order: Order,
   setOrder: React.Dispatch<React.SetStateAction<Order>>,
-  setIsUpdating: (updating: boolean) => void,
-  setIsDropdownOpen: (open: boolean) => void
+  setIsUpdating: (updating: boolean) => void
 ) {
   const router = useRouter();
   const { confirm } = useConfirm();
@@ -39,7 +38,6 @@ export function useOrderActions(
   const handleStatusChange = async (newStatus: Order['status']) => {
     try {
       setIsUpdating(true);
-      setIsDropdownOpen(false);
       const newLog: StatusLogItem = {
         id: crypto.randomUUID(),
         type: 'status_change',
@@ -63,7 +61,6 @@ export function useOrderActions(
       toast.error('Failed to update status');
     } finally {
       setIsUpdating(false);
-      setIsDropdownOpen(false);
     }
   };
 
@@ -174,7 +171,6 @@ export function useOrderActions(
       toast.error('Failed to cancel shipment');
     } finally {
       setIsUpdating(false);
-      setIsDropdownOpen(false);
     }
   };
 

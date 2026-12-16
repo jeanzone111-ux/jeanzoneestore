@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Shield } from '@/components/common/Icons';
+import { Shield, Save } from '@/components/common/Icons';
+import { Button } from '@/components/common/Button';
 import { changeCustomerPassword } from '@/lib/services/customers';
 import { toast } from 'sonner';
 
@@ -93,17 +94,16 @@ export function AccountSecurityCard() {
             />
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={changingPassword}
-            className="w-full py-3 px-4 rounded-xl bg-[#e94560] hover:bg-[#d8344e] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-md active:scale-97 cursor-pointer"
+            variant="primary"
+            size="md"
+            isLoading={changingPassword}
+            leftIcon={<Save className="h-4 w-4" />}
+            className="w-full !bg-[#e94560] hover:!bg-[#d8344e] text-xs font-bold shadow-md"
           >
-            {changingPassword ? (
-              <div className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin mx-auto" />
-            ) : (
-              'Update Password'
-            )}
-          </button>
+            Update Password
+          </Button>
         </form>
       </div>
     </div>

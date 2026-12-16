@@ -30,7 +30,7 @@ export default function CartBar({ currencySymbol = 'Rs.', enabled = true }: Cart
 
   return (
     <div
-      className="fixed left-0 right-0 z-[var(--z-cart-bar)] md:hidden flex justify-center px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-200"
+      className="keyboard-hide fixed left-0 right-0 z-[var(--z-cart-bar)] md:hidden flex justify-center px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-200"
       style={{ bottom: 'var(--offset-cart-bar)' }}
     >
       <Link
