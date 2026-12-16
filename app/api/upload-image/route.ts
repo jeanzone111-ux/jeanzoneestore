@@ -190,16 +190,26 @@ export async function POST(request: NextRequest) {
     const isVideo =
       file.type.startsWith('video/') ||
       /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(file.name);
+    // Real .ico files are stored as-is (Sharp cannot reliably decode ICO);
+    // raster/SVG favicons still convert to PNG ≤128px below.
+    const isIcoFavicon =
+      isFavicon &&
+      /\.ico$/i.test(file.name) &&
+      inputBuffer.length >= 4 &&
+      inputBuffer[0] === 0 &&
+      inputBuffer[1] === 0 &&
+      inputBuffer[2] === 1 &&
+      inputBuffer[3] === 0;
 
     const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-z0-9_\-]/gi, '_');
     const stamp = Date.now();
 
     let outputBuffer: Buffer = inputBuffer;
-    let outputFormat = extensionOf(file.name);
-    let contentType = file.type || 'application/octet-stream';
+    let outputFormat = isIcoFavicon ? 'ico' : extensionOf(file.name);
+    let contentType = isIcoFavicon ? 'image/x-icon' : file.type || 'application/octet-stream';
     let processed = false;
 
-    if (!isVideo) {
+    if (!isVideo && !isIcoFavicon) {
       const optimized = await compressImageBufferToWebp(inputBuffer, {
         maxKb: MAX_KB,
         maxDim: MAX_DIM,

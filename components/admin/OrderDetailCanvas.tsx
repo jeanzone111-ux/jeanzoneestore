@@ -24,6 +24,8 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import LiveCourierBadge from './order-detail/LiveCourierBadge';
 import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import ActionMenu from '@/components/admin/shared/ActionMenu';
 
 interface OrderDetailCanvasProps {
@@ -462,8 +464,9 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
           products={allProducts}
           onSave={(updated) => {
             setOrder(updated);
+            invalidateOrdersCache();
+            notifyAdminCountsChanged();
             handleCloseEditOrder();
-            router.refresh();
           }}
           onCancel={handleCloseEditOrder}
         />

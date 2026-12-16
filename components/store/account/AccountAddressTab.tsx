@@ -85,7 +85,7 @@ export function AccountAddressTab({ profile }: AccountAddressTabProps) {
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800/80 p-4 sm:p-6 shadow-sm space-y-4">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e94560]/10 text-[#e94560]">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/15">
           <MapPin className="h-4.5 w-4.5" />
         </div>
         <div>

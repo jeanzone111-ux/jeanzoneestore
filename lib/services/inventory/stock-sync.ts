@@ -38,19 +38,16 @@ export async function restoreStockOnCancel(
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
 
-  // Convert CartItem[] → JSONB that the RPC understands
-  // The RPC handles both snake_case and camelCase field paths for safety
-  const items_json = JSON.stringify(
-    items.map((i) => ({
-      product_id:  i.product?.id ?? null,
-      variant_id:  i.selected_variant?.id ?? null,
-      quantity:    i.quantity,
-    }))
-  );
+  // Convert CartItem[] → JSONB array that the RPC understands
+  const items_payload = items.map((i) => ({
+    product_id:  i.product?.id ?? null,
+    variant_id:  i.selected_variant?.id ?? null,
+    quantity:    i.quantity,
+  }));
 
   const { data, error } = await supabaseAdmin.rpc('restore_stock_on_cancel', {
     p_order_id: order_id,
-    p_items:    items_json,
+    p_items:    items_payload,
   });
 
   if (error) {
@@ -86,8 +83,8 @@ export async function adjustStockOnOrderEdit(
 
   const { data, error } = await supabaseAdmin.rpc('adjust_stock_on_order_edit', {
     p_order_id:  order_id,
-    p_old_items: JSON.stringify(mapItems(old_items)),
-    p_new_items: JSON.stringify(mapItems(new_items)),
+    p_old_items: mapItems(old_items),
+    p_new_items: mapItems(new_items),
   });
 
   if (error) {

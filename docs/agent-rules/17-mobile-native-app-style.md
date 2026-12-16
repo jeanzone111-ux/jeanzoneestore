@@ -142,11 +142,11 @@ document.documentElement.style.overscrollBehaviorY = 'contain';
 2. All admin sticky action bars MUST use:
    `sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30`
 3. **NEVER** add excessive bottom padding (`pb-36`, `pb-24`) to parent `<form>` or page containers — sticky elements are bound to their parent container; large parent padding pushes sticky bars into mid-air!
-4. Keep action bar compact: `py-2 sm:py-2.5 px-3 sm:px-6`, sleek buttons `min-h-[36px] sm:min-h-[38px]`, and clean solid background (`bg-white/98 dark:bg-[#16162a]/98 border-t border-gray-200/90 dark:border-gray-800 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl`).
+4. Keep action bar compact: `py-2 sm:py-2.5 px-3 sm:px-6`, sleek buttons `min-h-[36px] sm:min-h-[38px]`, and clean **fully opaque** background (`bg-white dark:bg-[#16162a] border-t border-gray-200/90 dark:border-gray-800 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl`).
 
 ```tsx
 // ✅ Correct — well-aligned sticky action bar directly above mobile bottom nav
-<div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white/98 dark:bg-[#16162a]/98 border-t border-gray-200/90 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl transition-all">
+<div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white dark:bg-[#16162a] border-t border-gray-200/90 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl transition-all">
   {/* action bar content */}
 </div>
 
@@ -163,7 +163,7 @@ document.documentElement.style.overscrollBehaviorY = 'contain';
 
 **Rules:**
 1. **NEVER** use `backdrop-blur-*` on any element that is `fixed`, `sticky`, or sits adjacent to a scrollable container.
-2. Use **solid backgrounds** instead: `bg-white` / `bg-white/95` (no blur needed when opaque).
+2. Use **fully opaque backgrounds** instead: `bg-white` / `dark:bg-[#16162a]` (no low-alpha `/95`–`/99` surfaces on bottom bars — content behind must not bleed through).
 3. `backdrop-blur` is ONLY permitted on full-screen modal overlays (`fixed inset-0`) where no scrollable content is behind it.
 4. Also banned: `transition-all` and `transition-colors` on form card wrappers — these trigger on every parent re-render during scroll. Use targeted transitions on interactive elements only (`transition-colors` on buttons is fine).
 5. `animate-pulse` / `animate-bounce` on elements inside scroll containers = constant GPU animation layers. Move them to isolated absolutely-positioned elements or remove.
@@ -201,6 +201,12 @@ Breakpoints to test: 320 · 360 · 390 · 768 · 1024 · 1280 · 1440 · 1920+.
 - Accessibility: WCAG AA contrast, keyboard nav, aria-labels on icon-only buttons.
 - Cache/revalidate after saves via `lib/revalidate.ts`; Purge Cache reflects on live store.
 - Every new/edited admin page MUST pass this checklist before the task is considered done.
+
+## RULE M11 — Opaque Bottom Bars & Contrast-Safe Mobile Nav (MANDATORY)
+1. **Opaque bar surfaces only:** bottom nav, sticky checkout/action bars, cookie banner and admin save bars use `bg-white dark:bg-[#16162a]` (fully solid) — never `bg-white/95..99`, never `bg-[#16162a]/9x`, never `backdrop-blur`. Low-alpha values either fail to generate or let scrolled content visibly bleed through the bar.
+2. **Contrast-safe active nav tokens:** `components/common/ThemeStyleRegistry.tsx` computes `--mobile-nav-bg`, `--mobile-nav-active-bg` and `--mobile-nav-active-ink` from the store palette, checking 4.5:1 contrast against the nav surface and falling back to theme ink when the store primary is unreadable. `components/common/MobileBottomNav.tsx` MUST consume these variables for background, active icon container tint, active label ink and active pip — never hardcode `--color-primary` for active nav state.
+3. **Forced-transparent rule stays narrow:** the nav transparency override targets label spans only (`a > span:not(.nav-count-badge)` etc.) so active tint pills and count badges are not erased.
+4. **Shared product title:** cart / checkout success / order result / account order lines / shop list cards use `components/common/ProductTitle.tsx` (`ProductTitle` with `titleLineLimit`), which applies `getSharedTitleClampClass`; keep price columns `shrink-0`. No one-off `line-clamp-*` product names on money surfaces.
 
 ## PRODUCT TAP FEEDBACK (cross-reference — RULE F1b)
 A tap on a product card must produce visible motion within one frame (dim + spinner via

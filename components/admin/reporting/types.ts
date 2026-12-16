@@ -8,7 +8,7 @@ export interface ReportingDashboardProps {
 
 export type DateRange = 'today' | 'yesterday' | 'last7' | 'last30' | 'thisMonth' | 'lastMonth' | 'all' | 'custom';
 export type StatusFilter = 'all' | 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
-export type ReportTab = 'overview' | 'payments' | 'orders' | 'inventory' | 'cancellations' | 'products';
+export type ReportTab = 'overview' | 'payments' | 'orders' | 'inventory' | 'cancellations' | 'products' | 'coupons';
 
 export interface ReportingMetrics {
   sales: number;
@@ -89,6 +89,15 @@ export interface CancellationRow {
   cancelReason?: string;
   refundAmount?: number;
   createdAt: string;
+}
+
+export interface CouponUsageRow {
+  code: string;
+  orders: number;
+  couponDiscount: number;
+  volumeDiscount: number;
+  totalDiscount: number;
+  revenue: number;
 }
 
 export interface AuditEntry {

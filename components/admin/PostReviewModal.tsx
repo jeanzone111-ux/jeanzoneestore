@@ -5,7 +5,7 @@ import { X, Image, Plus, Package, Send, Check, Search } from '@/components/commo
 import { Modal } from '@/components/common/Modal';
 import { submitAdminCustomReview } from '@/lib/services/reviews';
 import { submitSocialProof, updateSocialProof } from '@/lib/services/social-proof/mutate';
-import { getAllProductsAdminAction } from '@/lib/services/products/actions';
+import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import { SocialProof, Product } from '@/lib/types';
 import MediaSelectorModal from './MediaSelectorModal';
 import { toast } from 'sonner';
@@ -46,7 +46,7 @@ export default function PostReviewModal({ isOpen, onClose, onSuccess, editProof 
 
   useEffect(() => {
     if (!isOpen) return;
-    getAllProductsAdminAction().then(setProducts).catch(() => {});
+    getProductsPickerAdminAction().then(setProducts).catch(() => {});
     if (editProof) {
       setPostType('social_proof');
       setProofImageUrl(editProof.image_url);

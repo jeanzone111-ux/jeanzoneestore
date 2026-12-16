@@ -85,7 +85,7 @@ export default function StickyCheckoutBar({
       style={{ bottom: 'var(--offset-cart-bar)' }}
       aria-hidden={!visible}
     >
-      <div className="border-t border-gray-200/80 dark:border-white/10 bg-white/97 dark:bg-[#16162a]/97 shadow-[0_-8px_28px_rgba(0,0,0,0.12)]">
+      <div className="border-t border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#16162a] shadow-[0_-8px_28px_rgba(0,0,0,0.12)]">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-3 sm:px-4">
           {/* Left: count + payable total */}
           <div className="min-w-0 flex-1">

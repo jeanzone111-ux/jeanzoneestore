@@ -232,6 +232,28 @@ export const getAllProductsAdmin = async (): Promise<Product[]> => {
   }
 };
 
+/**
+ * Lightweight product + variant picker for Order Editor / Admin pickers.
+ * Avoids heavy description, categories, and product_categories joins (~15x smaller payload).
+ */
+export const getProductsPickerAdmin = async (): Promise<Product[]> => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('products')
+      .select(
+        'id,name,slug,price,compare_price,cost,sku,stock,has_variants,is_service,is_active,created_at,updated_at,product_images(id,product_id,url,sort_order,is_primary),product_variants(id,product_id,color,size,material,custom_option,custom_value,color_hex,price,compare_price,stock,sku,image_url,active,sort_order)'
+      )
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return ((data ?? []) as unknown as DBProductRow[]).map(mapProduct);
+  } catch (error) {
+    console.error('[products] getProductsPickerAdmin failed, returning empty fallback list:', error);
+    return [];
+  }
+};
+
 export const getProductsByCategoryId = async (categoryId: string): Promise<Product[]> => {
   try {
     const { data: catRelations, error: relError } = await staticSupabase

@@ -8,22 +8,40 @@ import { createClient as createBrowserClient } from '@/lib/supabase/client';
  * bundled into client chunks (duplicate GoTrueClient / RULE F7).
  */
 
-const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'mp4', 'mov', 'webm', 'ogg'];
+const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'ico', 'svg', 'mp4', 'mov', 'webm', 'ogg'];
+
+export interface UploadImageOptions {
+  /** Upload purpose, e.g. `favicon` → server converts to PNG ≤128px. */
+  type?: string;
+  customName?: string;
+}
 
 /**
  * Validates, compresses (WebP) and uploads an image through `/api/upload-image`
  * so R2 routing, secrets and strict WebP enforcement stay server-side.
+ * Favicons are sent uncompressed with `type=favicon` so the server Sharp
+ * pipeline converts them to a PNG icon (never WebP).
  *
  * @param file The image File or Blob to upload
  * @param bucket Target folder/bucket (e.g. `product-images`)
  * @param customName Optional custom filename for Blobs
+ * @param options Optional upload type (e.g. `favicon`)
  * @returns The public URL of the uploaded image
  */
-export const uploadImage = async (file: File | Blob, bucket: string, customName?: string): Promise<string> => {
+export const uploadImage = async (
+  file: File | Blob,
+  bucket: string,
+  customName?: string,
+  options?: UploadImageOptions
+): Promise<string> => {
   try {
     if (typeof window === 'undefined') {
       throw new Error('uploadImage() is browser-only — use uploadImageServer() on the server');
     }
+
+    const uploadType = options?.type?.trim().toLowerCase();
+    const isFavicon = uploadType === 'favicon';
+    const resolvedCustomName = options?.customName ?? customName;
 
     let fileExtension = 'webp';
     let originalName = 'image';
@@ -31,9 +49,9 @@ export const uploadImage = async (file: File | Blob, bucket: string, customName?
     if (file instanceof File) {
       fileExtension = file.name.split('.').pop()?.toLowerCase() || '';
       originalName = file.name.replace(/\.[^/.]+$/, '');
-    } else if (customName) {
-      fileExtension = customName.split('.').pop()?.toLowerCase() || 'webp';
-      originalName = customName.replace(/\.[^/.]+$/, '');
+    } else if (resolvedCustomName) {
+      fileExtension = resolvedCustomName.split('.').pop()?.toLowerCase() || 'webp';
+      originalName = resolvedCustomName.replace(/\.[^/.]+$/, '');
     }
 
     if (!ALLOWED_EXTENSIONS.includes(fileExtension)) {
@@ -42,34 +60,37 @@ export const uploadImage = async (file: File | Blob, bucket: string, customName?
 
     const isVideo = file.type.startsWith('video/') || ['mp4', 'mov', 'webm', 'ogg'].includes(fileExtension);
 
-    let webpFile: File | Blob = file;
+    let uploadFile: File | Blob = file;
     const sanitizedName = originalName
       .replace(/[^a-zA-Z0-9-_\s]/g, '')
       .trim()
       .replace(/\s+/g, '-')
       .toLowerCase();
 
-    if (!isVideo) {
+    if (!isVideo && !isFavicon) {
       const { compressImage } = await import('@/lib/utils/imageCompressor');
       const fileToCompress = file instanceof File
         ? file
         : new File([file], `${sanitizedName}.${fileExtension}`, { type: file.type });
 
       try {
-        webpFile = await compressImage(fileToCompress, 80);
+        uploadFile = await compressImage(fileToCompress, 80);
         fileExtension = 'webp';
       } catch (err) {
         console.warn('[uploadImage] Client compression failed (server Sharp will compress):', err);
-        webpFile = fileToCompress;
+        uploadFile = fileToCompress;
       }
     }
 
     const formData = new FormData();
-    const sendFile = webpFile instanceof File
-      ? webpFile
-      : new File([webpFile], `${sanitizedName}.${fileExtension}`, { type: webpFile.type || 'image/webp' });
+    const sendFile = uploadFile instanceof File
+      ? uploadFile
+      : new File([uploadFile], `${sanitizedName}.${fileExtension}`, {
+          type: uploadFile.type || (isVideo ? 'video/mp4' : isFavicon ? 'application/octet-stream' : 'image/webp'),
+        });
     formData.append('file', sendFile);
     formData.append('folder', bucket);
+    if (uploadType) formData.append('type', uploadType);
 
     const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
     if (!res.ok) {

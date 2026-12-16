@@ -59,6 +59,9 @@ export interface OrderRow {
   shipping_amount?: string | number | null;
   shipping_method_name?: string | null;
   discount_code?: string | null;
+  coupon_id?: string | null;
+  coupon_discount_amount?: string | number | null;
+  volume_discount_amount?: string | number | null;
   status: string;
   payment_status?: string | null;
   fulfillment_status?: string | null;
@@ -93,6 +96,9 @@ export const mapOrder = (row: OrderRow): Order => ({
   shipping_amount: row.shipping_amount ? parseFloat(row.shipping_amount.toString()) : 0,
   shipping_method_name: row.shipping_method_name || undefined,
   discount_code: row.discount_code || undefined,
+  coupon_id: row.coupon_id || undefined,
+  coupon_discount_amount: row.coupon_discount_amount ? parseFloat(row.coupon_discount_amount.toString()) : 0,
+  volume_discount_amount: row.volume_discount_amount ? parseFloat(row.volume_discount_amount.toString()) : 0,
   status: row.status as Order['status'],
   payment_status: (row.payment_status as Order['payment_status']) || 'unpaid',
   fulfillment_status: (row.fulfillment_status as Order['fulfillment_status']) || 'unfulfilled',

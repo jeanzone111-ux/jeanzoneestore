@@ -9,6 +9,8 @@ import {
 import { Order, ProductImage } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
+import { useSettings } from '@/lib/hooks/useSettings';
+import ProductTitle from '@/components/common/ProductTitle';
 
 interface AccountOrdersListProps {
   orders: Order[];
@@ -16,6 +18,7 @@ interface AccountOrdersListProps {
 
 export function AccountOrdersList({ orders }: AccountOrdersListProps) {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const { settings } = useSettings();
 
   const toggleOrderExpand = (id: string) => {
     setExpandedOrderId(prev => (prev === id ? null : id));
@@ -41,7 +44,7 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-        <ShoppingBag className="h-5 w-5 text-[#e94560]" />
+        <ShoppingBag className="h-5 w-5 text-primary" />
         Order History ({orders.length})
       </h2>
 
@@ -56,7 +59,7 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
               If you recently placed an order, it will appear here as soon as we link it to your profile.
             </p>
           </div>
-          <Link href="/" className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e94560] text-white text-xs font-bold shadow-md hover:bg-[#d8344e] transition-all">
+          <Link href="/" className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--btn-primary-bg,var(--color-primary))] text-[var(--btn-primary-text,#ffffff)] text-xs font-bold shadow-md hover:brightness-95 active:scale-95 transition-all">
             Shop Now
           </Link>
         </div>
@@ -136,14 +139,17 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <h5 className="font-bold text-gray-900 dark:text-white text-xs truncate">
-                                  {item.product.name}
-                                </h5>
+                                <ProductTitle
+                                  title={item.product.name}
+                                  titleLineLimit={settings?.title_line_limit}
+                                  as="h5"
+                                  className="font-bold text-gray-900 dark:text-white text-[12px] leading-[1.35]"
+                                />
                                 {variantDetails.summary && (
                                   <p className="text-[10px] text-gray-400 font-semibold mt-0.5">{variantDetails.summary}</p>
                                 )}
                               </div>
-                              <div className="text-right">
+                              <div className="text-right shrink-0">
                                 <div className="text-xs text-gray-400 font-semibold">Qty {item.quantity}</div>
                                 <div className="text-xs font-bold text-gray-900 dark:text-white mt-0.5">{formatPrice(item.unit_price * item.quantity)}</div>
                               </div>

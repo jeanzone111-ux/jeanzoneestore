@@ -5,7 +5,7 @@ import { Product, ProductImage, ProductVariant, ProductModifier } from '@/lib/ty
 import { buildProductUpdatePayload, type NullableProductFields } from './updateProductFields';
 import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse, revalidateStorefrontEdge } from '@/lib/revalidate';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
-import { getProductById, getAllProductsAdmin } from './queries';
+import { getProductById, getAllProductsAdmin, getProductsPickerAdmin } from './queries';
 import { slugify } from '@/lib/utils/slugify';
 import { sanitizeVariantImages } from '@/lib/utils/formatVariant';
 import { syncProductIdToMeta, bulkSyncProductIdsToMeta } from '@/lib/meta/syncProduct';
@@ -549,6 +549,10 @@ export async function updateProductFieldsAction(
  */
 export async function getAllProductsAdminAction(): Promise<Product[]> {
   return getAllProductsAdmin();
+}
+
+export async function getProductsPickerAdminAction(): Promise<Product[]> {
+  return getProductsPickerAdmin();
 }
 
 export async function deleteProductAction(id: string): Promise<void> {

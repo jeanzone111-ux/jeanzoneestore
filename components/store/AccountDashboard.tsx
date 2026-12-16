@@ -60,7 +60,7 @@ export default function AccountDashboard({ profile, orders }: AccountDashboardPr
       {/* Compact app-like account header */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800/80 px-4 py-3.5 shadow-sm">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e94560]/10 text-[#e94560] border border-[#e94560]/20 text-sm font-black">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary border border-primary/20 text-sm font-black">
             {initials || <User className="h-5 w-5" />}
           </div>
           <div className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ export default function AccountDashboard({ profile, orders }: AccountDashboardPr
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-black transition-all duration-150 cursor-pointer active:scale-95 ${
                   selected
-                    ? 'bg-[#e94560] text-white shadow-sm'
+                    ? 'bg-[var(--btn-primary-bg,var(--color-primary))] text-[var(--btn-primary-text,#ffffff)] shadow-sm'
                     : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5'
                 }`}
               >
@@ -124,7 +124,7 @@ export default function AccountDashboard({ profile, orders }: AccountDashboardPr
                 {tab.id === 'orders' && orders.length > 0 && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
-                      selected ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300'
+                      selected ? 'bg-white/20 text-current' : 'bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300'
                     }`}
                   >
                     {orders.length}

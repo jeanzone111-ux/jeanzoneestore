@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { normalizeSeasonalEffectsConfig } from '@/lib/effects/config';
 import { resolveLiveEffect } from '@/lib/effects/status';
+import { detectDeviceCapability } from '@/lib/device/capability';
 import { SeasonalEffectCanvas } from './SeasonalEffectCanvas';
 import { useScheduleNow } from './hooks/useScheduleNow';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
@@ -28,10 +29,18 @@ export function SeasonalEffectsLayer({ config, ignoreSchedule = false }: Seasona
   const normalized = useMemo(() => normalizeSeasonalEffectsConfig(config), [config]);
   const now = useScheduleNow();
   const reducedMotion = usePrefersReducedMotion();
+  const [lowPowerDevice, setLowPowerDevice] = useState(false);
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const effectId = now === null || reducedMotion ? null : resolveLiveEffect(normalized, now, ignoreSchedule);
+  useEffect(() => {
+    setLowPowerDevice(detectDeviceCapability().lowPower);
+  }, []);
+
+  const effectId =
+    now === null || reducedMotion || lowPowerDevice
+      ? null
+      : resolveLiveEffect(normalized, now, ignoreSchedule);
   // Checkout stays distraction-free (and never mounts the engine). The real
   // checkout form lives at /cart?step=checkout (app/(store)/checkout redirects
   // there), so the step query is part of the check.

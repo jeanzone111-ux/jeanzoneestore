@@ -4,6 +4,7 @@ import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 import React, { useState, useMemo } from 'react';
 import { Order, StoreSettings, Product } from '@/lib/types';
 import { Calendar } from '@/components/common/Icons';
+import { extractCouponCodeFromNotes } from '@/lib/pricing/discounts';
 import {
   DateRange,
   StatusFilter,
@@ -14,6 +15,7 @@ import {
   InventoryItem,
   PaymentLedgerRow,
   CancellationRow,
+  CouponUsageRow,
   ReportingMetricsGrid,
   RevenueChartSection,
   TopProductsSection,
@@ -21,6 +23,7 @@ import {
   InventoryReportTable,
   PaymentLedger,
   CancellationsRefundsTable,
+  CouponReportTable,
 } from './reporting';
 
 interface ReportingDashboardProps {
@@ -33,6 +36,7 @@ interface ReportingDashboardProps {
 const TAB_LABELS: { key: ReportTab; label: string }[] = [
   { key: 'overview',      label: 'Overview' },
   { key: 'payments',      label: 'Payments' },
+  { key: 'coupons',       label: 'Coupons' },
   { key: 'cancellations', label: 'Cancellations & Refunds' },
   { key: 'inventory',     label: 'Inventory' },
 ];
@@ -228,6 +232,50 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       })).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
   [filteredOrders]);
 
+  // ── Coupon usage report (derived from filteredOrders) ───────────────
+  const couponReport = useMemo(() => {
+    const map: Record<string, CouponUsageRow> = {};
+    let couponOrders = 0;
+    let couponDiscountTotal = 0;
+    let volumeDiscountTotal = 0;
+    let totalDiscountGiven = 0;
+    let totalRevenue = 0;
+
+    filteredOrders.forEach(o => {
+      if (o.status === 'cancelled' || o.status === 'refunded' || o.payment_status === 'refunded') return;
+      const couponDiscount = Number(o.coupon_discount_amount || 0);
+      const volumeDiscount = Number(o.volume_discount_amount || 0);
+      const totalDiscount = Number(o.discount_amount || 0);
+      totalDiscountGiven += totalDiscount;
+      volumeDiscountTotal += volumeDiscount;
+
+      const code = (o.discount_code || extractCouponCodeFromNotes(o.notes) || '').trim().toUpperCase();
+      if (!code) return;
+
+      if (!map[code]) {
+        map[code] = { code, orders: 0, couponDiscount: 0, volumeDiscount: 0, totalDiscount: 0, revenue: 0 };
+      }
+      map[code].orders += 1;
+      map[code].couponDiscount += couponDiscount;
+      map[code].volumeDiscount += volumeDiscount;
+      map[code].totalDiscount += totalDiscount;
+      map[code].revenue += o.total;
+
+      couponOrders += 1;
+      couponDiscountTotal += couponDiscount;
+      totalRevenue += o.total;
+    });
+
+    return {
+      rows: Object.values(map).sort((a, b) => b.revenue - a.revenue || b.orders - a.orders),
+      couponOrders,
+      couponDiscountTotal,
+      volumeDiscountTotal,
+      totalDiscountGiven,
+      totalRevenue,
+    };
+  }, [filteredOrders]);
+
   const cur = settings.currency_symbol;
 
   return (
@@ -236,7 +284,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-[#16162a] p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs">
         <div>
           <h1 className="text-xl font-black text-gray-900 dark:text-white">Financial &amp; Sales Reporting</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mt-0.5">Revenue · Payments · Cancellations · Inventory</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mt-0.5">Revenue · Payments · Coupons · Cancellations · Inventory</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as StatusFilter)}
@@ -301,6 +349,11 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
                 {cancellationRows.length}
               </span>
             )}
+            {key === 'coupons' && couponReport.couponOrders > 0 && (
+              <span className="ml-1.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-[10px] font-black px-1.5 py-0.5 rounded-full">
+                {couponReport.couponOrders}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -326,6 +379,18 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
           paidTotal={metrics.paidTotal}
           unpaidTotal={metrics.unpaidTotal}
           refundedTotal={metrics.refundedTotal}
+        />
+      )}
+
+      {activeTab === 'coupons' && (
+        <CouponReportTable
+          rows={couponReport.rows}
+          currencySymbol={cur}
+          couponOrders={couponReport.couponOrders}
+          couponDiscountTotal={couponReport.couponDiscountTotal}
+          volumeDiscountTotal={couponReport.volumeDiscountTotal}
+          totalDiscountGiven={couponReport.totalDiscountGiven}
+          totalRevenue={couponReport.totalRevenue}
         />
       )}
 

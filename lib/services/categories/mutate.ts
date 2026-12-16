@@ -3,7 +3,7 @@
 import { Category } from '@/lib/types';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { revalidateCategory, revalidateTagSafe } from '@/lib/revalidate';
+import { revalidateCategory, revalidateTagSafe, revalidateAfterResponse } from '@/lib/revalidate';
 import { mapCategory } from './types';
 import { safeAction } from '@/lib/utils/serverAction';
 
@@ -25,11 +25,8 @@ export const createCategory = async (category: Omit<Category, 'id' | 'created_at
 
     if (error) throw error;
     const mapped = mapCategory(data);
-    try {
-      await revalidateCategory(mapped.slug);
-    } catch (revalErr) {
-      console.error('[categories] revalidateCategory failed in create:', revalErr);
-    }
+    revalidateTagSafe('categories');
+    await revalidateAfterResponse(() => revalidateCategory(mapped.slug));
     return mapped;
   } catch (error) {
     console.error('[categories] createCategory failed:', error);
@@ -58,11 +55,8 @@ export const updateCategory = async (id: string, category: Partial<Category>): P
 
     if (error) throw error;
     const mapped = mapCategory(data);
-    try {
-      await revalidateCategory(mapped.slug);
-    } catch (revalErr) {
-      console.error('[categories] revalidateCategory failed in update:', revalErr);
-    }
+    revalidateTagSafe('categories');
+    await revalidateAfterResponse(() => revalidateCategory(mapped.slug));
     return mapped;
   } catch (error) {
     console.error('[categories] updateCategory failed:', error);
@@ -90,14 +84,9 @@ export const deleteCategory = async (id: string): Promise<void> => {
 
     if (error) throw error;
     
+    revalidateTagSafe('categories');
     if (catData?.slug) {
-      try {
-        await revalidateCategory(catData.slug);
-      } catch (revalErr) {
-        console.error('[categories] revalidateCategory failed in delete:', revalErr);
-      }
-    } else {
-      revalidateTagSafe('categories');
+      await revalidateAfterResponse(() => revalidateCategory(catData.slug, 'DELETED'));
     }
   } catch (error) {
     console.error('[categories] deleteCategory failed:', error);
@@ -122,14 +111,10 @@ export const restoreCategory = async (id: string): Promise<void> => {
 
     if (error) throw error;
 
-    if (catData?.slug) {
-      try {
-        await revalidateCategory(catData.slug);
-      } catch (revalErr) {
-        console.error('[categories] revalidateCategory failed in restoreCategory:', revalErr);
-      }
-    }
     revalidateTagSafe('categories');
+    if (catData?.slug) {
+      await revalidateAfterResponse(() => revalidateCategory(catData.slug));
+    }
   } catch (error) {
     console.error('[categories] restoreCategory failed:', error);
     throw error;

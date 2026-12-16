@@ -1064,6 +1064,9 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_amount NUMERIC(10,2) DEFAULT 0,
   shipping_method_name TEXT,
   discount_code TEXT,
+  coupon_id UUID,                           -- FK added after coupons table (ON DELETE SET NULL)
+  coupon_discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  volume_discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
   status TEXT DEFAULT 'pending',            -- pending, confirmed, shipped, delivered, cancelled
   payment_status TEXT DEFAULT 'unpaid',     -- unpaid, paid, refunded
   fulfillment_status TEXT DEFAULT 'unfulfilled', -- unfulfilled, fulfilled
@@ -1474,6 +1477,14 @@ DROP TRIGGER IF EXISTS update_coupons_updated_at ON coupons;
 CREATE TRIGGER update_coupons_updated_at
   BEFORE UPDATE ON coupons
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- Orders → coupons link (coupons is declared after orders, so the FK is added here)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_coupon_id_fkey') THEN
+        ALTER TABLE public.orders ADD CONSTRAINT orders_coupon_id_fkey FOREIGN KEY (coupon_id) REFERENCES public.coupons(id) ON DELETE SET NULL;
+    END IF;
+END $$;
 
 -- ============================================================
 -- SCHEMA VERSION
@@ -2785,6 +2796,8 @@ CREATE INDEX IF NOT EXISTS idx_product_categories_category ON public.product_cat
 CREATE INDEX IF NOT EXISTS idx_product_categories_category_position ON public.product_categories (category_id, position);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON public.orders (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders (status);
+CREATE INDEX IF NOT EXISTS idx_orders_coupon_id ON public.orders (coupon_id) WHERE coupon_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_discount_code ON public.orders (discount_code) WHERE discount_code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_products_active ON public.products (is_active) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_products_featured ON public.products (is_featured) WHERE is_featured = true AND deleted_at IS NULL;
 

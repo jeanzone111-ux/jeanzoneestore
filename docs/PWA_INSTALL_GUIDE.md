@@ -66,9 +66,11 @@ useEffect(() => {
 **File:** `public/sw.js` · **Registered by:** `components/common/PwaServiceWorker.tsx` (production only)
 
 ```
-stat ic-v2  → /_next/static/*   cache-first (hashed filenames = immutable),
-                                7-day ceiling so a poisoned entry self-heals
-media-v2    → images            stale-while-revalidate, LRU 120
+static-v4 → /_next/static/*   cache-first (hashed filenames = immutable),
+                               7-day ceiling so a poisoned entry self-heals
+media-v4  → images             stale-while-revalidate, in-flight dedupe,
+                               24h freshness cap (Date header), one background
+                               refresh for stale, throttled LRU trim (max 120)
 ```
 
 - **Never cached:** HTML documents, RSC payloads (`?_rsc` / `RSC: 1`), `/admin`, `/api`, non-GET.
@@ -76,8 +78,9 @@ media-v2    → images            stale-while-revalidate, LRU 120
 - **Navigations go to the network.** Only when the network is completely absent does the
   SW answer with a tiny "You are offline" shell — never a stale page.
 - **Version bump = clean slate.** `activate` deletes every cache that is not
-  `static-v2` / `media-v2`, so an older worker's caches (including the legacy
-  `pages-*` cache from a previous experimental version) are dropped.
+  `static-v4` / `media-v4`, so an older worker's caches (including the legacy
+  `pages-*` cache from a previous experimental version) are dropped. Bump `VERSION`
+  whenever media cache semantics change (RULE C20).
 - **Broken-chunk recovery:** `ChunkErrorListener` posts `CLEAR_STATIC` (and deletes
   `static-*` itself) before its single safe reload, so a truncated cached chunk can
   never trap a visitor in a reload loop.
@@ -136,12 +139,13 @@ Is liye admin header (aur poore app) mein koi `beforeinstallprompt` listener nah
 
 | Asset | Source | Fallback |
 |---|---|---|
-| Manifest icon 192×192 | `settings.faviconUrl` | `settings.logoUrl` → `/favicon.ico` |
-| Manifest icon 512×512 | `settings.logoUrl` | `settings.faviconUrl` → `/favicon.ico` |
-| Favicon (`/favicon.ico`) | `app/favicon.ico/route.ts` — DB se fetch | Transparent 1×1 pixel ICO |
-| Apple Touch Icon | `settings.logoUrl` via `generateMetadata` | `faviconUrl` |
+| Manifest icon 192×192 | `settings.faviconUrl` | `settings.logoUrl` → branded initials PNG via `lib/services/branding/icon.tsx` (never a transparent 1×1) |
+| Manifest icon 512×512 | `settings.logoUrl` | `settings.faviconUrl` → branded initials PNG |
+| Favicon (`/favicon.ico`) | `settings.favicon_url` then `settings.logo_url` via Sharp → square PNG (real `.ico` passthrough as `image/x-icon`) | Branded initials PNG via `next/og` `ImageResponse` |
+| Apple Touch Icon | `settings.logoUrl` via `/api/pwa-icon/180` | `faviconUrl` → initials PNG |
+| Install banner mark | `settings.logo_url || settings.favicon_url` in `PwaInstallPrompt` | Initials tile (never a generic download icon) |
 
-**Public folder mein koi static icon file nahi hai** — sab DB settings se serve hota hai.
+**Public folder mein koi static icon file nahi hai** — sab DB settings se serve hota hai. All icon conversion lives in ONE helper: `lib/services/branding/icon.tsx` (RULE S14).
 
 ---
 
@@ -201,13 +205,15 @@ Browser shows PWA install prompt (default)
 | `app/admin/layout.tsx` (lines 82-98) | React useEffect: manifest swap for admin |
 | `public/sw.js` | Self-destruct service worker |
 | `lib/hooks/useOrderNotification.ts` | SW notification (admin only) |
-| `app/favicon.ico/route.ts` | Dynamic favicon from DB |
+| `app/favicon.ico/route.ts` | Dynamic favicon from DB (Sharp PNG / real ICO / initials fallback) |
+| `app/api/pwa-icon/[size]/route.tsx` | Dynamic branded PWA + apple-touch icon (real PNG) |
+| `lib/services/branding/icon.tsx` | Shared branding icon helper (fetch, Sharp square PNG, initials tile) |
 
 ---
 
 ## 8. Important Notes
 
 - **Admin ka install prompt storefront se alag app hai** — dono alag scope aur start URL ki wajah se browser alag apps treat karta hai
-- **Service worker caching nahi karta** — ye intentional hai. Cloudflare CDN caching ka kaam karta hai (24h HTML cache via `CDN-Cache-Control`)
+- **Service worker HTML cache nahi karta** (pages/RSC/API live network se aate hain, price/stock freshness intact) — sirf hashed `/_next/static/*` aur versioned media images cache hoti hain (in-flight dedupe, 24h freshness cap via `Date` header, throttled LRU trim; RULE C20)
 - **Naya deploy → Cloudflare cache purge** zaroori hai (see `docs/MASTER_CACHE_GUIDE.md`)
 - **Notification icons missing** — `useOrderNotification.ts` mein `/icons/icon-192x192.png` hardcoded hai jo exist nahi karta. Agar push notification kaam karna hai to ye icon `public/` mein dalna hoga ya settings-based banana hoga

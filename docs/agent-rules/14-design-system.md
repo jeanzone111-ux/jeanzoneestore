@@ -507,6 +507,11 @@ Applies permanently to **every** UI/UX surface: storefront, admin, modals, email
 | Job | Canonical module |
 |---|---|
 | Any popup / sheet / drawer / lightbox | `components/common/Modal.tsx` (RULE MODAL1) |
+| Compact product title (cart/order/account/list) | `components/common/ProductTitle.tsx` (RULE DS26 / M11) |
+| Mobile bottom-nav contrast tokens | `components/common/ThemeStyleRegistry.tsx` (`--mobile-nav-*` vars) + `components/common/MobileBottomNav.tsx` (RULE M11) |
+| Order discount / coupon math | `lib/pricing/discounts.ts` (RULE E8) |
+| Branding icon generation (favicon/PWA) | `lib/services/branding/icon.tsx` (RULE S14) |
+| Low-end device capability guard | `lib/device/capability.ts` (RULE C20) |
 | Body scroll lock in overlays | `lib/hooks/useBodyScrollLock.ts` |
 | Share-a-list link (cart, wishlist, future lists) | `components/common/ShareLinkButton.tsx` + `lib/share/token.ts` |
 | Sticky CTA bar (cart + checkout) | `components/store/cart-container/StickyCheckoutBar.tsx` (RULE E6) |

@@ -113,7 +113,7 @@ Compress stored images (WebP ≤100KB, URL-preserving): run `scripts/convert-ima
 Whenever admin table/list shows a product/image thumbnail, MUST follow `docs/UI_PERFORMANCE_GUIDE.md` (TableThumbnail click → Modal pattern, `getOptimizedImageUrl()`, URL-driven sort/filter, page-load performance standards).
 
 ## RULE S7 — Image + Load Performance (verified 2026-10)
-- **Upload pipeline (SSOT)**: every image goes through `app/api/upload-image/route.ts` — Sharp → WebP, ≤50KB, max 1200px, auto EXIF-rotate + metadata strip, favicons → PNG ≤128px. Videos bypass Sharp, uploaded raw. Never add a second upload path.
+- **Upload pipeline (SSOT)**: every image goes through `app/api/upload-image/route.ts` — Sharp → WebP, ≤50KB, max 1200px, auto EXIF-rotate + metadata strip. Favicon uploads (`type=favicon`) bypass client-side WebP compression and convert to PNG ≤128px (real `.ico` files are stored as-is — RULE S14); videos bypass Sharp, uploaded raw. Never add a second upload path.
 - **Stored files are already optimized**, therefore `next.config.ts` keeps `images.unoptimized: true` (no paid image CDN). Do NOT flip this on without provisioning a loader — it would 404/double-serve.
 - **Display**: wrap storefront image URLs with `getOptimizedImageUrl(url, width)` / `getPresetImageUrl(url, preset)` from `@/lib/utils/imageUrl` (appends width/quality params — graceful no-op on hosts without transform). Presets: `micro/admin_thumb/card/banner/zoom/hero/logo`.
 - **Lists use thumbnails only** (`card`/`admin_thumb` preset), never full-size. Fixed width/height on every `<Image>` to avoid CLS. `priority` only on hero/LCP; everything below the fold lazy.
@@ -148,7 +148,7 @@ Verified 2026-10. ALL media uploads go through a single system — never a bespo
 ## RULE S11 — Mandatory WebP Conversion & Zero Silent Fallback (Hard Max ≤100 KB SSOT)
 - **SSOT Server Compression Engine (`lib/platform/imageOptimize.ts`)**: Every image upload, media library drag-and-drop (`/api/media/upload`, `lib/uploadImageServer.ts`), `/api/upload-image`, thumbnail cache (`/api/cache-thumbnail`), catalog import (`app/api/products/import/helpers.ts` `ensureWebPBuffer`), and listing CLI (`scripts/store-list-product.cjs`) MUST pass through `compressImageBufferToWebp` (iterative quality & resolution scaling: target **≤80 KB**, hard cap **≤100 KB**, max dimension `1200px`). Even if an input file is already `.webp`, any file exceeding `80 KB` or `1200px` is re-compressed cleanly.
 - **Client Compression Parity (`lib/utils/imageCompressor.ts`)**: Browser uploads (`useMediaDragAndDropUpload.ts`, `lib/uploadImage.ts`, `lib/services/storage.ts`) MUST target **≤80 KB** WebP (`maxKb = 80`, never `200`).
-- **Favicons Exception**: Favicons convert to PNG ≤128px.
+- **Favicons Exception**: Favicons are uploaded with `type=favicon` (client WebP compression skipped): a genuine `.ico` (magic bytes `00 00 01 00`) is stored as `image/x-icon`, any raster/SVG favicon converts to PNG ≤128px; dynamic `/favicon.ico` + `/api/pwa-icon/[size]` output is governed by RULE S14.
 - **Zero Silent Fallback**: Never silently store uncompressed 2MB+ PNGs/JPEGs or >100 KB images when Sharp/canvas fails or on Edge runtimes (`compressImageBufferToWebp` rejects any non-WebP or >100 KB buffer with an explicit error); and under Mode A R2, client/server code never falls back to Supabase Storage.
 
 ## RULE S12 — Cross-Platform Catalog Import/Export & Media Isolation (Mode A R2 ↔ Mode B Supabase Storage)
@@ -167,3 +167,13 @@ Verified 2026-10. ALL media uploads go through a single system — never a bespo
 - `lib/uploadImageServer.ts` = **server-only** (`import 'server-only'`) pipeline: Sharp → WebP → R2 (Mode A) / Supabase Storage (Mode B) + `media_library` registration. Route handlers and server services import this module.
 - Why: a runtime `typeof window` branch inside one shared file still makes webpack bundle the service-role client into **client** chunks — that produced duplicate `GoTrueClient` instances in the browser and shipped server code to users. Two files, two environments, zero cross-imports (see RULE F7 in `03-frontend-nextjs-react.md`).
 - Never "fix" a duplicate-GoTrueClient warning by adding `storageKey`/options — fix the import graph.
+
+## RULE S14 — Branding icons: dynamic favicon + PWA icons (STRICT)
+
+One shared helper owns every generated brand icon: `lib/services/branding/icon.tsx` (`getBrandingSourceUrl`, `fetchBrandingSource`, `renderBrandingPng`, `renderInitialsIconResponse`, `safeIconColor`, `brandInitials`, `pngResponse`). Used by `app/favicon.ico/route.ts`, `app/api/pwa-icon/[size]/route.tsx` (sizes 180/192/512) and the install prompt.
+
+1. **Source order:** configured `favicon_url`, then `logo_url`; fetch server-side with a 5s timeout, 8 MB cap, and reject `text/*`/HTML/JSON responses; relative URLs resolve against the request origin.
+2. **Conversion:** raster/SVG sources convert to a square PNG via Sharp (`loadSharp()`, contain-fit + optional padding). A real ICO source is served as-is with `Content-Type: image/x-icon` — never renamed or re-encoded.
+3. **Fallback is always real:** when no brand mark exists or Sharp is unavailable (edge), render a branded initials tile as a real PNG via `next/og` `ImageResponse` (`store_name` + accent `header_top_bar_bg`). Never return a transparent 1×1 placeholder or a Vercel/Next default icon.
+4. **PWA install banner** (`components/store/PwaInstallPrompt.tsx`) renders the real configured logo (`logo_url || favicon_url`) or an initials tile — never a generic download icon.
+5. Cache headers: favicon `max-age=300, stale-while-revalidate=3600`; PWA icons `max-age=3600, stale-while-revalidate=86400`.

@@ -127,7 +127,7 @@ allowed.
 
 ## 11. Admin Action & Save Bar Sticky Standard (RULE DS6)
 All save/cancel action bars across the Admin Console must be sticky at the bottom on both mobile and desktop:
-- Class: `sticky bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 px-3 sm:px-6 py-2.5 sm:py-3.5 shadow-2xl rounded-t-2xl transition-all`
+- Class: `sticky bottom-0 left-0 right-0 z-40 bg-white dark:bg-[#16162a] border-t border-gray-200 dark:border-gray-800 px-3 sm:px-6 py-2.5 sm:py-3.5 shadow-2xl rounded-t-2xl transition-all` (fully opaque — no `/95` alpha, no `backdrop-blur`; RULE M11).
 - All forms/tables must have `pb-28 sm:pb-20` so the last inputs or table rows can always be scrolled cleanly above the sticky bar.
 - Never place save buttons as static elements at the end of long forms/sidebars.
 - Modal forms must use sticky footers (`shrink-0 border-t bg-gray-50 dark:bg-[#11111e] p-6 pt-4`) outside the scroll body.
@@ -240,6 +240,12 @@ All save/cancel action bars across the Admin Console must be sticky at the botto
 
 ## 23. One Shared UI Layer Everywhere (RULE DS28 — MANDATORY)
 - **No duplicated UI, ever.** Every visual behaviour (popup, sticky bar, share sheet, skeleton, reorder list, card focus, pull-to-refresh, empty state) exists exactly once as a shared component/hook/token and is consumed everywhere — storefront and admin, all stores, all clones.
+
+## 24. Opaque Bottom Bars, Contrast-Safe Mobile Nav & Shared Product Titles (RULE M11 / RULE DS29)
+- **Fully opaque bottom-attached bars:** bottom nav, sticky checkout/action bars, cookie banner and admin save bars use solid surfaces (`bg-white dark:bg-[#16162a]`), never low-alpha `/95`–`/99` surfaces and never `backdrop-blur`. Content behind the bar must never bleed through.
+- **Contrast-safe active mobile nav:** `ThemeStyleRegistry` computes `--mobile-nav-bg`, `--mobile-nav-active-bg`, `--mobile-nav-active-ink` from the store palette (active ink must clear 4.5:1 on the nav surface; fall back to theme ink when primary fails). `MobileBottomNav` consumes those variables — never hardcode the primary colour for active icons/labels.
+- **Shared product title:** cart, checkout success, order result, account orders and list cards render names through `components/common/ProductTitle.tsx`, which applies `title_line_limit` via `getSharedTitleClampClass`; prices stay `shrink-0` so long titles never push totals out of their column. No bespoke `line-clamp-*` product names in those surfaces.
+- Tokens were scoped to mobile nav label spans only (no global `[aria-label="Mobile Bottom Navigation"] span` override that wipes badges).
 - **Reuse → extend → never fork.** Found it? Use it. Missing? Create it shared (canonical folder) and register it in `docs/agent-rules/14-design-system.md` §DS28 in the same commit. Need a variation? Add a prop/variant to the shared component, never a copy.
 - **Fix once.** A visual bug on one page is fixed in the shared primitive, so every other page inherits the fix.
 - **Tokens only.** Colours/radius/offsets/z-index come from CSS variables (`var(--color-primary)`, `--offset-cart-bar`, `--z-modal`, …); hardcoded hex or `z-[9999]` one-offs are bugs.

@@ -16,7 +16,7 @@
  * Never touched: `/admin`, `/api`, non-GET, `?_rsc` payloads, HTML documents.
  */
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC = `static-${VERSION}`;
 const MEDIA = `media-${VERSION}`;
 const MAX_MEDIA = 120;
@@ -67,12 +67,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/** Trim a cache to `max` entries (oldest first). */
+/**
+ * Trim a cache to `max` entries (oldest first). Throttled by the caller so a
+ * page with many images never re-reads the whole key list on every write.
+ */
 async function trimCache(name, max) {
   const cache = await caches.open(name);
   const keys = await cache.keys();
   if (keys.length <= max) return;
-  await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)));
+  const excess = keys.length - max;
+  await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
 }
 
 /**
@@ -95,23 +99,70 @@ async function handleStatic(request) {
   return res;
 }
 
-/** Image: instant from cache, refreshed silently in the background. */
-async function handleMedia(request) {
-  const cache = await caches.open(MEDIA);
-  const cached = await cache.match(request);
-  const network = fetch(request)
-    .then((res) => {
+/**
+ * Image: stale-while-revalidate with in-flight dedupe, freshness age cap and
+ * throttled cache trimming. Repeat image requests hit Cache Storage only — no
+ * redundant network fetch and no repeated full-cache trim on low-end devices.
+ */
+const MEDIA_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MEDIA_TRIM_EVERY_WRITES = 12;
+const MEDIA_TRIM_EVERY_MS = 60 * 1000;
+const inflightMedia = new Map();
+let mediaWritesSinceTrim = 0;
+let lastMediaTrimAt = 0;
+
+function responseAgeMs(res) {
+  const raw = res?.headers?.get('date') || res?.headers?.get('x-sw-cached-at') || '';
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? null : Date.now() - parsed;
+}
+
+function refreshMedia(request, cache) {
+  const existing = inflightMedia.get(request.url);
+  if (existing) return existing;
+
+  const job = fetch(request)
+    .then(async (res) => {
       if (res && res.ok && res.type !== 'opaque') {
-        cache.put(request, res.clone()).then(() => trimCache(MEDIA, MAX_MEDIA));
+        try {
+          await cache.put(request, res.clone());
+          mediaWritesSinceTrim += 1;
+          const now = Date.now();
+          if (
+            mediaWritesSinceTrim >= MEDIA_TRIM_EVERY_WRITES ||
+            now - lastMediaTrimAt >= MEDIA_TRIM_EVERY_MS
+          ) {
+            mediaWritesSinceTrim = 0;
+            lastMediaTrimAt = now;
+            await trimCache(MEDIA, MAX_MEDIA);
+          }
+        } catch {
+          // Cache quota / private-mode errors must never break the image load.
+        }
       }
       return res;
     })
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => {
+      inflightMedia.delete(request.url);
+    });
+
+  inflightMedia.set(request.url, job);
+  return job;
+}
+
+async function handleMedia(request) {
+  const cache = await caches.open(MEDIA);
+  const cached = await cache.match(request);
   if (cached) {
-    network.catch(() => {});
+    const age = responseAgeMs(cached);
+    // Versioned media URLs stay cached until the explicit freshness cap.
+    if (age !== null && age < MEDIA_MAX_AGE_MS) return cached;
+    // Stale: serve instantly, refresh once in the background.
+    refreshMedia(request, cache).catch(() => {});
     return cached;
   }
-  const res = await network;
+  const res = await refreshMedia(request, cache);
   if (res) return res;
   return new Response('', { status: 504, statusText: 'Offline' });
 }

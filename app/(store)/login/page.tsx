@@ -89,7 +89,7 @@ export default function LoginPage() {
       <div className="min-h-[85vh] flex flex-col justify-center pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-gray-50 dark:bg-[#0f0f1b] animate-fade-in">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex justify-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e94560]/10 border border-[#e94560]/20 text-[#e94560]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary">
               <Lock className="h-7 w-7" />
             </div>
           </div>
@@ -118,7 +118,7 @@ export default function LoginPage() {
                     placeholder="name@example.com"
                     value={forgotEmailOrPhone}
                     onChange={(e) => setForgotEmailOrPhone(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                    className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -127,7 +127,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={isForgotPending}
-                  className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[#e94560] hover:bg-[#d8344e] text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer disabled:opacity-50"
+                  className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[var(--btn-primary-bg,var(--color-primary))] hover:brightness-95 text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer disabled:opacity-50"
                 >
                   {isForgotPending ? 'Sending...' : 'Send Reset Link'}
                   <ArrowRight className="h-4 w-4" />
@@ -154,7 +154,7 @@ export default function LoginPage() {
     <div className="min-h-[85vh] flex flex-col justify-center pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-gray-50 dark:bg-[#0f0f1b] animate-fade-in">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e94560]/10 border border-[#e94560]/20 text-[#e94560]">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary">
             <Store className="h-7 w-7" />
           </div>
         </div>
@@ -185,7 +185,7 @@ export default function LoginPage() {
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
               </div>
             </div>
@@ -199,7 +199,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setIsForgotPassword(true)}
-                  className="text-xs font-bold text-[#e94560] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-primary hover:underline cursor-pointer"
                 >
                   Forgot Password?
                 </button>
@@ -215,7 +215,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-10 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-10 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
                 <button
                   type="button"
@@ -233,7 +233,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isPending}
-                className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[#e94560] hover:bg-[#d8344e] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer"
+                className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[var(--btn-primary-bg,var(--color-primary))] hover:brightness-95 disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer"
               >
                 {isPending ? (
                   <div className="h-5 w-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
@@ -258,7 +258,7 @@ export default function LoginPage() {
               </p>
               <Link
                 href="/signup"
-                className="mt-2 w-full inline-flex justify-center items-center gap-2 py-3 px-4 rounded-2xl border-2 border-dashed border-[#e94560] hover:bg-[#e94560]/5 text-[#e94560] hover:text-[#d8344e] text-xs font-black transition-all duration-200 cursor-pointer"
+                className="mt-2 w-full inline-flex justify-center items-center gap-2 py-3 px-4 rounded-2xl border-2 border-dashed border-[var(--color-primary)] hover:bg-primary/5 text-primary hover:opacity-80 text-xs font-black transition-all duration-200 cursor-pointer"
               >
                 Create a New Account
               </Link>

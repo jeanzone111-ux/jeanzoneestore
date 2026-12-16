@@ -5,3 +5,4 @@ export { RevenueChartSection, TopProductsSection, StatusBreakdownCard } from '@/
 export { default as InventoryReportTable } from './InventoryReportTable';
 export { default as PaymentLedger } from './PaymentLedger';
 export { default as CancellationsRefundsTable } from './CancellationsRefundsTable';
+export { default as CouponReportTable } from './CouponReportTable';

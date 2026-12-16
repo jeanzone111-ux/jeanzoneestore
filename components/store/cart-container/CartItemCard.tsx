@@ -8,6 +8,7 @@ import { formatPrice } from '@/lib/utils/whatsapp';
 import { getItemImageUrl } from '@/lib/utils/formatVariant';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import ProductTitle from '@/components/common/ProductTitle';
 import { toast } from 'sonner';
 
 interface CartItemCardProps {
@@ -53,9 +54,12 @@ export default function CartItemCard({ item, compact = false, settings, removeIt
       {/* Info */}
       <div className="flex-1 min-w-0 flex flex-col justify-center min-h-[4rem]">
         <div className="flex justify-between items-start gap-2">
-          <h3 className="font-bold text-gray-900 dark:text-white line-clamp-2 text-sm leading-tight">
-            {item.product.name}
-          </h3>
+          <ProductTitle
+            title={item.product.name}
+            titleLineLimit={settings.title_line_limit}
+            as="h3"
+            className="min-w-0 flex-1 font-bold text-gray-900 dark:text-white text-[13px] leading-[1.35]"
+          />
           {compact && (
             <p className="text-sm font-black text-gray-900 dark:text-white shrink-0">
               {formatPrice(item.unit_price * item.quantity, settings.currency_symbol)}

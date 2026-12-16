@@ -939,7 +939,7 @@ export async function updateProductAction(id: string, data: any) {
 
 ### `lib/utils/imageCompressor.ts`
 
-All uploads (product images, logo, favicon, banner) pass through `compressImage()` before being sent to Supabase Storage.
+All uploads (product images, logo, banner) pass through `compressImage()` before being sent to the upload API. Favicons (`type=favicon`) skip client WebP compression so the server can keep genuine `.ico` files or convert to PNG ≤128px (RULE S14).
 
 **3-Strategy Fallback Chain:**
 ```

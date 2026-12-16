@@ -2489,3 +2489,16 @@ ALTER TABLE public.products ENABLE TRIGGER ALL;
 **Gate added:** `scripts/verify-db-schema.mjs` (`npm run db:verify` / `db:sync`) derives required tables/columns/functions/triggers from the migration history and checks every store; all 5 stores now report **in sync** (562 objects).
 
 **Not drift (left untouched, no code references):** `products.active`, `orders.financials`, `_settings_audit`, `verticals*`, `store_settings.gmail_password/email_sender_name`, `product_categories.is_featured/is_visible` — legacy extras present on a subset of live DBs; removing them needs a reviewed cleanup migration.
+
+---
+
+## 2026-12-17 — Order coupon & discount tracking
+
+**Migration:** `supabase/migrations/20261217000000_order_coupon_tracking.sql`
+
+- Adds `orders.coupon_id UUID` (FK → `coupons(id) ON DELETE SET NULL`, constraint `orders_coupon_id_fkey`), `orders.coupon_discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0`, `orders.volume_discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0`; ensures `orders.discount_code TEXT` exists.
+- Partial indexes `idx_orders_coupon_id` and `idx_orders_discount_code`.
+- Server-side checkout (`lib/services/orders/create.ts`) now re-validates the coupon against live `coupons`, enforces `min_cart_amount`, recomputes volume + coupon discounts via shared `lib/pricing/discounts.ts`, overrides client totals, and persists the split amounts + `coupon_id`/`discount_code`.
+- Admin Reporting gains a **Coupons** tab aggregating coupon usage (orders, coupon discount, volume discount, total discount, revenue) from filtered orders.
+- Additive + idempotent; no existing rows dropped or rewritten (older orders keep totals, split columns default 0).
+- Applied + verified on all 5 stores (aze-collection, jeanzone, minimahal, totvogue, zaynahs).

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
-import { X, Download, Share2, Plus, ExternalLink } from '@/components/common/Icons';
+import { X, Share2, Plus, ExternalLink } from '@/components/common/Icons';
 
 const GUIDE_SEEN_KEY = 'pwa_install_guide_seen';
 const DISMISS_KEY = 'pwa_install_dismissed_at';
@@ -87,7 +87,13 @@ function alreadyPromptedThisSession(): boolean {
  * Text is <span>/<div>, never <p>: the global unlayered `p { … text-base … }`
  * base rule would blow these sizes up to 16px.
  */
-export default function PwaInstallPrompt() {
+export default function PwaInstallPrompt({
+  logoUrl,
+  storeName,
+}: {
+  logoUrl?: string | null;
+  storeName?: string | null;
+} = {}) {
   const pathname = usePathname();
   const quiet = QUIET_PREFIXES.some((p) => (pathname || '/').startsWith(p));
 
@@ -220,13 +226,23 @@ export default function PwaInstallPrompt() {
       aria-label="Install this store as an app"
     >
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <div
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
-          style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
-          aria-hidden
-        >
-          <Download className="h-[18px] w-[18px]" />
-        </div>
+        {logoUrl ? (
+          <img
+            src={logoUrl}
+            alt={storeName || 'Store logo'}
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 rounded-lg object-contain bg-white dark:bg-white/10 p-0.5"
+          />
+        ) : (
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white text-[12px] font-black"
+            style={{ backgroundColor: 'var(--color-primary, #EA580C)' }}
+            aria-hidden
+          >
+            {(storeName || 'S').trim().slice(0, 2).toUpperCase()}
+          </div>
+        )}
 
         <div className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-black leading-tight text-gray-900 dark:text-white">

@@ -64,17 +64,41 @@ export function SeasonalEffectCanvas({
 
     let cancelled = false;
 
-    void import('@/lib/effects/engine').then(({ SeasonalEffectEngine: Engine }) => {
-      if (cancelled) return;
-      const engine = new Engine(canvas, { ...configRef.current, effectId }, (stats) => statsRef.current?.(stats));
-      engineRef.current = engine;
-      engine.start();
-    });
+    let engine: SeasonalEffectEngine | null = null;
+
+    void import('@/lib/effects/engine')
+      .then(({ SeasonalEffectEngine: Engine }) => {
+        if (cancelled) return;
+        try {
+          engine = new Engine(canvas, { ...configRef.current, effectId }, (stats) => statsRef.current?.(stats));
+          engineRef.current = engine;
+          engine.start();
+        } catch (err) {
+          // Never let a decorative overlay break the storefront on weak devices.
+          try {
+            engine?.destroy();
+          } catch {
+            // ignore cleanup errors
+          }
+          engine = null;
+          engineRef.current = null;
+          console.warn('[SeasonalEffectCanvas] Engine init failed:', err);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn('[SeasonalEffectCanvas] Engine load failed:', err);
+      });
 
     return () => {
       cancelled = true;
-      engineRef.current?.destroy();
+      try {
+        engineRef.current?.destroy();
+      } catch {
+        // ignore cleanup errors
+      }
       engineRef.current = null;
+      engine = null;
     };
     // Mount once per effect id — control changes are applied by setConfig above.
   }, [effectId]);

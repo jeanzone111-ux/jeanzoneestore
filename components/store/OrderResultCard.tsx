@@ -24,6 +24,7 @@ import type { Order } from '@/lib/types';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
 import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
 import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
+import ProductTitle from '@/components/common/ProductTitle';
 
 const MILESTONE_STEPS = [
   { id: 'placed', label: 'Placed', icon: Check },
@@ -382,9 +383,12 @@ export default function OrderResultCard({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-gray-900 dark:text-white leading-snug line-clamp-2">
-                  {item.product?.name}
-                </div>
+                <ProductTitle
+                  title={item.product?.name || 'Product'}
+                  titleLineLimit={settings?.title_line_limit}
+                  as="div"
+                  className="text-[13px] font-semibold text-gray-900 dark:text-white leading-[1.35]"
+                />
 
                 {/* Variation Chips, Quantity & Pricing */}
                 <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-1">

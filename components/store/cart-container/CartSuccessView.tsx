@@ -25,6 +25,7 @@ import { getItemImageUrl } from '@/lib/utils/formatVariant';
 import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import ProductTitle from '@/components/common/ProductTitle';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
 import { formatPaymentMethodLabel, isCashOnDelivery } from '@/lib/utils/paymentMethodLabel';
 import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
@@ -290,9 +291,12 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-bold text-gray-900 dark:text-white line-clamp-2 leading-snug">
-                            {item.product.name}
-                          </h3>
+                          <ProductTitle
+                            title={item.product.name}
+                            titleLineLimit={settings.title_line_limit}
+                            as="h3"
+                            className="text-[13px] font-bold text-gray-900 dark:text-white leading-[1.35]"
+                          />
                           {variantStr && (
                             <span className="inline-block mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-md">
                               {variantStr}

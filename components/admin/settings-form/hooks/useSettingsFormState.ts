@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { StoreSettings } from '@/lib/types';
 import { updateSettingsSafe } from '@/lib/services/settings/mutations';
 import { getCategories } from '@/lib/services/categories';
-import { getAllProductsAdminAction } from '@/lib/services/products/actions';
+import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import { getShippingMethods } from '@/lib/services/shipping';
 import { getPaymentMethods } from '@/lib/services/paymentMethods';
 import { getCoupons } from '@/lib/services/coupons';
@@ -98,7 +98,7 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
           getShippingMethods(),
           getPaymentMethods(),
           getCategories(),
-          getAllProductsAdminAction(),
+          getProductsPickerAdminAction(),
           getCoupons(),
         ]);
         shippingPayment.setShippingMethods(shipList);

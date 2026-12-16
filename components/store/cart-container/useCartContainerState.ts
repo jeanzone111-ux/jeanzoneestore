@@ -15,6 +15,10 @@ import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { getClientSiteUrl } from '@/lib/site-url';
 import { invalidateClientSearchCatalog } from '@/lib/services/product-search/catalog-cache';
 import { resolveShippingZone, resolveZoneShippingCost } from '@/lib/utils/shipping-zones';
+import {
+  computeOrderDiscountBreakdown,
+  computeFinalTotal,
+} from '@/lib/pricing/discounts';
 import { useCartTimer } from './hooks/useCartTimer';
 import { useCartMethods } from './hooks/useCartMethods';
 import {
@@ -271,21 +275,17 @@ export function useCartContainerState(
   const volumeDiscountPercentage = settings.volume_discount_percentage ?? 10;
   const qualifiesForVolumeDiscount =
     isFeatureEnabled(settings, 'volume_discounts') && itemCount >= volumeDiscountThreshold;
-  const volumeDiscountAmount = qualifiesForVolumeDiscount
-    ? Math.round((subtotal * volumeDiscountPercentage) / 100)
-    : 0;
-
-  const couponDiscountAmount = (() => {
-    if (!appliedCoupon) return 0;
-    if (appliedCoupon.discount_type === 'percentage') {
-      return Math.round((subtotal * appliedCoupon.value) / 100);
-    } else {
-      return Math.min(appliedCoupon.value, subtotal);
-    }
-  })();
-
-  const discountAmount = volumeDiscountAmount + couponDiscountAmount;
-  const finalTotal = Math.max(0, subtotal - discountAmount + shippingCost);
+  const { volumeDiscountAmount, couponDiscountAmount, discountAmount } = computeOrderDiscountBreakdown({
+    subtotal,
+    itemCount,
+    coupon: appliedCoupon,
+    rules: {
+      volumeDiscountsEnabled: isFeatureEnabled(settings, 'volume_discounts'),
+      volumeDiscountThreshold,
+      volumeDiscountPercentage,
+    },
+  });
+  const finalTotal = computeFinalTotal(subtotal, discountAmount, shippingCost);
 
   const handleApplyDiscount = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -414,6 +414,7 @@ export function useCartContainerState(
           notes: formattedAddress,
           shippingCost,
           discountAmount,
+          discountCode: appliedCoupon?.code,
           shippingMethodName: shippingMethodLabel,
           shippingAddress: {
             name: fullName,

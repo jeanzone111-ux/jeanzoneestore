@@ -14,6 +14,8 @@ interface CheckoutPayload {
   notes?: string;
   shippingCost?: number;
   discountAmount?: number;
+  /** Applied coupon code — re-validated server-side before persisting. */
+  discountCode?: string;
   shippingMethodName?: string;
   shippingAddress?: {
     name?: string;
@@ -56,6 +58,7 @@ export async function POST(req: NextRequest) {
       notes: body.notes,
       shippingCost: body.shippingCost,
       discountAmount: body.discountAmount,
+      discountCode: typeof body.discountCode === 'string' ? body.discountCode : undefined,
       shippingMethodName: body.shippingMethodName,
       shippingAddress: body.shippingAddress,
       idempotencyKey: body.idempotencyKey,

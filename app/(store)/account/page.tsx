@@ -26,7 +26,7 @@ export default async function AccountPage() {
   return (
     <Suspense fallback={
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#0f0f1b]">
-        <div className="h-8 w-8 rounded-full border-2 border-[#e94560] border-t-transparent animate-spin" />
+        <div className="h-8 w-8 rounded-full border-2 border-[var(--color-primary)] border-t-transparent animate-spin" />
       </div>
     }>
       <AccountDashboard profile={session} orders={orders} />

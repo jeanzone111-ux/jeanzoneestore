@@ -61,6 +61,10 @@ Single JSONB column `store_settings.seasonal_effects`:
 * Auto-lite: FPS sampled every 30 frames; below 48 FPS density drops 20% per
   block down to 35%, above 57 FPS it recovers 5% per block.
 * Pauses on tab hidden / canvas off-screen; respects `prefers-reduced-motion`.
+* **Low-end Android guard:** `lib/device/capability.ts` (`isLowPowerDevice`) skips
+  effects entirely on `saveData`, reduced motion, `deviceMemory <= 2` GB or
+  `hardwareConcurrency <= 2`; canvas dynamic import/init/destroy are try/catch
+  guarded with cleanup so effects can never crash the page (RULE C20).
 * Skipped on checkout: `/checkout` and the real form at `/cart?step=checkout`
   (the checkout page redirects there) — no overlay, engine never imported.
 * Canvas is fixed, `pointer-events: none`, `z-index: 50` — under header (100),

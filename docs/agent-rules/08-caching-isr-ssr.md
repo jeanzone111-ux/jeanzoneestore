@@ -281,6 +281,7 @@ Full context: [07-deployment-vercel-cloudflare.md](07-deployment-vercel-cloudfla
 +   - Verify that live database stock is greater than or equal to the ordered quantity.
 +   - Reject with an explicit user error if out of stock (`"Insufficient stock for [Product Name] ([N] available)."`).
 +2. This guarantees complete data integrity even when browsing edge-cached catalog pages.
++3. Discounts & coupons (RULE E8 in `09-ecommerce-pos.md`): recompute subtotal/discounts server-side via `lib/pricing/discounts.ts`, re-validate the coupon against live `coupons` (`active = true`, `min_cart_amount`), override client totals, and persist `discount_code`, `coupon_id`, `coupon_discount_amount`, `volume_discount_amount` on the order.
 +
 +## RULE C17 — No-Store Leak Prevention & SSG Preservation
 +Storefront Server Components (especially `generateMetadata` and data fetching on `/product/[slug]`, `/category/[slug]`, `/`, `/shop`) MUST NEVER make uncached `fetch()` calls with `{ cache: 'no-store' }`.
@@ -333,3 +334,8 @@ Every admin manual purge (`purgeAllCache` in `lib/services/cache.ts`) and multi-
 - `scripts/purge-all-caches.mjs` automatically clears R2 bucket objects on `--dangerously-purge-everything` or `npm run stores:purge`.
 - `scripts/wipe-r2-cache.mjs` is the canonical dedicated maintenance tool to empty any store's next-cache bucket instantly (`node scripts/wipe-r2-cache.mjs --store=<name>`).
 - Deploys to Cloudflare Workers MUST never inherit old build prefixes; any deployment or cache purge sweeps both layers cleanly.
+
+## RULE C20 — Low-End Android Guard & Service Worker Media Cache (MANDATORY)
+1. **Capability guard SSOT:** `lib/device/capability.ts` (`detectDeviceCapability`, `isLowPowerDevice`) is the only device-capability detector. Seasonal effects and other non-essential visual layers must skip rendering on `prefers-reduced-motion`, `navigator.connection.saveData`, `deviceMemory <= 2` GB or `hardwareConcurrency <= 2` — never ship heavy canvases to budget phones.
+2. **Canvas resilience:** `SeasonalEffectsLayer` / `SeasonalEffectCanvas` wrap dynamic import, init and destroy in try/catch with cleanup so a failed canvas can never crash the page; the engine is never imported when disabled or on checkout.
+3. **Service worker media cache (`public/sw.js`):** cache `/_next/static/*` cache-first and versioned images stale-while-revalidate only. Never cache HTML, `?_rsc`/`RSC: 1`, `/admin`, `/api`, or non-GET requests. Media handling must dedupe in-flight requests, cap freshness at 24h (via `Date` header) with at most one background refresh for stale entries, and throttle `trimCache` (not on every write). Bump `VERSION` whenever cache semantics change so `activate` drops old caches.

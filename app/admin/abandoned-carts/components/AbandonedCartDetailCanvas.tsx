@@ -18,7 +18,7 @@ import {
   Mail,
 } from '@/components/common/Icons';
 import { Product, StatusLogItem, StoreSettings } from '@/lib/types';
-import { getAllProductsAdminAction } from '@/lib/services/products/actions';
+import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import {
   formatPrice,
   buildAbandonedCartWhatsAppURL,
@@ -131,7 +131,7 @@ export default function AbandonedCartDetailCanvas({
 
   useEffect(() => {
     if (isEditingCart && allProducts.length === 0) {
-      getAllProductsAdminAction()
+      getProductsPickerAdminAction()
         .then((prods) => setAllProducts(prods || []))
         .catch(() => {});
     }

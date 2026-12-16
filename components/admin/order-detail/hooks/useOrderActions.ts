@@ -55,7 +55,6 @@ export function useOrderActions(
       invalidateOrdersCache();
       notifyAdminCountsChanged();
       toast.success(`Order status updated to ${newStatus}`);
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update status');
@@ -73,7 +72,6 @@ export function useOrderActions(
       invalidateOrdersCache();
       notifyAdminCountsChanged();
       toast.success(`Payment marked ${paymentStatus}`);
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update payment status');
@@ -91,7 +89,6 @@ export function useOrderActions(
       invalidateOrdersCache();
       notifyAdminCountsChanged();
       toast.success(`Order marked ${fulfillmentStatus}`);
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update fulfillment status');
@@ -163,7 +160,6 @@ export function useOrderActions(
         invalidateOrdersCache();
         notifyAdminCountsChanged();
         toast.success(`Shipment cancelled: ${data.message}`);
-        router.refresh();
       } else {
         toast.error(data.error || 'Failed to cancel shipment');
       }
@@ -194,9 +190,9 @@ export function useOrderActions(
 
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
       setStaffNoteInput('');
       toast.success('Comment added to timeline');
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to add comment');
@@ -215,9 +211,9 @@ export function useOrderActions(
       });
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
       setIsEditingTracking(false);
       toast.success('Tracking details updated');
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update tracking');

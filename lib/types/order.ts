@@ -36,6 +36,9 @@ export interface Order {
   shipping_amount?: number;
   shipping_method_name?: string;
   discount_code?: string;
+  coupon_id?: string;
+  coupon_discount_amount?: number;
+  volume_discount_amount?: number;
   status: 'pending' | 'placed' | 'confirmed' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refunded';
   payment_status?: 'unpaid' | 'paid' | 'refunded';
   fulfillment_status?: 'unfulfilled' | 'fulfilled';

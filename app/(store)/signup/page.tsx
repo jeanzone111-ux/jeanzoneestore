@@ -55,7 +55,7 @@ export default function SignupPage() {
     <div className="min-h-[85vh] flex flex-col justify-center pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-gray-50 dark:bg-[#0f0f1b]">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e94560]/10 border border-[#e94560]/20 text-[#e94560]">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary">
             <Store className="h-7 w-7" />
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function SignupPage() {
         </h2>
         <p className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
           Already have an account?{' '}
-          <Link href="/login" className="font-bold text-[#e94560] hover:text-[#d8344e] transition-colors">
+          <Link href="/login" className="font-bold text-primary hover:opacity-80 transition-colors">
             Sign in here
           </Link>
         </p>
@@ -89,7 +89,7 @@ export default function SignupPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
               </div>
             </div>
@@ -109,7 +109,7 @@ export default function SignupPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
               </div>
             </div>
@@ -129,7 +129,7 @@ export default function SignupPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
               </div>
               <p className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">Provide Email, Phone, or both to verify your order history.</p>
@@ -151,7 +151,7 @@ export default function SignupPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isPending}
-                  className="block w-full pl-10 pr-10 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+                  className="block w-full pl-10 pr-10 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
                 <button
                   type="button"
@@ -169,7 +169,7 @@ export default function SignupPage() {
               <button
                 type="submit"
                 disabled={isPending}
-                className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[#e94560] hover:bg-[#d8344e] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer"
+                className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[var(--btn-primary-bg,var(--color-primary))] hover:brightness-95 disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer"
               >
                 {isPending ? (
                   <div className="h-5 w-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />

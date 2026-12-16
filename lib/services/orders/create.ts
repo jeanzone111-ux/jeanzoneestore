@@ -12,6 +12,22 @@ import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
 import { mapOrder, OrderRow, slimOrderItemsForStorage } from './types';
 import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
 import { syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
+import { getSettings } from '@/lib/services/settings';
+import { isFeatureEnabled } from '@/lib/features/premium';
+import {
+  computeOrderDiscountBreakdown,
+  computeFinalTotal,
+  extractCouponCodeFromNotes,
+} from '@/lib/pricing/discounts';
+
+interface ServerCouponRow {
+  id: string;
+  code: string;
+  discount_type: 'percentage' | 'fixed';
+  value: number | string;
+  min_cart_amount?: number | string | null;
+  active?: boolean | null;
+}
 
 /** Minimal customer row shape used during guest customer resolution. */
 interface CustomerLookupRow {
@@ -31,6 +47,8 @@ export const createOrder = async (order: {
   notes?: string;
   shippingCost?: number;
   discountAmount?: number;
+  /** Coupon code selected in cart — re-validated and re-priced server-side. */
+  discountCode?: string;
   shippingMethodName?: string;
   /** Structured shipping address — written to order_addresses (source of truth going forward). */
   shippingAddress?: {
@@ -57,8 +75,9 @@ export const createOrder = async (order: {
         : order.shippingAddress,
     };
 
-    // Run security check, customer session lookup, and live DB stock check in parallel
-    const [secCheck, session, stockCheck] = await Promise.all([
+    // Run security check, customer session lookup, live DB stock check and
+    // settings (for authoritative discount rules) in parallel
+    const [secCheck, session, stockCheck, pricingSettings] = await Promise.all([
       order.skipSecurity
         ? Promise.resolve({ allowed: true as const })
         : verifyOrderSecurity({
@@ -68,6 +87,7 @@ export const createOrder = async (order: {
           }),
       getCustomerSession(),
       validateCartItemsStock(order.items || []),
+      getSettings(),
     ]);
 
     if (!secCheck.allowed) {
@@ -81,6 +101,77 @@ export const createOrder = async (order: {
         stockCheck.issues
       );
     }
+
+    // ── Authoritative server-side pricing (coupon re-validation + volume discount) ──
+    // Client totals are never trusted: recompute subtotal from the cart lines,
+    // re-validate the coupon against the live `coupons` table and re-apply the
+    // merchant's current volume-discount rules.
+    const items = order.items || [];
+    const itemCount = items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0);
+    const itemsSubtotal = items.reduce((sum, it) => {
+      const qty = Math.max(1, Number(it.quantity) || 1);
+      const lineTotal = Number(it.total);
+      if (Number.isFinite(lineTotal) && lineTotal >= 0) return sum + lineTotal;
+      const unit = Number(it.unit_price) || 0;
+      return sum + unit * qty;
+    }, 0);
+    const subtotal = Math.round(
+      (itemsSubtotal > 0 ? itemsSubtotal : Number(order.subtotal ?? 0)) * 100
+    ) / 100;
+
+    const requestedCouponCode = (order.discountCode?.trim() || extractCouponCodeFromNotes(order.notes) || '').toUpperCase();
+    let appliedCoupon: { id: string; code: string; discount_type: 'percentage' | 'fixed'; value: number } | null = null;
+
+    if (requestedCouponCode) {
+      const { data: couponData, error: couponError } = await supabaseAdmin
+        .from('coupons')
+        .select('id, code, discount_type, value, min_cart_amount, active')
+        .eq('code', requestedCouponCode)
+        .eq('active', true)
+        .maybeSingle();
+
+      if (couponError) {
+        console.error('[orders] coupon lookup failed:', couponError);
+        throw new Error('Could not validate coupon. Please try again.');
+      }
+
+      const couponRow = couponData as ServerCouponRow | null;
+      if (!couponRow || couponRow.active !== true) {
+        throw new Error(`Coupon "${requestedCouponCode}" is no longer valid. Please remove it and try again.`);
+      }
+
+      const minCart = Number(couponRow.min_cart_amount || 0);
+      if (minCart > 0 && subtotal < minCart) {
+        throw new Error(`Minimum order amount of Rs. ${minCart} is required for coupon "${couponRow.code}".`);
+      }
+
+      appliedCoupon = {
+        id: couponRow.id,
+        code: couponRow.code.toUpperCase(),
+        discount_type: couponRow.discount_type,
+        value: Number(couponRow.value),
+      };
+    }
+
+    const shippingCost = Number(order.shippingCost ?? 0);
+    const discountBreakdown = computeOrderDiscountBreakdown({
+      subtotal,
+      itemCount,
+      coupon: appliedCoupon,
+      rules: {
+        volumeDiscountsEnabled: isFeatureEnabled(pricingSettings, 'volume_discounts'),
+        volumeDiscountThreshold: pricingSettings.volume_discount_threshold ?? 3,
+        volumeDiscountPercentage: pricingSettings.volume_discount_percentage ?? 10,
+      },
+    });
+    const finalTotal = computeFinalTotal(subtotal, discountBreakdown.discountAmount, shippingCost);
+    order = {
+      ...order,
+      subtotal,
+      shippingCost,
+      total: finalTotal,
+      discountAmount: discountBreakdown.discountAmount,
+    };
 
     let customerId = session ? session.id : null;
 
@@ -218,6 +309,10 @@ export const createOrder = async (order: {
           total: order.total,
           shipping_amount: order.shippingCost ?? 0,
           discount_amount: order.discountAmount ?? 0,
+          discount_code: appliedCoupon?.code ?? null,
+          coupon_id: appliedCoupon?.id ?? null,
+          coupon_discount_amount: discountBreakdown.couponDiscountAmount,
+          volume_discount_amount: discountBreakdown.volumeDiscountAmount,
           shipping_method_name: order.shippingMethodName || null,
           notes: order.notes,
           status: 'pending',

@@ -8,7 +8,7 @@ This app runs across ANY domain (localhost, custom domain, production). Never ha
 - **URL cleanup**: `cleanLocalhostUrls(text, siteUrl)` from `@/lib/site-url` — replaces localhost URLs with the dynamic site URL.
 - **Brand name**: `settings.storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Zaynahs E-Store'`.
 - **Logo**: `settings.logoUrl` — always from general settings, never fallback to Vercel/Next.js default favicon.
-- **Favicon**: `settings.faviconUrl` — always from general settings, served via a `/favicon.ico` route that reads from DB.
+- **Favicon**: `settings.favicon_url` (fallback `logo_url`) — always from DB settings, served via `/favicon.ico` which converts to real PNG (real `.ico` passthrough) and falls back to a branded initials PNG (RULE S14, `lib/services/branding/icon.tsx`). PWA icons `/api/pwa-icon/[size]` use the same helper.
 - **OG image**: `settings.logoUrl` or `settings.bannerUrl` — never the Vercel/Next.js default og-image.
 - **Google index / SEO**: all meta tags, JSON-LD schema, canonical URLs, sitemap, robots.txt use the `getSiteUrl()` value.
 - All image URLs in meta tags use `cleanLocalhostUrls()` to guarantee absolute paths.

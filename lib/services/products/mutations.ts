@@ -1,7 +1,7 @@
 import { Product, ProductImage, ProductVariant, ProductModifier } from '@/lib/types';
 import { buildProductUpdatePayload, type NullableProductFields } from './updateProductFields';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
-import { revalidateProduct } from '@/lib/revalidate';
+import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse } from '@/lib/revalidate';
 import { safeAction } from '@/lib/utils/serverAction';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getProductById } from './queries';
@@ -163,41 +163,49 @@ export const updateProduct = async (
 
     if (prodError) throw prodError;
 
-    const { error: imgDelError } = await supabase
-      .from('product_images')
-      .delete()
-      .eq('product_id', id);
-    if (imgDelError) throw imgDelError;
-
-    if (images.length > 0) {
-      const { error: imgInsError } = await supabase
-        .from('product_images')
-        .insert(images.map(img => ({
-          product_id: id,
-          url: img.url,
-          alt: img.alt,
-          sort_order: img.sort_order,
-          is_primary: img.is_primary
-        })));
-      if (imgInsError) throw imgInsError;
-    }
-
-    // Only delete/replace variants if hasVariants is explicitly false (switching to simple product)
-    // or if new valid variants are being inserted.
-    // If hasVariants is true and variants is empty, do NOT delete existing variants to prevent data loss!
     const shouldManageVariants = product.has_variants === false || (variants && variants.length > 0);
 
-    if (shouldManageVariants) {
-      const { error: varDelError } = await supabase
-        .from('product_variants')
-        .delete()
-        .eq('product_id', id);
-      if (varDelError) throw varDelError;
+    const categoryIdsToUpdate = product.product_categories?.map(pc => pc.category_id) || [];
+    if (categoryIdsToUpdate.length === 0 && product.category_id) {
+      categoryIdsToUpdate.push(product.category_id);
+    }
+    if (!categoryIdsToUpdate.includes(SHOP_CATEGORY_ID)) {
+      categoryIdsToUpdate.push(SHOP_CATEGORY_ID);
+    }
 
-      if ((product.has_variants ?? true) && variants.length > 0) {
-        const { error: varInsError } = await supabase
-          .from('product_variants')
-          .insert(variants.map(v => ({
+    // Run independent child-table deletes in parallel (1 roundtrip instead of 4)
+    const deleteTasks: PromiseLike<{ error: unknown }>[] = [
+      supabase.from('product_images').delete().eq('product_id', id),
+      supabase.from('product_modifiers').delete().eq('product_id', id),
+      supabase.from('product_categories').delete().eq('product_id', id),
+    ];
+    if (shouldManageVariants) {
+      deleteTasks.push(supabase.from('product_variants').delete().eq('product_id', id));
+    }
+    const delResults = await Promise.all(deleteTasks);
+    for (const res of delResults) {
+      if (res.error) throw res.error;
+    }
+
+    // Run independent child-table inserts in parallel (1 roundtrip instead of 4)
+    const insertTasks: PromiseLike<{ error: unknown }>[] = [];
+    if (images.length > 0) {
+      insertTasks.push(
+        supabase.from('product_images').insert(
+          images.map(img => ({
+            product_id: id,
+            url: img.url,
+            alt: img.alt,
+            sort_order: img.sort_order,
+            is_primary: img.is_primary,
+          }))
+        )
+      );
+    }
+    if (shouldManageVariants && (product.has_variants ?? true) && variants.length > 0) {
+      insertTasks.push(
+        supabase.from('product_variants').insert(
+          variants.map(v => ({
             product_id: id,
             color: v.color,
             size: v.size,
@@ -213,58 +221,45 @@ export const updateProduct = async (
             show_image_swatch: v.show_image_swatch,
             active: v.active,
             sort_order: v.sort_order,
-            inventory_threshold: v.inventory_threshold || 0
-          })));
-        if (varInsError) throw varInsError;
-      }
+            inventory_threshold: v.inventory_threshold || 0,
+          }))
+        )
+      );
     }
-
-    const { error: modDelError } = await supabase
-      .from('product_modifiers')
-      .delete()
-      .eq('product_id', id);
-    if (modDelError) throw modDelError;
-
     if (modifiers.length > 0) {
-      const { error: modInsError } = await supabase
-        .from('product_modifiers')
-        .insert(modifiers.map(m => ({
-          product_id: id,
-          name: m.name,
-          price: m.price,
-          active: m.active,
-          sort_order: m.sort_order
-        })));
-      if (modInsError) throw modInsError;
+      insertTasks.push(
+        supabase.from('product_modifiers').insert(
+          modifiers.map(m => ({
+            product_id: id,
+            name: m.name,
+            price: m.price,
+            active: m.active,
+            sort_order: m.sort_order,
+          }))
+        )
+      );
     }
-
-    const categoryIdsToUpdate = product.product_categories?.map(pc => pc.category_id) || [];
-    if (categoryIdsToUpdate.length === 0 && product.category_id) {
-      categoryIdsToUpdate.push(product.category_id);
-    }
-    if (!categoryIdsToUpdate.includes(SHOP_CATEGORY_ID)) {
-      categoryIdsToUpdate.push(SHOP_CATEGORY_ID);
-    }
-
-    const { error: pcDelError } = await supabase
-      .from('product_categories')
-      .delete()
-      .eq('product_id', id);
-    if (pcDelError) throw pcDelError;
-
     if (categoryIdsToUpdate.length > 0) {
-      const { error: pcInsError } = await supabase
-        .from('product_categories')
-        .insert(categoryIdsToUpdate.map(categoryId => ({
-          product_id: id,
-          category_id: categoryId
-        })));
-      if (pcInsError) throw pcInsError;
+      insertTasks.push(
+        supabase.from('product_categories').insert(
+          categoryIdsToUpdate.map(categoryId => ({
+            product_id: id,
+            category_id: categoryId,
+          }))
+        )
+      );
+    }
+    if (insertTasks.length > 0) {
+      const insResults = await Promise.all(insertTasks);
+      for (const res of insResults) {
+        if (res.error) throw res.error;
+      }
     }
 
     const updatedProduct = await getProductById(id);
     if (!updatedProduct) throw new Error('Product updated but could not be retrieved');
-    await revalidateProduct(updatedProduct.slug);
+    await revalidateTagSafe('products');
+    await revalidateAfterResponse(() => revalidateProduct(updatedProduct.slug));
     return updatedProduct;
   } catch (error) {
     console.error('[products] updateProduct failed:', error);

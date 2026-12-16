@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getAllProductsAdminAction } from '@/lib/services/products/actions';
+import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import { Order, Product } from '@/lib/types';
 import { useOrderCustomerEditing } from './useOrderCustomerEditing';
 import { useOrderActions } from './useOrderActions';
@@ -458,7 +458,7 @@ export function useOrderDetailState(initialOrder: Order) {
 
   useEffect(() => {
     if (isEditingOrder && allProducts.length === 0) {
-      getAllProductsAdminAction().then(setAllProducts).catch(console.error);
+      getProductsPickerAdminAction().then(setAllProducts).catch(console.error);
     }
   }, [isEditingOrder, allProducts.length]);
 

@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { extractPaymentMethodFromNotes, formatPaymentMethodLabel } from '@/lib/utils/paymentMethodLabel';
-import { useRouter } from 'next/navigation';
 import { Order } from '@/lib/types';
 import { updateOrderDetailsSafe } from '@/lib/services/orders';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
 import { toast } from 'sonner';
 
 export function useOrderCustomerEditing(
@@ -12,7 +12,6 @@ export function useOrderCustomerEditing(
   setOrder: React.Dispatch<React.SetStateAction<Order>>,
   setIsUpdating: (updating: boolean) => void
 ) {
-  const router = useRouter();
   const [isEditingCustomer, setIsEditingCustomer] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [editCustomerName, setEditCustomerName] = useState(order.customer_name || '');
@@ -92,9 +91,9 @@ export function useOrderCustomerEditing(
       });
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
       setIsEditingNotes(false);
       toast.success('Notes updated');
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update notes');
@@ -143,9 +142,9 @@ export function useOrderCustomerEditing(
       });
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
       setIsEditingCustomer(false);
       toast.success('Customer details updated');
-      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error('Failed to update customer details');

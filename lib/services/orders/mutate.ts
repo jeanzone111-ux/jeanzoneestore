@@ -88,13 +88,11 @@ export const updateOrderStatus = async (id: string, status: Order['status']): Pr
             // Restore with negative qty = deduct
             await supabaseAdmin.rpc('restore_stock_on_cancel', {
               p_order_id: id,
-              p_items: JSON.stringify(
-                (fullOrder.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
-                  product_id:  i.product?.id ?? i.product_id ?? null,
-                  variant_id:  i.selected_variant?.id ?? i.variant_id ?? null,
-                  quantity:    -(i.quantity ?? 1), // negative = deduct
-                }))
-              ),
+              p_items: (fullOrder.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
+                product_id:  i.product?.id ?? i.product_id ?? null,
+                variant_id:  i.selected_variant?.id ?? i.variant_id ?? null,
+                quantity:    -(i.quantity ?? 1), // negative = deduct
+              })),
             });
           }
         } catch (invErr) {
@@ -271,11 +269,11 @@ export const updateOrderDetails = async (
           if (itemsForDeduct.length) {
             await supabaseAdmin.rpc('restore_stock_on_cancel', {
               p_order_id: id,
-              p_items: JSON.stringify((itemsForDeduct as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
+              p_items: (itemsForDeduct as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
                 product_id: i.product?.id ?? i.product_id ?? null,
                 variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
                 quantity: -Math.abs(i.quantity || 1)
-              })))
+              }))
             });
           }
         } catch (invErr) {
@@ -358,13 +356,11 @@ export const restoreOrder = async (id: string): Promise<void> => {
       if (orderSnap && !['cancelled', 'refunded'].includes(orderSnap.status) && orderSnap.items?.length) {
         await supabaseAdmin.rpc('restore_stock_on_cancel', {
           p_order_id: id,
-          p_items: JSON.stringify(
-            (orderSnap.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
-              product_id: i.product?.id ?? i.product_id ?? null,
-              variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
-              quantity: -Math.abs(i.quantity || 1), // negative = deduct
-            }))
-          ),
+          p_items: (orderSnap.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
+            product_id: i.product?.id ?? i.product_id ?? null,
+            variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
+            quantity: -Math.abs(i.quantity || 1), // negative = deduct
+          })),
         });
       }
     } catch (invErr) {

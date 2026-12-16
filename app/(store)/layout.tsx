@@ -38,7 +38,7 @@ export default async function StoreLayout({
       </Suspense>
       {/* Install banner lives at the TOP of the page flow (right under the
           navbar) — it must never float over product cards or sticky CTAs. */}
-      <PwaInstallPrompt />
+      <PwaInstallPrompt logoUrl={settings?.logo_url || settings?.favicon_url} storeName={brandName} />
       <main className="flex-grow min-h-[80vh] bg-gray-50 dark:bg-[#0f0f1b] transition-colors duration-200 overflow-x-clip">
 
         {children}

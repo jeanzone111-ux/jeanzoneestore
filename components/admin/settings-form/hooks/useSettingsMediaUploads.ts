@@ -40,7 +40,9 @@ export function useSettingsMediaUploads({
       if (type === 'banner') setUploadingBanner(true);
       if (type === 'exit_intent') setUploadingExitIntent(true);
 
-      const url = await uploadImage(file, 'product-images');
+      const url = await uploadImage(file, 'product-images', undefined, {
+        type: type === 'favicon' ? 'favicon' : undefined,
+      });
 
       if (type === 'logo') setLogoUrl(url);
       if (type === 'favicon') setFaviconUrl(url);

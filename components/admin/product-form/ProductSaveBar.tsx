@@ -24,7 +24,7 @@ export function ProductSaveBar({
     .trim();
 
   return (
-    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white/98 dark:bg-[#16162a]/98 border-t border-gray-200/90 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl transition-all">
+    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white dark:bg-[#16162a] border-t border-gray-200/90 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl transition-all">
       <div className="flex items-center justify-between gap-2.5 max-w-full">
         {/* Left: Product context / title / status */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">

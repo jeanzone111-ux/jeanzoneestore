@@ -45,7 +45,7 @@ export function AccountSecurityCard() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-        <Shield className="h-5 w-5 text-[#e94560]" />
+        <Shield className="h-5 w-5 text-primary" />
         Account Security
       </h2>
       
@@ -64,7 +64,7 @@ export function AccountSecurityCard() {
               required
               value={currentPassword}
               onChange={e => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[#e94560] transition-colors"
+              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
             />
           </div>
 
@@ -77,7 +77,7 @@ export function AccountSecurityCard() {
               required
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[#e94560] transition-colors"
+              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
             />
           </div>
 
@@ -90,7 +90,7 @@ export function AccountSecurityCard() {
               required
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[#e94560] transition-colors"
+              className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-3.5 py-2 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
             />
           </div>
 
@@ -100,7 +100,7 @@ export function AccountSecurityCard() {
             size="md"
             isLoading={changingPassword}
             leftIcon={<Save className="h-4 w-4" />}
-            className="w-full !bg-[#e94560] hover:!bg-[#d8344e] text-xs font-bold shadow-md"
+            className="w-full text-xs font-bold shadow-md"
           >
             Update Password
           </Button>

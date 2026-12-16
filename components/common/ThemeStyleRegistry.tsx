@@ -6,6 +6,108 @@ interface ThemeStyleRegistryProps {
   settings: StoreSettings;
 }
 
+interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+function parseCssColor(raw?: string): RgbColor | null {
+  const value = (raw || '').trim();
+  const hex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3) {
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+    };
+  }
+  const rgb = /^rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(value);
+  if (rgb) {
+    return { r: Number(rgb[1]), g: Number(rgb[2]), b: Number(rgb[3]) };
+  }
+  return null;
+}
+
+function relativeLuminance(c: RgbColor): number {
+  const channel = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+}
+
+function contrastRatio(a: RgbColor, b: RgbColor): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  const lighter = Math.max(la, lb);
+  const darker = Math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Contrast-safe mobile bottom-nav tokens. The active tab ink is picked from the
+ * brand palette only when it actually clears 4.5:1 against the nav surface;
+ * otherwise we fall back to the theme's text ink (or pure white/black) so the
+ * active icon/label is visible on every light or dark theme.
+ */
+function resolveMobileNavTheme(colors: {
+  primary?: string;
+  secondary?: string;
+  accent?: string;
+  background?: string;
+  surface?: string;
+  textPrimary?: string;
+  textSecondary?: string;
+}): { bg: string; activeBg: string; activeInk: string } {
+  const fallbackSurface = '#ffffff';
+  const surfaceHex = (colors.surface || colors.background || fallbackSurface).trim();
+  const surfaceRgb = parseCssColor(surfaceHex) ?? { r: 255, g: 255, b: 255 };
+  const bgRgb = parseCssColor(colors.background) ?? surfaceRgb;
+  const isDark = relativeLuminance(bgRgb) < 0.35;
+
+  const candidates: string[] = [
+    colors.primary,
+    colors.textPrimary,
+    colors.accent,
+    isDark ? '#f8fafc' : '#0f172a',
+    isDark ? '#0f172a' : '#ffffff',
+  ].filter((c): c is string => Boolean(c && parseCssColor(c)));
+
+  let activeInk = isDark ? '#f8fafc' : '#0f172a';
+  let bestContrast = 0;
+  for (const candidate of candidates) {
+    const rgb = parseCssColor(candidate);
+    if (!rgb) continue;
+    const ratio = contrastRatio(rgb, surfaceRgb);
+    // Prefer the brand primary the moment it is genuinely readable.
+    if (candidate === colors.primary && ratio >= 4.5) {
+      activeInk = candidate;
+      bestContrast = ratio;
+      break;
+    }
+    if (ratio > bestContrast) {
+      bestContrast = ratio;
+      activeInk = candidate;
+    }
+  }
+
+  const mixPercent = isDark ? 22 : 12;
+  return {
+    bg: surfaceHex,
+    activeBg: `color-mix(in srgb, ${activeInk} ${mixPercent}%, ${surfaceHex})`,
+    activeInk,
+  };
+}
+
 export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps) {
   // Get active preset configuration or fallback to classic_white
   const activePresetId = settings.theme_preset || 'classic_white';
@@ -22,6 +124,7 @@ export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps
 
   const headingFont = fonts.heading || defaultPreset.config.fonts.heading;
   const bodyFont = fonts.body || defaultPreset.config.fonts.body;
+  const mobileNav = resolveMobileNavTheme(colors);
 
   // Build the Google Fonts url
   const fontImportUrl = headingFont === bodyFont
@@ -46,6 +149,9 @@ export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps
       --color-warning: ${colors.warning || '#f59e0b'} !important;
       --color-link: ${colors.link || colors.accent || '#e94560'} !important;
       --color-border: ${colors.border} !important;
+      --mobile-nav-bg: ${mobileNav.bg} !important;
+      --mobile-nav-active-bg: ${mobileNav.activeBg} !important;
+      --mobile-nav-active-ink: ${mobileNav.activeInk} !important;
       --swatch-border-unselected: color-mix(in srgb, ${colors.textPrimary || '#111827'} 28%, transparent) !important;
       --header-top-bar-bg: ${settings.header_top_bar_bg || colors.headerTopBarBg || colors.primary} !important;
       --header-top-bar-text: ${settings.header_top_bar_text_color || colors.headerTopBarTextColor || '#ffffff'} !important;
@@ -269,8 +375,9 @@ export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps
       color: #ffffff !important;
     }
 
-    /* Mobile bottom navigation labels: transparent background always, active tab colored by text only */
-    [aria-label="Mobile Bottom Navigation"] a > span,
+    /* Mobile bottom navigation labels stay background-free; the active tab's
+       soft tint + contrast-safe ink come from the --mobile-nav-* CSS variables. */
+    [aria-label="Mobile Bottom Navigation"] a > span:not(.nav-count-badge),
     #mobile-bottom-cart-icon > span:not(.nav-count-badge),
     #mobile-bottom-wishlist-icon > span:not(.nav-count-badge) {
       background-color: transparent !important;

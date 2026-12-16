@@ -23,7 +23,7 @@ function ResetPasswordForm() {
         <button
           type="button"
           onClick={() => router.push('/login')}
-          className="text-xs font-bold text-[#e94560] hover:underline cursor-pointer"
+          className="text-xs font-bold text-primary hover:underline cursor-pointer"
         >
           Back to Login
         </button>
@@ -68,7 +68,7 @@ function ResetPasswordForm() {
               placeholder="Min 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="block w-full px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+              className="block w-full px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
             />
             <button
               type="button"
@@ -90,7 +90,7 @@ function ResetPasswordForm() {
             placeholder="Confirm password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="block w-full px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
+            className="block w-full px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[var(--color-primary)] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
           />
         </div>
 
@@ -98,7 +98,7 @@ function ResetPasswordForm() {
           <button
             type="submit"
             disabled={isPending}
-            className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[#e94560] hover:bg-[#d8344e] text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer disabled:opacity-50"
+            className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-2xl bg-[var(--btn-primary-bg,var(--color-primary))] hover:brightness-95 text-white text-sm font-black transition-all duration-200 shadow-lg shadow-red-500/20 active:scale-98 cursor-pointer disabled:opacity-50"
           >
             {isPending ? 'Saving...' : 'Reset Password'}
             <ArrowRight className="h-4 w-4" />
@@ -114,7 +114,7 @@ export default function ResetPasswordPage() {
     <div className="min-h-[80vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gray-50 dark:bg-[#0f0f1b] animate-fade-in">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e94560]/10 border border-[#e94560]/20 text-[#e94560]">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary">
             <Lock className="h-7 w-7" />
           </div>
         </div>

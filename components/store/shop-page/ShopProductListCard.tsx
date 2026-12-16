@@ -17,6 +17,7 @@ import { saveScrollPosition } from '@/lib/navigation/navigationMemory';
 import { ProductCardBadges } from '@/components/store/product-card/ProductCardBadges';
 import { useProductOpenIntent } from '@/components/store/product-card/hooks/useProductOpenIntent';
 import ProductOpenOverlay from '@/components/store/product-card/ProductOpenOverlay';
+import ProductTitle from '@/components/common/ProductTitle';
 
 interface ShopProductListCardProps {
   product: Product;
@@ -82,9 +83,12 @@ export default function ShopProductListCard({ product, settings, addItem }: Shop
       {/* Right: Info container */}
       <div className="flex-1 p-3 sm:p-5 flex flex-col justify-between">
         <div className="space-y-1 sm:space-y-2">
-          <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white group-hover:text-[#e94560] transition-colors line-clamp-2">
-            {product.name}
-          </h4>
+          <ProductTitle
+            title={product.name}
+            titleLineLimit={settings.title_line_limit}
+            as="h4"
+            className="font-bold text-[13px] sm:text-sm text-gray-900 dark:text-white group-hover:text-[#e94560] transition-colors"
+          />
 
           {/* Stars */}
           {settings?.card_show_stars !== false && (
