@@ -1,6 +1,5 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, FailedOrderAttempt } from '@/lib/types';
 import { pktStartISO, pktEndISO } from '@/lib/utils/dateFilters';
@@ -53,12 +52,12 @@ export const getOrdersForLog = async (options?: {
 
 export const getOrders = async (): Promise<Order[]> => {
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('orders')
       .select('*')
       .is('deleted_at', null)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(500);
 
     if (error) throw error;
     return (data ?? [])
@@ -66,7 +65,7 @@ export const getOrders = async (): Promise<Order[]> => {
       .map(mapOrder);
   } catch (error) {
     console.error('[orders] getOrders failed:', error);
-    throw error;
+    return [];
   }
 };
 

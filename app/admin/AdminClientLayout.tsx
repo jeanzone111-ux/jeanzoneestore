@@ -182,6 +182,13 @@ function AdminLayoutContent({
 
   // Re-fetch on route navigation (e.g. /admin/orders <-> /admin/trash) and initial mount
   useEffect(() => {
+    if (
+      pathname?.startsWith('/admin/login') ||
+      pathname?.startsWith('/admin/forgot-password') ||
+      pathname?.startsWith('/admin/reset-password')
+    ) {
+      return;
+    }
     fetchTodayCounts();
   }, [fetchTodayCounts, pathname]);
 

@@ -1,6 +1,5 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
 import { mapOrder } from './types';
@@ -16,7 +15,7 @@ import {
 
 export const updateOrderStatus = async (id: string, status: Order['status']): Promise<Order> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
 
     // 1. Fetch current order to get its status logs
     const { data: currentOrder, error: fetchError } = await supabase
@@ -124,7 +123,7 @@ export const updateOrderStatus = async (id: string, status: Order['status']): Pr
 /** Set payment status (unpaid|paid|refunded) + log a timeline event. Atomic single-row update. */
 export const setPaymentStatus = async (id: string, paymentStatus: 'unpaid' | 'paid' | 'refunded', method?: string): Promise<Order> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data: cur, error: fErr } = await supabase.from('orders').select('payment_status, status_logs').eq('id', id).single();
     if (fErr) throw fErr;
     const logs = (cur?.status_logs || []) as StatusLogItem[];
@@ -149,7 +148,7 @@ export const setPaymentStatus = async (id: string, paymentStatus: 'unpaid' | 'pa
 /** Set fulfillment status (unfulfilled|fulfilled) + log a timeline event. */
 export const setFulfillmentStatus = async (id: string, fulfillmentStatus: 'unfulfilled' | 'fulfilled'): Promise<Order> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data: cur, error: fErr } = await supabase.from('orders').select('fulfillment_status, status_logs').eq('id', id).single();
     if (fErr) throw fErr;
     const logs = (cur?.status_logs || []) as StatusLogItem[];
@@ -197,7 +196,7 @@ export const updateOrderDetails = async (
   }
 ): Promise<Order> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
 
     // Fetch current state before update to detect changes + get old items for inventory delta
     const { data: currentOrder } = await supabaseAdmin
@@ -308,7 +307,7 @@ export const updateOrderDetails = async (
 
 export const deleteOrder = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
 
     // ── INVENTORY SYNC: restore stock before soft-delete (D15) ────────
     // Fetch items + current status. Only restore if NOT already cancelled
@@ -402,7 +401,7 @@ export const hardDeleteOrder = async (id: string): Promise<void> => {
 /** Replace an order's tags. */
 export const setOrderTags = async (id: string, tags: string[]): Promise<Order> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const clean = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean))).slice(0, 20);
     const { data, error } = await supabase.from('orders').update({ tags: clean }).eq('id', id).select('*').single();
     if (error) throw error;

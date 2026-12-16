@@ -102,9 +102,45 @@ export async function middleware(req: NextRequest) {
       }
     );
 
-    const { data: { user } } = await supabase.auth.getUser();
+    // Fast path: verify signed JWT claims locally first when unexpired so concurrent
+    // admin requests (pages, Server Actions, /api/admin/counts) never trigger a
+    // 409 "Too many concurrent token refresh requests" storm on /auth/v1/token.
+    let user: { email?: string | null; app_metadata?: Record<string, unknown> | null } | null = null;
+    const claimsFn = (supabase.auth as unknown as {
+      getClaims?: () => Promise<{ data?: { claims?: Record<string, unknown> } | null; error?: unknown }>;
+    }).getClaims;
 
-    if (!user) return denyToLogin('redirect');
+    if (typeof claimsFn === 'function') {
+      try {
+        const { data: claimsData } = await claimsFn.call(supabase.auth);
+        const claims = claimsData?.claims;
+        const exp = typeof claims?.exp === 'number' ? claims.exp : 0;
+        if (claims && exp * 1000 > Date.now() + 30_000) {
+          user = {
+            email: typeof claims.email === 'string' ? claims.email : null,
+            app_metadata: (claims.app_metadata as Record<string, unknown> | undefined) ?? null,
+          };
+        }
+      } catch {
+        // Fall through to getUser()
+      }
+    }
+
+    if (!user) {
+      const { data: { user: fetchedUser }, error: userErr } = await supabase.auth.getUser();
+      if (fetchedUser) {
+        user = fetchedUser;
+      } else {
+        const errStatus = (userErr as { status?: number; code?: string } | null)?.status;
+        const errCode = (userErr as { status?: number; code?: string } | null)?.code;
+        // If another concurrent request just refreshed this token (409 conflict),
+        // don't kill an active Server Action POST with a 307 redirect.
+        if ((errStatus === 409 || errCode === 'conflict') && req.method === 'POST') {
+          return res;
+        }
+        return denyToLogin('redirect');
+      }
+    }
 
     // Enforce the admin allow-list at the edge too (matches requireAdmin / login).
     // SSOT: lib/auth/admin.ts — DB role first, env allow-list fallback.

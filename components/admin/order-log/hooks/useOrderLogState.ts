@@ -114,7 +114,7 @@ export function useOrderLogState({
     const timeoutId = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 12_000);
+    }, 25_000);
 
     try {
       const qs = new URLSearchParams();
