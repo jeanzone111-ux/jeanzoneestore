@@ -17,6 +17,15 @@ export function useOrderNotification() {
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/admin/login') ||
+        window.location.pathname.startsWith('/admin/forgot-password') ||
+        window.location.pathname.startsWith('/admin/reset-password'))
+    ) {
+      return;
+    }
+
     const supabase = createClient();
     ensureAudioUnlocked();
 
