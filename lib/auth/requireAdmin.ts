@@ -24,6 +24,31 @@ import { isAdminUser } from '@/lib/auth/admin';
 export async function getAdminUser() {
   try {
     const supabase = await createClient();
+
+    // Fast path: verify signed JWT claims locally first when unexpired so
+    // concurrent /api/admin/* calls never trigger a 409 refresh storm on /auth/v1/user.
+    const claimsFn = (supabase.auth as unknown as {
+      getClaims?: () => Promise<{ data?: { claims?: Record<string, unknown> } | null; error?: unknown }>;
+    }).getClaims;
+
+    if (typeof claimsFn === 'function') {
+      try {
+        const { data: claimsData } = await claimsFn.call(supabase.auth);
+        const claims = claimsData?.claims;
+        const exp = typeof claims?.exp === 'number' ? claims.exp : 0;
+        if (claims && exp * 1000 > Date.now() + 30_000) {
+          const candidate = {
+            id: typeof claims.sub === 'string' ? claims.sub : undefined,
+            email: typeof claims.email === 'string' ? claims.email : null,
+            app_metadata: (claims.app_metadata as Record<string, unknown> | undefined) ?? null,
+          };
+          return isAdminUser(candidate) ? candidate : null;
+        }
+      } catch {
+        // Fall through to getUser()
+      }
+    }
+
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
 

@@ -9,7 +9,7 @@ import { getCustomerSession } from '@/lib/utils/customer-auth';
 import { setCustomerSessionCookie } from '@/lib/utils/customer-auth';
 import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
-import { mapOrder, OrderRow } from './types';
+import { mapOrder, OrderRow, slimOrderItemsForStorage } from './types';
 import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
 import { syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
 
@@ -213,7 +213,7 @@ export const createOrder = async (order: {
           customer_name: order.customerName,
           customer_phone: order.customerPhone,
           customer_id: customerId,
-          items: order.items,
+          items: slimOrderItemsForStorage(order.items),
           subtotal: order.subtotal,
           total: order.total,
           shipping_amount: order.shippingCost ?? 0,

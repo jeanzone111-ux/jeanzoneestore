@@ -2,7 +2,7 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
-import { mapOrder } from './types';
+import { mapOrder, slimOrderItemsForStorage } from './types';
 import { safeAction } from '@/lib/utils/serverAction';
 import {
   restoreStockOnCancel,
@@ -210,7 +210,7 @@ export const updateOrderDetails = async (
     const oldItems    = currentOrder?.items ?? [];
 
     const payload: Record<string, unknown> = {};
-    if (updates.items !== undefined) payload.items = updates.items;
+    if (updates.items !== undefined) payload.items = slimOrderItemsForStorage(updates.items);
     if (updates.subtotal !== undefined) payload.subtotal = updates.subtotal;
     if (updates.total !== undefined) payload.total = updates.total;
     if (updates.discountAmount !== undefined) payload.discount_amount = updates.discountAmount;
@@ -271,7 +271,7 @@ export const updateOrderDetails = async (
           if (itemsForDeduct.length) {
             await supabaseAdmin.rpc('restore_stock_on_cancel', {
               p_order_id: id,
-              p_items: JSON.stringify(itemsForDeduct.map((i: any) => ({
+              p_items: JSON.stringify((itemsForDeduct as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
                 product_id: i.product?.id ?? i.product_id ?? null,
                 variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
                 quantity: -Math.abs(i.quantity || 1)
@@ -359,7 +359,7 @@ export const restoreOrder = async (id: string): Promise<void> => {
         await supabaseAdmin.rpc('restore_stock_on_cancel', {
           p_order_id: id,
           p_items: JSON.stringify(
-            (orderSnap.items as Array<any>).map((i) => ({
+            (orderSnap.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
               product_id: i.product?.id ?? i.product_id ?? null,
               variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
               quantity: -Math.abs(i.quantity || 1), // negative = deduct

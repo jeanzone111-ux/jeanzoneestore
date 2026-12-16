@@ -112,3 +112,53 @@ export const mapOrder = (row: OrderRow): Order => ({
   created_at: row.created_at,
   updated_at: row.updated_at
 });
+
+/**
+ * Strip heavy catalog-only fields (description, product_categories, variants, size_guide, etc.)
+ * from CartItem.product before persisting into orders.items JSONB. Keeps order rows ~10x-20x
+ * smaller so Orders Log, Dashboard, and Reporting queries never hit Postgres statement timeouts.
+ */
+export function slimOrderItemsForStorage(items: CartItem[]): CartItem[] {
+  if (!Array.isArray(items)) return [];
+  return items.map((item) => {
+    const p = item.product;
+    if (!p || typeof p !== 'object') return item;
+    const primaryImg = p.images?.find((img) => img.is_primary) || p.images?.[0];
+    const slimProduct = {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      price: p.price,
+      compare_price: p.compare_price,
+      cost: p.cost,
+      sku: p.sku,
+      category_id: p.category_id,
+      stock: p.stock,
+      has_variants: p.has_variants,
+      is_service: p.is_service,
+      is_featured: p.is_featured,
+      is_active: p.is_active,
+      enable_swatches: p.enable_swatches,
+      show_swatches_on_archive: p.show_swatches_on_archive,
+      tags: [],
+      images: primaryImg
+        ? [{
+            id: primaryImg.id,
+            product_id: primaryImg.product_id ?? p.id,
+            url: primaryImg.url,
+            sort_order: primaryImg.sort_order ?? 0,
+            is_primary: Boolean(primaryImg.is_primary),
+            created_at: primaryImg.created_at ?? '',
+          }]
+        : [],
+      variants: [],
+      modifiers: [],
+      created_at: p.created_at ?? '',
+      updated_at: p.updated_at ?? '',
+    };
+    return {
+      ...item,
+      product: slimProduct,
+    };
+  });
+}

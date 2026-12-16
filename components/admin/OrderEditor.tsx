@@ -155,7 +155,8 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
 
   const handleSelectOption = (idx: number, type: 'color' | 'size' | 'material' | 'customValue', value: string) => {
     const item = items[idx];
-    const activeVariants = item.product.variants || [];
+    const catalogProd = products.find(p => p.id === item.product.id);
+    const activeVariants = (catalogProd?.variants?.length ? catalogProd.variants : item.product.variants) || [];
     
     const colors = Array.from(new Set(activeVariants.map(v => v.color).filter(Boolean))) as string[];
     const sizes = Array.from(new Set(activeVariants.map(v => v.size).filter(Boolean))) as string[];
@@ -334,19 +335,26 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
       <div className="bg-white dark:bg-[#16162a] rounded-xl sm:rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-3.5 sm:p-5 space-y-5 sm:space-y-6">
         {/* Items List */}
         <div className="space-y-3">
-          {items.map((item, idx) => (
-            <OrderItemCard
-              key={`${item.product.id}-${idx}`}
-              item={item}
-              idx={idx}
-              settings={settings}
-              onItemDiscountChange={handleItemDiscountChange}
-              onQuantityChange={handleQuantityChange}
-              onRemoveItem={handleRemoveItem}
-              onSelectOption={handleSelectOption}
-              onPreviewImage={setPreviewImageUrl}
-            />
-          ))}
+          {items.map((item, idx) => {
+            const catalogProd = products.find(p => p.id === item.product.id);
+            const hydratedItem =
+              catalogProd && (!item.product.variants || item.product.variants.length === 0)
+                ? { ...item, product: { ...item.product, variants: catalogProd.variants } }
+                : item;
+            return (
+              <OrderItemCard
+                key={`${item.product.id}-${idx}`}
+                item={hydratedItem}
+                idx={idx}
+                settings={settings}
+                onItemDiscountChange={handleItemDiscountChange}
+                onQuantityChange={handleQuantityChange}
+                onRemoveItem={handleRemoveItem}
+                onSelectOption={handleSelectOption}
+                onPreviewImage={setPreviewImageUrl}
+              />
+            );
+          })}
         </div>
 
         {/* Search / Add Products */}
