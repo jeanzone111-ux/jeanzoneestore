@@ -4,3 +4,4 @@
 - When preparing any future deploy here, either author the commit as that account or add a stamp commit at the tip — otherwise the build stays `BLOCKED`.
 - Media for this store is still **Supabase Storage** (`product-images` bucket); `R2_UPLOAD_ENABLED=true` exists in env backups but `R2_PUBLIC_BASE` is empty, so nothing is served from R2 — do not document or rely on R2 until it is actually configured end-to-end.
 - Verified deploy reference: `05df005` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
+- Verified deploy reference: `18eacb2` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live (deploy stamp authored by `azecollection42@gmail.com`).

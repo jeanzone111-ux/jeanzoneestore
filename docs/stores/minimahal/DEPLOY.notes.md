@@ -3,3 +3,4 @@
   `POST /v9/projects/<projectId>/link` `{ "type": "github", "repo": "infominimahal-bit/mini-mahal-e-store" }` (production branch `main`), then triggered a production build via `POST /v13/deployments` with `gitSource`. Future pushes now auto-deploy again.
 - If builds silently stop appearing, check the project's `link` field first (`GET /v9/projects/<projectId>`) before suspecting the workflow or the token.
 - Verified deploy reference: `ebd8745` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
+- Verified deploy reference: `b504e26` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live.

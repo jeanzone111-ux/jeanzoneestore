@@ -35,3 +35,10 @@ Never reuse another store's key or token.
 - [ ] WhatsApp order link opens with this store's number
 - [ ] media URL returns 200 from https://img.totvogue.pk
 - [ ] cache purge reaches this zone only
+
+## Store-specific notes
+
+- Verified deploy reference: `65076be` → TotVogue VPS Deploy workflow success (2026-12-17), blue/green active container `65076be`, `/api/health?deep=1` ok with `db: ok`, media 200 on `img.totvogue.pk`.
+- Live production traffic is served by this store's own VPS (`/opt/totvogue`, blue/green 3001/3002) behind Cloudflare; no Cloudflare Worker route/script is attached to the zone (only `totvogue-media` R2 worker exists).
+
+> Appended from `DEPLOY.notes.md` — edit that file, not this section.

@@ -52,10 +52,12 @@ Isolation rules: [`docs/agent-rules/36-vps-per-store-isolation.md`](../../agent-
 | Filesystem | `/opt/jeanzone/{store.conf,vps-deploy.sh,vps-rollback.sh,scripts/switch-caddy.sh,static-archive,image-cache,media}` |
 | DNS (this store's own zone) | `www.jeanzon.com` + `jeanzon.com` → VPS (DNS-only) · `vps.` / `img.` / `api.` → VPS (DNS-only) |
 | TLS | Caddy + ZeroSSL RSA2048 per host; apex 301 → `www` |
-| App | blue-green, live on **green (3002)**, commit `4ba5afa`, health `deep=1` ok |
+| App | blue-green, live on **green (3002)**, commit `65076be`, health `deep=1` ok |
 | Media | Supabase Storage → `/opt/jeanzone/media/product-images` (57 files) · DB URLs rewritten by `deploy/migrations/jeanzone/20261215_media_urls_supabase_to_vps.sql` · uploads now return `storage: "disk"` |
 | Secret isolation | `REVALIDATE_SECRET` rotated to a jeanzone-only value (`npm run isolation:verify` no longer lists jeanzone) |
 | Rollback | Vercel project `jeanzoneestore` untouched — revert the two DNS records to Vercel if the VPS fails; `vps-rollback.sh` for app versions |
+
+- Verified deploy reference: `65076be` → Jeanzone VPS Deploy workflow success (2026-12-17), `/api/health?deep=1` ok with `db: ok`, media 200 on `img.jeanzon.com`.
 
 ### Pending for this store
 

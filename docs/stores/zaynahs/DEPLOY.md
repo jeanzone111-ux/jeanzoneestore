@@ -44,6 +44,7 @@
   `git read-tree <base>` → `git update-index` for every non-`.github/workflows` path from `git diff --name-status <base> HEAD` → `git write-tree` → `git commit-tree` → `git push <remote> "${sha}:refs/heads/main"` (zsh needs braces). Pushed refs are tracked locally as `refs/deploy/zaynahs`.
 - **Permanent fix:** add `workflow` scope to that PAT (GitHub → Settings → Developer settings → Tokens). After that, plain `npm run stores:push` works for this store again.
 - The VPS workflows in this repo are repo-guarded (`if: github.repository == '<other repo>'`), so a missing `vps-deploy.yml` update never blocks a build here.
-- Verified deploy reference: `90f5aac` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
+- Verified deploy reference: `93a7ad8` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
+- Verified deploy reference: `b57d853` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live.
 
 > Appended from `DEPLOY.notes.md` — edit that file, not this section.
