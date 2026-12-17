@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Copy, Check } from '@/components/common/Icons';
 import { toast } from 'sonner';
 
@@ -159,6 +160,8 @@ export function StructuredNotesList({ notes, emailHrefOverride }: StructuredNote
             const tone = getFieldTone(entry.label);
             const cleanVal = entry.value;
             const rowKey = `row-${idx}`;
+            const couponMatch = /^Coupon Discount\s*\(([^)]+)\)$/i.exec(entry.label.trim());
+            const couponCode = couponMatch?.[1]?.trim().toUpperCase() || null;
             return (
               <div
                 key={idx}
@@ -167,7 +170,21 @@ export function StructuredNotesList({ notes, emailHrefOverride }: StructuredNote
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 flex-1">
                   <span className={`inline-flex items-center gap-1.5 font-bold shrink-0 text-[11px] ${tone.labelClass}`}>
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
-                    <span>{entry.label}:</span>
+                    {couponCode ? (
+                      <span>
+                        Coupon Discount (
+                        <Link
+                          href={`/admin/orders?coupon=${encodeURIComponent(couponCode)}&timeRange=all`}
+                          className="underline decoration-dotted underline-offset-2 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors pressable cursor-pointer"
+                          title={`View all orders using ${couponCode}`}
+                        >
+                          {couponCode}
+                        </Link>
+                        ):
+                      </span>
+                    ) : (
+                      <span>{entry.label}:</span>
+                    )}
                   </span>
                   {tone.type === 'phone' && cleanVal ? (
                     <a
