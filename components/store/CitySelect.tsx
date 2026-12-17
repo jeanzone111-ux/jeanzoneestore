@@ -27,6 +27,10 @@ interface CitySelectProps {
   required?: boolean;
   /** Distinct placeholder shown when no city is selected. */
   placeholder?: string;
+  /** Optional async loading / error / retry state for dynamic city sources. */
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 interface DropdownPosition {
@@ -48,12 +52,14 @@ export default function CitySelect({
   extraCities = [],
   required = false,
   placeholder = 'Select city…',
+  loading = false,
+  error = null,
+  onRetry,
 }: CitySelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [mobileBodyMaxH, setMobileBodyMaxH] = useState<number | null>(null);
   const [pos, setPos] = useState<DropdownPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -69,22 +75,6 @@ export default function CitySelect({
     return () => window.removeEventListener('resize', check);
   }, []);
 
-  useEffect(() => {
-    if (!open || !isMobile) return;
-    const syncVv = () => {
-      const vh = window.visualViewport?.height ?? window.innerHeight;
-      // Reserve space for Modal drag handle + "Select City" header (~72px) + top gap
-      setMobileBodyMaxH(Math.max(220, Math.min(Math.round(vh * 0.78), vh - 90)));
-    };
-    syncVv();
-    window.visualViewport?.addEventListener('resize', syncVv);
-    window.addEventListener('resize', syncVv);
-    return () => {
-      window.visualViewport?.removeEventListener('resize', syncVv);
-      window.removeEventListener('resize', syncVv);
-    };
-  }, [open, isMobile]);
-
   const cities = useMemo(() => {
     const merged = [...PK_CITIES, ...extraCities];
     const seen = new Set<string>();
@@ -99,7 +89,14 @@ export default function CitySelect({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return cities;
-    return cities.filter((c) => c.toLowerCase().includes(q));
+    const starts: string[] = [];
+    const contains: string[] = [];
+    for (const c of cities) {
+      const lc = c.toLowerCase();
+      if (lc.startsWith(q)) starts.push(c);
+      else if (lc.includes(q)) contains.push(c);
+    }
+    return [...starts, ...contains];
   }, [cities, query]);
 
   /** The full list is ~900 towns — render a slice so mobile stays smooth. */
@@ -128,6 +125,10 @@ export default function CitySelect({
   }, []);
 
   const closePicker = useCallback(() => {
+    // Dismiss the mobile keyboard explicitly (iOS Safari keeps it open otherwise)
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     setOpen(false);
     setQuery('');
   }, []);
@@ -204,7 +205,7 @@ export default function CitySelect({
                   key={c}
                   type="button"
                   onClick={() => select(c)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
                     selected
                       ? 'bg-[#e94560] text-white border-[#e94560]'
                       : 'bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-[#e94560]/50'
@@ -217,7 +218,7 @@ export default function CitySelect({
           </div>
         </div>
       )}
-        {trimmedQuery && !exactMatch && (
+        {!loading && !error && trimmedQuery && !exactMatch && (
           <button
             type="button"
             role="option"
@@ -228,7 +229,7 @@ export default function CitySelect({
             Use &ldquo;{trimmedQuery}&rdquo;
           </button>
         )}
-        {visible.map((c) => {
+        {!loading && !error && visible.map((c) => {
           const selected = c.toLowerCase() === value.trim().toLowerCase();
           return (
             <button
@@ -247,12 +248,46 @@ export default function CitySelect({
             </button>
           );
         })}
-        {hiddenCount > 0 && (
+        {!loading && !error && hiddenCount > 0 && (
           <span className="block text-[11px] text-gray-400 italic text-center py-2 border-t border-gray-100 dark:border-gray-800 mt-1">
             +{hiddenCount} more — type city name to filter
           </span>
         )}
-        {filtered.length === 0 && !trimmedQuery && (
+        {loading && (
+          <div className="flex items-center justify-center gap-2 py-6 text-xs font-medium text-gray-500 dark:text-gray-400" role="status">
+            <span className="h-3.5 w-3.5 rounded-full border-2 border-gray-300 border-t-[#e94560] animate-spin" aria-hidden="true" />
+            Loading cities…
+          </div>
+        )}
+        {!loading && error && (
+          <div className="py-5 px-3 text-center space-y-2" role="alert">
+            <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-3 py-2 rounded-lg text-xs font-bold bg-[#e94560] text-white cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+        {!loading && filtered.length === 0 && trimmedQuery && (
+          <div className="py-3 px-3 text-center space-y-2">
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              No city found matching &ldquo;{trimmedQuery}&rdquo;
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="text-xs font-bold text-gray-600 dark:text-gray-300 underline cursor-pointer"
+            >
+              Clear search
+            </button>
+          </div>
+        )}
+        {!loading && !error && filtered.length === 0 && !trimmedQuery && (
           <span className="block text-[11px] text-gray-400 italic text-center py-4">No cities</span>
         )}
     </div>
@@ -300,7 +335,7 @@ export default function CitySelect({
       {/* Hidden input keeps native required-validation working */}
       <input type="text" required={required} value={value} onChange={() => {}} tabIndex={-1} aria-hidden className="sr-only" />
 
-      {/* Mobile (<640px): Fixed-height sheet picker with fitHeight so search stays pinned at top */}
+      {/* Mobile (<640px): Fixed-height sheet picker fitted above keyboard */}
       {mounted && isMobile && (
         <Modal
           open={open}
@@ -311,33 +346,39 @@ export default function CitySelect({
           fitHeight
           restoreFocus={false}
         >
-          <div
-            className="flex flex-col flex-1 min-h-0"
-            style={mobileBodyMaxH ? { height: mobileBodyMaxH, maxHeight: mobileBodyMaxH } : { height: '72dvh', maxHeight: '72dvh' }}
-          >
-            <div className="shrink-0 border-b border-gray-100 dark:border-gray-800 px-3 py-2">
-              <div className="relative flex items-center rounded-xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      if (trimmedQuery) select(exactMatch ? cities.find((c) => c.toLowerCase() === trimmedQuery.toLowerCase()) || trimmedQuery : trimmedQuery);
-                    }
-                  }}
-                  placeholder="Type your city name (e.g. Lahore)…"
-                  aria-label="Search city"
-                  autoComplete="off"
-                  enterKeyHint="done"
-                  className="w-full bg-transparent py-2.5 pl-9 pr-3 text-base font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
-                />
-              </div>
+          <div className="shrink-0 border-b border-gray-100 dark:border-gray-800 px-3 py-2">
+            <div className="relative flex items-center rounded-xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+              <input
+                ref={searchRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (trimmedQuery) select(exactMatch ? cities.find((c) => c.toLowerCase() === trimmedQuery.toLowerCase()) || trimmedQuery : trimmedQuery);
+                  }
+                }}
+                placeholder="Type your city name (e.g. Lahore)…"
+                aria-label="Search city"
+                autoComplete="off"
+                enterKeyHint="done"
+                className="w-full bg-transparent py-2.5 pl-9 pr-9 text-base font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
-            {renderOptions(true)}
           </div>
+          {renderOptions(true)}
         </Modal>
       )}
 

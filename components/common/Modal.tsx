@@ -110,10 +110,11 @@ export function Modal({
   // vanishing instantly — the "smooth ghaib" feel, with no load/jank.
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
+  const [vvBox, setVvBox] = useState<{ top: number; height: number } | null>(null);
 
   useEffect(() => {
     if (open) {
-      setMounted(true);
+      queueMicrotask(() => setMounted(true));
       // Next frame: flip to visible so the browser transitions from the
       // initial (hidden) state. Double rAF guarantees the first paint happened.
       let r2 = 0;
@@ -126,10 +127,39 @@ export function Modal({
       };
     }
     // Closing: play the exit, then unmount after EXIT_MS.
-    setVisible(false);
+    queueMicrotask(() => setVisible(false));
     const t = setTimeout(() => setMounted(false), EXIT_MS);
     return () => clearTimeout(t);
   }, [open]);
+
+  // Keep mobile bottom sheets fitted to the visualViewport so they stay
+  // completely above the soft keyboard on iOS Safari & Android Chrome.
+  useEffect(() => {
+    if (!open || variant !== 'sheet') {
+      queueMicrotask(() => setVvBox(null));
+      return;
+    }
+    const sync = () => {
+      if (window.innerWidth >= 640) {
+        setVvBox(null);
+        return;
+      }
+      const vv = window.visualViewport;
+      setVvBox({
+        top: Math.max(0, Math.round(vv?.offsetTop ?? 0)),
+        height: Math.max(260, Math.round(vv?.height ?? window.innerHeight)),
+      });
+    };
+    sync();
+    window.visualViewport?.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [open, variant]);
 
   useBodyScrollLock(mounted);
 
@@ -226,6 +256,12 @@ export function Modal({
     opacity: visible ? 1 : isLightbox ? 1 : 0,
     transition: `transform ${motionDuration}ms ${motionEase}, opacity ${motionDuration}ms ${motionEase}`,
     willChange: 'transform, opacity',
+    ...(vvBox && isSheet && fitHeight
+      ? {
+          height: Math.max(240, Math.min(Math.round(vvBox.height * 0.85), vvBox.height - 16)),
+          maxHeight: Math.max(240, vvBox.height - 12),
+        }
+      : {}),
   };
 
   // Panel chrome.
@@ -268,6 +304,9 @@ export function Modal({
             : {
                 opacity: visible ? 1 : 0,
                 transition: `opacity ${motionDuration}ms ${motionEase}`,
+                ...(vvBox && isSheet
+                  ? { top: vvBox.top, height: vvBox.height, bottom: 'auto' }
+                  : {}),
               }
         }
         onClick={closeOnOverlay ? onClose : undefined}
