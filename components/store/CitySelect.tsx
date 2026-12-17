@@ -53,6 +53,7 @@ export default function CitySelect({
   const [query, setQuery] = useState('');
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [mobileBodyMaxH, setMobileBodyMaxH] = useState<number | null>(null);
   const [pos, setPos] = useState<DropdownPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -67,6 +68,22 @@ export default function CitySelect({
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
   }, []);
+
+  useEffect(() => {
+    if (!open || !isMobile) return;
+    const syncVv = () => {
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      // Reserve space for Modal drag handle + "Select City" header (~72px) + top gap
+      setMobileBodyMaxH(Math.max(220, Math.min(Math.round(vh * 0.78), vh - 90)));
+    };
+    syncVv();
+    window.visualViewport?.addEventListener('resize', syncVv);
+    window.addEventListener('resize', syncVv);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', syncVv);
+      window.removeEventListener('resize', syncVv);
+    };
+  }, [open, isMobile]);
 
   const cities = useMemo(() => {
     const merged = [...PK_CITIES, ...extraCities];
@@ -162,9 +179,20 @@ export default function CitySelect({
     : false;
 
   const renderOptions = (isSheet: boolean) => (
-    <>
+    <div
+      className={
+        isSheet
+          ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-1.5'
+          : 'overflow-y-auto overscroll-contain p-1.5'
+      }
+      style={
+        isSheet
+          ? { WebkitOverflowScrolling: 'touch' }
+          : { maxHeight: pos?.listMaxHeight ?? 240 }
+      }
+    >
       {isSheet && !trimmedQuery && (
-        <div className="px-3 pt-2.5 pb-2 border-b border-gray-100 dark:border-gray-800">
+        <div className="px-2 pt-1.5 pb-2.5 mb-1 border-b border-gray-100 dark:border-gray-800">
           <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">
             Popular Cities
           </span>
@@ -189,11 +217,6 @@ export default function CitySelect({
           </div>
         </div>
       )}
-
-      <div
-        className={isSheet ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain p-1.5' : 'overflow-y-auto overscroll-contain p-1.5'}
-        style={isSheet ? undefined : { maxHeight: pos?.listMaxHeight ?? 240 }}
-      >
         {trimmedQuery && !exactMatch && (
           <button
             type="button"
@@ -232,8 +255,7 @@ export default function CitySelect({
         {filtered.length === 0 && !trimmedQuery && (
           <span className="block text-[11px] text-gray-400 italic text-center py-4">No cities</span>
         )}
-      </div>
-    </>
+    </div>
   );
 
   return (
@@ -278,7 +300,7 @@ export default function CitySelect({
       {/* Hidden input keeps native required-validation working */}
       <input type="text" required={required} value={value} onChange={() => {}} tabIndex={-1} aria-hidden className="sr-only" />
 
-      {/* Mobile (<640px): Fixed-height sheet picker — search input stays pinned at top regardless of result count */}
+      {/* Mobile (<640px): Fixed-height sheet picker with fitHeight so search stays pinned at top */}
       {mounted && isMobile && (
         <Modal
           open={open}
@@ -286,8 +308,13 @@ export default function CitySelect({
           variant="sheet"
           title="Select City"
           ariaLabel="Select City"
+          fitHeight
+          restoreFocus={false}
         >
-          <div className="flex flex-col h-[76dvh] max-h-[76dvh]">
+          <div
+            className="flex flex-col flex-1 min-h-0"
+            style={mobileBodyMaxH ? { height: mobileBodyMaxH, maxHeight: mobileBodyMaxH } : { height: '72dvh', maxHeight: '72dvh' }}
+          >
             <div className="shrink-0 border-b border-gray-100 dark:border-gray-800 px-3 py-2">
               <div className="relative flex items-center rounded-xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
