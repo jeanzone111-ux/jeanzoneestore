@@ -8,33 +8,50 @@ interface ResilientImageProps extends Omit<ImageProps, 'src'> {
   fallbackSrc?: string;
 }
 
+function withCacheBuster(url: string): string {
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}_r=1`;
+}
+
 /**
- * Shared storefront `<Image>` wrapper with automatic `onError` fallback to the
- * raw origin URL when an edge-resized `/cdn-cgi/image/...` URL fails to decode.
+ * Shared storefront `<Image>` wrapper with 3-stage recovery:
+ * 1) `src` (edge-resized) -> 2) `fallbackSrc` (raw origin) -> 3) cache-busted retry.
  */
-export default function ResilientImage({
-  src,
-  fallbackSrc,
-  alt,
-  onError,
-  ...rest
-}: ResilientImageProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+const ResilientImage = React.forwardRef<HTMLImageElement, ResilientImageProps>(function ResilientImage(
+  { src, fallbackSrc, alt, onError, ...rest },
+  ref
+) {
+  const [state, setState] = useState<{ src: string; stage: 0 | 1 | 2 | 3 }>({ src, stage: 0 });
+  const stage = state.src === src ? state.stage : 0;
+
+  const hasFallback = Boolean(fallbackSrc && fallbackSrc !== src);
+  const rawBase = hasFallback && fallbackSrc ? fallbackSrc : src;
 
   const effectiveSrc =
-    failedSrc === src && fallbackSrc && fallbackSrc !== src ? fallbackSrc : src;
+    stage === 0 ? src : stage === 1 && hasFallback && fallbackSrc ? fallbackSrc : withCacheBuster(rawBase);
 
   return (
     <Image
+      ref={ref}
       {...rest}
       alt={alt}
       src={effectiveSrc}
       onError={(e) => {
-        if (fallbackSrc && fallbackSrc !== src && failedSrc !== src) {
-          setFailedSrc(src);
+        if (stage === 0) {
+          setState({ src, stage: hasFallback ? 1 : 2 });
+          return;
+        }
+        if (stage === 1) {
+          setState({ src, stage: 2 });
+          return;
+        }
+        if (stage === 2) {
+          setState({ src, stage: 3 });
         }
         onError?.(e);
       }}
     />
   );
-}
+});
+
+export default ResilientImage;

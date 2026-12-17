@@ -254,7 +254,7 @@ export default function CartCheckoutView({
                     </span>
                     <HelpTooltip
                       label="City help"
-                      text={'Shehar list mein nahi mila? Type karke "Use …" dabaein — order phir bhi place ho jayega.'}
+                      text={'City list mein nahi mila? Apne shehar ka naam type karein aur "Use …" par tap karein, ya nazdeeki bara shehar select karein.'}
                     />
                   </div>
                   <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Tap to select city…" />

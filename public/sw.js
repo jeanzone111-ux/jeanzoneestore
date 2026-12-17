@@ -16,10 +16,8 @@
  * Never touched: `/admin`, `/api`, non-GET, `?_rsc` payloads, HTML documents.
  */
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC = `static-${VERSION}`;
-const MEDIA = `media-${VERSION}`;
-const MAX_MEDIA = 120;
 
 const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -58,26 +56,14 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([STATIC, MEDIA]);
+      const keep = new Set([STATIC]);
       const names = await caches.keys();
-      // Also drops the legacy `pages-*` cache if an older build created one.
+      // Drops legacy `media-*` and `pages-*` caches so native HTTP/2 handles images directly.
       await Promise.all(names.filter((n) => !keep.has(n)).map((n) => caches.delete(n)));
       await self.clients.claim();
     })()
   );
 });
-
-/**
- * Trim a cache to `max` entries (oldest first). Throttled by the caller so a
- * page with many images never re-reads the whole key list on every write.
- */
-async function trimCache(name, max) {
-  const cache = await caches.open(name);
-  const keys = await cache.keys();
-  if (keys.length <= max) return;
-  const excess = keys.length - max;
-  await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
-}
 
 /**
  * Hashed build asset: cache-first (immutable by filename), with a 7-day ceiling
@@ -97,74 +83,6 @@ async function handleStatic(request) {
   const res = await fetch(request);
   if (res && res.ok) cache.put(request, res.clone());
   return res;
-}
-
-/**
- * Image: stale-while-revalidate with in-flight dedupe, freshness age cap and
- * throttled cache trimming. Repeat image requests hit Cache Storage only — no
- * redundant network fetch and no repeated full-cache trim on low-end devices.
- */
-const MEDIA_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const MEDIA_TRIM_EVERY_WRITES = 12;
-const MEDIA_TRIM_EVERY_MS = 60 * 1000;
-const inflightMedia = new Map();
-let mediaWritesSinceTrim = 0;
-let lastMediaTrimAt = 0;
-
-function responseAgeMs(res) {
-  const raw = res?.headers?.get('date') || res?.headers?.get('x-sw-cached-at') || '';
-  const parsed = Date.parse(raw);
-  return Number.isNaN(parsed) ? null : Date.now() - parsed;
-}
-
-function refreshMedia(request, cache) {
-  const existing = inflightMedia.get(request.url);
-  if (existing) return existing;
-
-  const job = fetch(request)
-    .then(async (res) => {
-      if (res && res.ok && res.type !== 'opaque') {
-        try {
-          await cache.put(request, res.clone());
-          mediaWritesSinceTrim += 1;
-          const now = Date.now();
-          if (
-            mediaWritesSinceTrim >= MEDIA_TRIM_EVERY_WRITES ||
-            now - lastMediaTrimAt >= MEDIA_TRIM_EVERY_MS
-          ) {
-            mediaWritesSinceTrim = 0;
-            lastMediaTrimAt = now;
-            await trimCache(MEDIA, MAX_MEDIA);
-          }
-        } catch {
-          // Cache quota / private-mode errors must never break the image load.
-        }
-      }
-      return res;
-    })
-    .catch(() => null)
-    .finally(() => {
-      inflightMedia.delete(request.url);
-    });
-
-  inflightMedia.set(request.url, job);
-  return job;
-}
-
-async function handleMedia(request) {
-  const cache = await caches.open(MEDIA);
-  const cached = await cache.match(request);
-  if (cached) {
-    const age = responseAgeMs(cached);
-    // Versioned media URLs stay cached until the explicit freshness cap.
-    if (age !== null && age < MEDIA_MAX_AGE_MS) return cached;
-    // Stale: serve instantly, refresh once in the background.
-    refreshMedia(request, cache).catch(() => {});
-    return cached;
-  }
-  const res = await refreshMedia(request, cache);
-  if (res) return res;
-  return new Response('', { status: 504, statusText: 'Offline' });
 }
 
 self.addEventListener('fetch', (event) => {
@@ -198,10 +116,5 @@ self.addEventListener('fetch', (event) => {
 
   if (sameOrigin && url.pathname.startsWith('/_next/static/')) {
     event.respondWith(handleStatic(request));
-    return;
-  }
-
-  if (request.destination === 'image') {
-    event.respondWith(handleMedia(request));
   }
 });

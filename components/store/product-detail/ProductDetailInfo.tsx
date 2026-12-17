@@ -91,7 +91,7 @@ export default function ProductDetailInfo({
               {product.category.name}
             </span>
           )}
-          <h1 className="text-2xl sm:text-2xl md:text-3xl lg:text-3xl font-heading font-medium tracking-tight text-gray-900 dark:text-white leading-snug break-words [text-wrap:balance]">
+          <h1 className="product-title-clean text-[17px] sm:text-xl md:text-2xl font-bold tracking-tight text-gray-900 dark:text-white leading-[1.35] break-words [text-wrap:balance]">
             {product.name}
           </h1>
 

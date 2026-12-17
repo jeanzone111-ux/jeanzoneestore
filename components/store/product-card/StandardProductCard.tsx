@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import Link from 'next/link';
 import { Product, StoreSettings } from '@/lib/types';
 import { ProductCardActions } from './ProductCardActions';
@@ -252,7 +252,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
           isLoaded={isImgLoaded}
         />
         {/* Primary image */}
-        <Image
+        <ResilientImage
           ref={primaryImgRef}
           src={activeImage}
           alt={product.name}
@@ -268,7 +268,7 @@ export const StandardProductCard: React.FC<StandardProductCardProps> = ({
 
         {/* Second image (hover/touch swap) */}
         {showSecond && mountSecondary && secondImage && (
-          <Image
+          <ResilientImage
             src={secondImage}
             alt={`${product.name} alternate`}
             fill

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import { StoreSettings } from '@/lib/types';
 import { ImageLoadingPlaceholder } from '@/components/common/ImageLoadingPlaceholder';
 
@@ -60,7 +60,7 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
         storeName={settings?.store_name}
         isLoaded={isLoaded}
       />
-      <Image
+      <ResilientImage
         ref={imgRef}
         src={activeImage}
         alt={productName}
@@ -78,7 +78,7 @@ export const ProductCardMedia: React.FC<ProductCardMediaProps> = ({
         onError={() => setIsLoaded(true)}
       />
       {showSecond && mountSecondary && secondImage && (
-        <Image
+        <ResilientImage
           src={secondImage}
           alt={`${productName} alternate`}
           fill

@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
     const customerId = (sp.get('customerId') || '').trim();
     const customerPhone = (sp.get('customerPhone') || '').trim();
     const customerName = (sp.get('customerName') || '').trim();
+    const couponFilter = (sp.get('coupon') || '').trim().toUpperCase();
+    const hasCouponFilter = Boolean(couponFilter);
 
     const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
     const limit = Math.min(200, Math.max(1, parseInt(sp.get('limit') || '50', 10) || 50));
@@ -97,6 +99,15 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // 3b. Coupon filter (new orders store discount_code; older orders embed
+    //     `Coupon Discount (CODE): -Rs. …` in notes)
+    if (hasCouponFilter) {
+      const safeCoupon = sanitizeFilterTerm(couponFilter);
+      if (safeCoupon) {
+        query = query.or(`discount_code.ilike.%${safeCoupon}%,notes.ilike.%${safeCoupon}%`);
+      }
+    }
+
     // 4. Global text search across order_number, customer, phone, tracking, courier, coupon & notes
     if (rawSearch) {
       const safe = sanitizeFilterTerm(rawSearch.replace(/^#/, ''));
@@ -117,8 +128,8 @@ export async function GET(req: NextRequest) {
         }
         query = query.or(orClauses.join(','));
       }
-    } else if (!hasCustomerFilter) {
-      // 5. Date window filter (only when neither global search nor customer filter is active)
+    } else if (!hasCustomerFilter && !hasCouponFilter) {
+      // 5. Date window filter (only when neither global search, coupon nor customer filter is active)
       const now = Date.now();
       const DAY = 86_400_000;
       if (timeRange === 'today') {
@@ -145,8 +156,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Apply range/pagination (global search defaults up to 200 matches per page)
-    const effectiveLimit = rawSearch || hasCustomerFilter ? Math.max(limit, 200) : limit;
-    const from = rawSearch || hasCustomerFilter ? 0 : (page - 1) * effectiveLimit;
+    const fullScan = Boolean(rawSearch) || hasCustomerFilter || hasCouponFilter;
+    const effectiveLimit = fullScan ? Math.max(limit, 200) : limit;
+    const from = fullScan ? 0 : (page - 1) * effectiveLimit;
     const to = from + effectiveLimit - 1;
     query = query.range(from, to);
 

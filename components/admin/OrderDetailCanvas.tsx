@@ -24,6 +24,8 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import LiveCourierBadge from './order-detail/LiveCourierBadge';
 import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
+import { extractCouponCodeFromNotes } from '@/lib/pricing/discounts';
+import Link from 'next/link';
 import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import ActionMenu from '@/components/admin/shared/ActionMenu';
@@ -582,12 +584,25 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                 <span>Subtotal</span>
                 <span>{formatPrice(order.subtotal ?? Math.max(0, (order.total || 0) - (order.shipping_amount || 0) + (order.discount_amount || 0)), settings.currency_symbol)}</span>
               </div>
-              {(order.discount_amount ?? 0) > 0 && (
-                <div className="flex justify-between py-1.5 text-[13px] text-emerald-600 dark:text-emerald-400">
-                  <span>Discount{order.discount_code ? ` (${order.discount_code})` : ''}</span>
-                  <span>−{formatPrice(order.discount_amount || 0, settings.currency_symbol)}</span>
-                </div>
-              )}
+              {(order.discount_amount ?? 0) > 0 && (() => {
+                const couponCode = (order.discount_code || extractCouponCodeFromNotes(order.notes) || '').trim().toUpperCase();
+                return (
+                  <div className="flex justify-between py-1.5 text-[13px] text-emerald-600 dark:text-emerald-400">
+                    {couponCode ? (
+                      <Link
+                        href={`/admin/orders?coupon=${encodeURIComponent(couponCode)}&timeRange=all`}
+                        className="font-bold underline decoration-dotted underline-offset-2 hover:text-emerald-800 dark:hover:text-emerald-200 transition-colors pressable"
+                        title={`View all orders using ${couponCode}`}
+                      >
+                        Discount ({couponCode})
+                      </Link>
+                    ) : (
+                      <span>Discount</span>
+                    )}
+                    <span>−{formatPrice(order.discount_amount || 0, settings.currency_symbol)}</span>
+                  </div>
+                );
+              })()}
               {(() => {
                 const recordedShipping = order.shipping_amount !== undefined ? Number(order.shipping_amount) : 0;
                 const calculatedDifference = Math.max(0, Math.round(((order.total || 0) - (order.subtotal || 0) + (order.discount_amount || 0)) * 100) / 100);

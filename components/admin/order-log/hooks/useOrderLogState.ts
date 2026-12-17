@@ -70,6 +70,7 @@ export function useOrderLogState({
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerFilter | null>(null);
+  const [selectedCoupon, setSelectedCoupon] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
   // Pagination
@@ -86,11 +87,11 @@ export function useOrderLogState({
   useEffect(() => {
     if (prevInitialOrdersRef.current === initialOrders) return;
     prevInitialOrdersRef.current = initialOrders;
-    if (!selectedCustomer && !searchQuery.trim() && dateFilter === initialDateFilter && statusFilter === 'all' && activeTab === 'all') {
+    if (!selectedCustomer && !selectedCoupon && !searchQuery.trim() && dateFilter === initialDateFilter && statusFilter === 'all' && activeTab === 'all') {
       setOrders(initialOrders);
       setTotalRows(initialTotalRows ?? initialOrders.length);
     }
-  }, [initialOrders, initialTotalRows, selectedCustomer, searchQuery, dateFilter, initialDateFilter, statusFilter, activeTab]);
+  }, [initialOrders, initialTotalRows, selectedCustomer, selectedCoupon, searchQuery, dateFilter, initialDateFilter, statusFilter, activeTab]);
 
   /**
    * Shared API fetch helper for Orders Log with abort + timeout + request-ID guard.
@@ -172,6 +173,7 @@ export function useOrderLogState({
     await fetchOrdersFromApi(
       {
         search: term,
+        coupon: selectedCoupon || undefined,
         tab,
         status: stFilter,
         limit: 200,
@@ -190,12 +192,64 @@ export function useOrderLogState({
         customerId: cust.id,
         customerPhone: cust.phone,
         customerName: cust.name,
+        coupon: selectedCoupon || undefined,
         tab,
         status: stFilter,
         limit: 200,
       },
       { errorMessage: 'Failed to load customer orders' }
     );
+  };
+
+  const fetchOrdersForCoupon = async (
+    coupon: string,
+    tab = activeTab,
+    stFilter = statusFilter
+  ) => {
+    const code = coupon.trim().toUpperCase();
+    if (!code) return;
+    await fetchOrdersFromApi(
+      {
+        coupon: code,
+        tab,
+        status: stFilter,
+        limit: 200,
+      },
+      { errorMessage: 'Failed to load coupon orders' }
+    );
+  };
+
+  const clearCouponFilter = () => {
+    abortControllerRef.current?.abort();
+    setSelectedCoupon(null);
+    setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('coupon');
+      params.delete('page');
+      const newQs = params.toString();
+      const newUrl = window.location.pathname + (newQs ? '?' + newQs : '');
+      window.history.replaceState(null, '', newUrl);
+      try {
+        const savedRaw = sessionStorage.getItem(ORDERS_FILTER_STORAGE_KEY);
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw);
+          delete saved.selectedCoupon;
+          saved.currentPage = 1;
+          sessionStorage.setItem(ORDERS_FILTER_STORAGE_KEY, JSON.stringify(saved));
+        }
+        sessionStorage.setItem('admin_orders_return_url', newUrl);
+      } catch {}
+    }
+    if (searchQuery.trim()) {
+      fetchOrdersFromApi(
+        { search: searchQuery.trim(), tab: activeTab, status: statusFilter, limit: 200 },
+        { errorMessage: 'Failed to load orders' }
+      );
+    } else {
+      fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
+    }
+    toast.success('Coupon filter cleared');
   };
 
   const clearCustomerFilter = () => {
@@ -238,6 +292,7 @@ export function useOrderLogState({
   const clearAllFilters = () => {
     abortControllerRef.current?.abort();
     setSelectedCustomer(null);
+    setSelectedCoupon(null);
     setSearchQuery('');
     setIsSearchExpanded(false);
     setStatusFilter('all');
@@ -266,7 +321,9 @@ export function useOrderLogState({
     if (!term) {
       // Only trigger refetch on search clear (not on initial mount)
       if (prevTerm) {
-        if (selectedCustomer) {
+        if (selectedCoupon) {
+          fetchOrdersForCoupon(selectedCoupon, activeTab, statusFilter);
+        } else if (selectedCustomer) {
           fetchOrdersForCustomer(selectedCustomer, activeTab, statusFilter);
         } else {
           fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
@@ -286,7 +343,7 @@ export function useOrderLogState({
     }, delayMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isInitialized, searchQuery, activeTab, statusFilter]);
+  }, [isInitialized, searchQuery, activeTab, statusFilter, selectedCoupon]);
 
   // Sync filters with URL search params and restore from sessionStorage on mount
   useEffect(() => {
@@ -305,6 +362,7 @@ export function useOrderLogState({
       params.has('customerId') ||
       params.has('customerPhone') ||
       params.has('customerName') ||
+      params.has('coupon') ||
       params.has('startDate') ||
       params.has('endDate') ||
       params.has('page');
@@ -351,6 +409,14 @@ export function useOrderLogState({
       } else {
         setSelectedCustomer(null);
       }
+
+      const couponParam = (params.get('coupon') || '').trim().toUpperCase();
+      if (couponParam) {
+        setSelectedCoupon(couponParam);
+        fetchOrdersForCoupon(couponParam);
+      } else {
+        setSelectedCoupon(null);
+      }
     } else {
       // Restore previously active filters from sessionStorage so back-navigation never loses filters
       try {
@@ -376,6 +442,10 @@ export function useOrderLogState({
           if (saved.selectedCustomer) {
             setSelectedCustomer(saved.selectedCustomer);
             fetchOrdersForCustomer(saved.selectedCustomer);
+          }
+          if (saved.selectedCoupon) {
+            setSelectedCoupon(saved.selectedCoupon);
+            fetchOrdersForCoupon(saved.selectedCoupon);
           }
           if (saved.currentPage && typeof saved.currentPage === 'number') {
             setCurrentPage(saved.currentPage);
@@ -409,6 +479,13 @@ export function useOrderLogState({
       } else {
         setSelectedCustomer(null);
       }
+      const couponParam = (p.get('coupon') || '').trim().toUpperCase();
+      if (couponParam) {
+        setSelectedCoupon(couponParam);
+        fetchOrdersForCoupon(couponParam);
+      } else {
+        setSelectedCoupon(null);
+      }
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -429,6 +506,7 @@ export function useOrderLogState({
         statusFilter,
         searchQuery,
         selectedCustomer,
+        selectedCoupon,
         currentPage,
         rowsPerPage,
       };
@@ -461,6 +539,9 @@ export function useOrderLogState({
     if (selectedCustomer?.name) {
       params.set('customerName', selectedCustomer.name);
     }
+    if (selectedCoupon) {
+      params.set('coupon', selectedCoupon);
+    }
     if (currentPage > 1) {
       params.set('page', String(currentPage));
     }
@@ -480,6 +561,7 @@ export function useOrderLogState({
     statusFilter,
     searchQuery,
     selectedCustomer,
+    selectedCoupon,
     currentPage,
     rowsPerPage,
   ]);
@@ -545,7 +627,7 @@ export function useOrderLogState({
 
   useEffect(() => {
     if (!isInitialized) return;
-    if (selectedCustomer || searchQuery.trim()) {
+    if (selectedCustomer || selectedCoupon || searchQuery.trim()) {
       isFirstFetch.current = false;
       return;
     }
@@ -572,16 +654,22 @@ export function useOrderLogState({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, statusFilter]);
 
+  useEffect(() => {
+    if (!isInitialized || !selectedCoupon || searchQuery.trim()) return;
+    fetchOrdersForCoupon(selectedCoupon, activeTab, statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, statusFilter]);
+
   const goToPage = (page: number) => {
     setCurrentPage(page);
-    if (selectedCustomer || searchQuery.trim()) return;
+    if (selectedCustomer || selectedCoupon || searchQuery.trim()) return;
     fetchOrdersByDate(dateFilter, customStartDate, customEndDate, page, rowsPerPage, activeTab, statusFilter);
   };
 
   const handleRowsPerPageChange = (newRpp: number) => {
     setRowsPerPage(newRpp);
     setCurrentPage(1);
-    if (selectedCustomer || searchQuery.trim()) return;
+    if (selectedCustomer || selectedCoupon || searchQuery.trim()) return;
     fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, newRpp, activeTab, statusFilter);
   };
 
@@ -664,6 +752,13 @@ export function useOrderLogState({
       if (!matchId && !matchPhone && !matchName) return false;
     }
 
+    if (selectedCoupon) {
+      const code = selectedCoupon.toUpperCase();
+      const dc = (o.discount_code || '').toUpperCase();
+      const notes = (o.notes || '').toUpperCase();
+      if (!dc.includes(code) && !notes.includes(code)) return false;
+    }
+
     if (activeTab === 'unfulfilled') {
       if (!isOrderUnfulfilled(o)) return false;
     } else if (activeTab === 'fulfilled') {
@@ -679,15 +774,25 @@ export function useOrderLogState({
 
     if (statusFilter !== 'all' && o.status !== statusFilter) return false;
 
+    const searchTerm = searchQuery.trim().toLowerCase();
+    const searchDigits = searchTerm.replace(/\D/g, '');
+    const orderPhoneDigits = (o.customer_phone || '').replace(/\D/g, '');
+    const orderNumberDigits = (o.order_number || '').replace(/[^0-9]/g, '');
     const matchesSearch =
-      !searchQuery.trim() ||
-      (o.order_number && o.order_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (o.customer_name && o.customer_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (o.customer_phone && o.customer_phone.toLowerCase().includes(searchQuery.toLowerCase()));
+      !searchTerm ||
+      (o.order_number && o.order_number.toLowerCase().includes(searchTerm)) ||
+      (o.customer_name && o.customer_name.toLowerCase().includes(searchTerm)) ||
+      (o.customer_phone && o.customer_phone.toLowerCase().includes(searchTerm)) ||
+      (searchDigits.length >= 3 && orderPhoneDigits.includes(searchDigits)) ||
+      (searchDigits.length >= 3 && orderNumberDigits.includes(searchDigits)) ||
+      (o.discount_code && o.discount_code.toLowerCase().includes(searchTerm)) ||
+      (o.notes && o.notes.toLowerCase().includes(searchTerm)) ||
+      (o.tracking_number && o.tracking_number.toLowerCase().includes(searchTerm)) ||
+      (o.courier_name && o.courier_name.toLowerCase().includes(searchTerm));
     if (!matchesSearch) return false;
 
-    // When customer filter, search query, or all-time filter is active, skip date-window filter
-    if (selectedCustomer || searchQuery.trim() || dateFilter === 'all') {
+    // When customer filter, coupon filter, search query, or all-time filter is active, skip date-window filter
+    if (selectedCustomer || selectedCoupon || searchQuery.trim() || dateFilter === 'all') {
       return true;
     }
 
@@ -768,6 +873,7 @@ export function useOrderLogState({
 
   const hasActiveFilter = Boolean(
     selectedCustomer ||
+    selectedCoupon ||
     searchQuery.trim() ||
     statusFilter !== 'all' ||
     activeTab !== 'all' ||
@@ -779,7 +885,14 @@ export function useOrderLogState({
     invalidateOrdersCache();
     if (searchQuery.trim()) {
       await fetchOrdersFromApi(
-        { search: searchQuery.trim(), tab: activeTab, status: statusFilter, limit: 200 },
+        { search: searchQuery.trim(), coupon: selectedCoupon || undefined, tab: activeTab, status: statusFilter, limit: 200 },
+        { silent: true, errorMessage: 'Failed to refresh orders' }
+      );
+      return;
+    }
+    if (selectedCoupon) {
+      await fetchOrdersFromApi(
+        { coupon: selectedCoupon, tab: activeTab, status: statusFilter, limit: 200 },
         { silent: true, errorMessage: 'Failed to refresh orders' }
       );
       return;
@@ -840,6 +953,8 @@ export function useOrderLogState({
     selectedCustomer,
     setSelectedCustomer,
     clearCustomerFilter,
+    selectedCoupon,
+    clearCouponFilter,
     clearAllFilters,
     hasActiveFilter,
     currentPage,

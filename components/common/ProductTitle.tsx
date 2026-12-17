@@ -27,7 +27,7 @@ export default function ProductTitle({
   const Tag = as;
   const clampClass = getSharedTitleClampClass(titleLineLimit ?? '2');
   return (
-    <Tag className={cn('product-title break-words', clampClass, className)} title={title}>
+    <Tag className={cn('product-title product-title-clean break-words', clampClass, className)} title={title}>
       {title}
     </Tag>
   );

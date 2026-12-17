@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import Link from 'next/link';
 import { useEmblaGallery } from '@/components/store/product-card/hooks/useEmblaGallery';
 import { Modal } from '@/components/common/Modal';
@@ -165,21 +165,15 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                   <div className="flex h-full w-full">
                     {images.map((img, i) => (
                       <div key={img.id || i} className="relative flex-[0_0_100%] min-w-0 w-full h-full select-none overflow-hidden">
-                      <Image
+                      <ResilientImage
                         src={getPresetImageUrl(img.url, 'card')}
+                        fallbackSrc={img.url}
                         alt={img.alt || product.name}
                         fill
                         unoptimized
                         sizes="(max-width: 640px) 100vw, 50vw"
                         className="z-[1] object-cover"
                         priority={i === 0}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (target.dataset.fbApplied !== '1' && img.url) {
-                            target.dataset.fbApplied = '1';
-                            target.src = img.url;
-                          }
-                        }}
                       />
                     </div>
                   ))}
@@ -231,20 +225,14 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                         i === activeIdx ? 'border-[#e94560]' : 'border-transparent hover:border-gray-400'
                       }`}
                     >
-                      <Image
+                      <ResilientImage
                         src={getPresetImageUrl(img.url, 'admin_thumb')}
+                        fallbackSrc={img.url}
                         alt={img.alt || `${product.name} thumbnail ${i + 1}`}
                         fill
                         unoptimized
                         sizes="48px"
                         className="object-cover"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (target.dataset.fbApplied !== '1' && img.url) {
-                            target.dataset.fbApplied = '1';
-                            target.src = img.url;
-                          }
-                        }}
                       />
                     </button>
                   ))}
@@ -266,7 +254,7 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                   onClick={requestClose}
                   className="block hover:text-[#e94560] transition-colors cursor-pointer"
                 >
-                  <h2 className="text-lg sm:text-xl md:text-2xl font-heading font-medium text-gray-900 dark:text-white leading-snug tracking-tight break-words [text-wrap:balance]">
+                  <h2 className="product-title-clean text-[16px] sm:text-lg md:text-xl font-bold text-gray-900 dark:text-white leading-[1.35] tracking-tight break-words [text-wrap:balance]">
                     {product.name}
                   </h2>
                 </Link>

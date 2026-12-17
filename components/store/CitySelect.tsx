@@ -191,8 +191,8 @@ export default function CitySelect({
       )}
 
       <div
-        className="overflow-y-auto overscroll-contain p-1.5"
-        style={isSheet ? { maxHeight: '52dvh' } : { maxHeight: pos?.listMaxHeight ?? 240 }}
+        className={isSheet ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain p-1.5' : 'overflow-y-auto overscroll-contain p-1.5'}
+        style={isSheet ? undefined : { maxHeight: pos?.listMaxHeight ?? 240 }}
       >
         {trimmedQuery && !exactMatch && (
           <button
@@ -278,7 +278,7 @@ export default function CitySelect({
       {/* Hidden input keeps native required-validation working */}
       <input type="text" required={required} value={value} onChange={() => {}} tabIndex={-1} aria-hidden className="sr-only" />
 
-      {/* Mobile (<640px): Native bottom sheet picker — never jumps up/down when keyboard opens */}
+      {/* Mobile (<640px): Fixed-height sheet picker — search input stays pinned at top regardless of result count */}
       {mounted && isMobile && (
         <Modal
           open={open}
@@ -287,28 +287,30 @@ export default function CitySelect({
           title="Select City"
           ariaLabel="Select City"
         >
-          <div className="border-b border-gray-100 dark:border-gray-800 px-3 py-2">
-            <div className="relative flex items-center rounded-xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (trimmedQuery) select(exactMatch ? cities.find((c) => c.toLowerCase() === trimmedQuery.toLowerCase()) || trimmedQuery : trimmedQuery);
-                  }
-                }}
-                placeholder="Type your city name (e.g. Lahore)…"
-                aria-label="Search city"
-                autoComplete="off"
-                enterKeyHint="done"
-                className="w-full bg-transparent py-2.5 pl-9 pr-3 text-base font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
-              />
+          <div className="flex flex-col h-[76dvh] max-h-[76dvh]">
+            <div className="shrink-0 border-b border-gray-100 dark:border-gray-800 px-3 py-2">
+              <div className="relative flex items-center rounded-xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (trimmedQuery) select(exactMatch ? cities.find((c) => c.toLowerCase() === trimmedQuery.toLowerCase()) || trimmedQuery : trimmedQuery);
+                    }
+                  }}
+                  placeholder="Type your city name (e.g. Lahore)…"
+                  aria-label="Search city"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  className="w-full bg-transparent py-2.5 pl-9 pr-3 text-base font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+                />
+              </div>
             </div>
+            {renderOptions(true)}
           </div>
-          {renderOptions(true)}
         </Modal>
       )}
 

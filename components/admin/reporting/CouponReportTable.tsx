@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { CouponUsageRow } from './types';
 
@@ -73,11 +74,23 @@ export default function CouponReportTable({
               {rows.map(row => (
                 <tr key={row.code} className="hover:bg-gray-50/40 dark:hover:bg-white/2 transition-colors">
                   <td className="py-2.5 pr-3">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-black tracking-wider">
+                    <Link
+                      href={`/admin/orders?coupon=${encodeURIComponent(row.code)}&timeRange=all`}
+                      className="inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-black tracking-wider hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors pressable"
+                      title={`View all orders using ${row.code}`}
+                    >
                       {row.code}
-                    </span>
+                    </Link>
                   </td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums font-black text-gray-900 dark:text-white">{row.orders}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums font-black text-gray-900 dark:text-white">
+                    <Link
+                      href={`/admin/orders?coupon=${encodeURIComponent(row.code)}&timeRange=all`}
+                      className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors pressable"
+                      title={`View all orders using ${row.code}`}
+                    >
+                      {row.orders}
+                    </Link>
+                  </td>
                   <td className="py-2.5 pr-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{formatPrice(row.couponDiscount, currencySymbol)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums text-amber-600 dark:text-amber-400">{formatPrice(row.volumeDiscount, currencySymbol)}</td>
                   <td className="py-2.5 pr-3 text-right tabular-nums font-black">{formatPrice(row.totalDiscount, currencySymbol)}</td>

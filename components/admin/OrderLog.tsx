@@ -128,6 +128,17 @@ export default function OrderLog({
                 Customer: {o.selectedCustomer.name || o.selectedCustomer.phone}
               </span>
             )}
+            {o.selectedCoupon && (
+              <button
+                type="button"
+                onClick={o.clearCouponFilter}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 pressable cursor-pointer"
+                title="Remove coupon filter"
+              >
+                Coupon: {o.selectedCoupon}
+                <span aria-hidden className="text-[10px] font-black opacity-70">✕</span>
+              </button>
+            )}
             {o.dateFilter && o.dateFilter !== 'today' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
                 Date: {o.dateFilter === 'last7' ? 'Last 7 Days' : o.dateFilter === 'last30' ? 'Last 30 Days' : o.dateFilter === 'custom' && o.customStartDate && o.customEndDate ? `${o.customStartDate} → ${o.customEndDate}` : o.dateFilter}
@@ -333,7 +344,7 @@ export default function OrderLog({
             <AdminSearchInput
               value={o.searchQuery}
               onChange={o.setSearchQuery}
-              placeholder="Search by order no, customer or phone..."
+              placeholder="Search by order no, customer, phone, coupon or notes..."
               className="flex-1 w-full"
             />
           </div>

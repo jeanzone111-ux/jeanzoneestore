@@ -286,9 +286,17 @@ export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps
     body:not(.admin-shell) :is(p, span, a, input, select, textarea, button, td, th, li, div, .font-body):not(footer *):not(header *):not(.hero-banner *):not([class*="hero-banner"] *) {
       font-family: var(--font-body) !important;
     }
-    body:not(.admin-shell) :is(h1, h2, h3, h4, h5, h6, .font-heading, [class*="font-heading"]):not(footer *):not(header *):not(.hero-banner *):not([class*="hero-banner"] *) {
+    body:not(.admin-shell) :is(h1, h2, h3, h4, h5, h6, .font-heading, [class*="font-heading"]):not(footer *):not(header *):not(.hero-banner *):not([class*="hero-banner"] *):not(.product-title-clean) {
       font-family: var(--font-heading) !important;
       color: var(--color-text-heading) !important;
+    }
+    body:not(.admin-shell) .product-title-clean {
+      font-family: var(--font-body) !important;
+      color: var(--color-text-heading) !important;
+      text-transform: none !important;
+    }
+    html.dark body:not(.admin-shell) .product-title-clean {
+      color: #ffffff !important;
     }
 
     /* Button and CTA corner-radius overrides (Storefront only - Admin is protected) */
