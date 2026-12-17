@@ -129,7 +129,7 @@ export const getOptimizedImageUrl = (url: string, width: number, quality = 80): 
     try {
       const original = new URL(url);
       if (isOwnMediaHost(original.hostname) && !original.pathname.startsWith('/cdn-cgi/image/')) {
-        const options = `width=${Math.max(1, Math.round(width))},quality=${Math.max(1, Math.min(100, Math.round(quality)))},format=auto`;
+        const options = `width=${Math.max(1, Math.round(width))},quality=${Math.max(1, Math.min(100, Math.round(quality)))},format=webp`;
         return `${original.origin}/cdn-cgi/image/${options}${original.pathname}`;
       }
     } catch {

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import { Package, Minus, Plus, Trash2 } from '@/components/common/Icons';
 import { CartItem, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
@@ -20,7 +20,8 @@ interface CartItemCardProps {
 }
 
 export default function CartItemCard({ item, compact = false, settings, removeItem, updateQuantity }: CartItemCardProps) {
-  const img = getPresetImageUrl(getItemImageUrl(item) || '', 'micro');
+  const rawImg = getItemImageUrl(item) || '';
+  const img = getPresetImageUrl(rawImg, 'micro');
   const parts: string[] = [];
   if (item.selected_variant?.color) parts.push(item.selected_variant.color);
   if (item.selected_variant?.size) parts.push(item.selected_variant.size);
@@ -39,7 +40,7 @@ export default function CartItemCard({ item, compact = false, settings, removeIt
       <div className="relative flex-shrink-0">
         <div className={`overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0f0f1b] relative w-16 shadow-sm ${getSharedAspectClass(settings?.image_aspect_ratio)}`}>
           {img ? (
-            <Image src={img} alt={item.product.name} fill sizes="80px" className="object-cover" unoptimized />
+            <ResilientImage src={img} fallbackSrc={rawImg} alt={item.product.name} fill sizes="80px" className="object-cover" unoptimized />
           ) : (
             <div className="flex h-full w-full items-center justify-center"><Package className="h-6 w-6 text-gray-300" /></div>
           )}
@@ -57,8 +58,8 @@ export default function CartItemCard({ item, compact = false, settings, removeIt
           <ProductTitle
             title={item.product.name}
             titleLineLimit={settings.title_line_limit}
-            as="h3"
-            className="min-w-0 flex-1 font-bold text-gray-900 dark:text-white text-[13px] leading-[1.35]"
+            as="div"
+            className="min-w-0 flex-1 font-semibold text-gray-900 dark:text-white text-xs sm:text-[13px] leading-[1.35]"
           />
           {compact && (
             <p className="text-sm font-black text-gray-900 dark:text-white shrink-0">

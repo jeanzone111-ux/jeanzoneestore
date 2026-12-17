@@ -192,26 +192,26 @@ export default function CartCheckoutView({
               </div>
 
               {/* Name grid */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
-                  <label htmlFor="checkout-first-name" className="field-label">
+                  <label htmlFor="checkout-first-name" className="field-label flex items-center min-h-[20px]">
                     First Name<span className="text-red-500 ml-0.5">*</span>
                   </label>
                   <input
                     id="checkout-first-name"
-                    type="text" required placeholder="Ali" autoComplete="given-name"
+                    type="text" required placeholder="e.g. Ali" autoComplete="given-name"
                     value={firstName} onChange={e => setFirstName(e.target.value)}
                     className="field-input"
                   />
                 </div>
                 <div>
-                  <label htmlFor="checkout-last-name" className="field-label">
+                  <label htmlFor="checkout-last-name" className="field-label flex items-center min-h-[20px]">
                     Last Name
                     <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
                   </label>
                   <input
                     id="checkout-last-name"
-                    type="text" placeholder="Hassan" autoComplete="family-name"
+                    type="text" placeholder="e.g. Hassan" autoComplete="family-name"
                     value={lastName} onChange={e => setLastName(e.target.value)}
                     className="field-input"
                   />
@@ -221,11 +221,11 @@ export default function CartCheckoutView({
               {/* Address */}
               <div>
                 <label htmlFor="checkout-address" className="field-label">
-                  Address<span className="text-red-500 ml-0.5">*</span>
+                  Complete Address<span className="text-red-500 ml-0.5">*</span>
                 </label>
                 <input
                   id="checkout-address"
-                  type="text" required placeholder="Street address, house number" autoComplete="address-line1"
+                  type="text" required placeholder="House/Flat no, Street, Block/Sector, Landmark" autoComplete="address-line1"
                   value={address} onChange={e => setAddress(e.target.value)}
                   className="field-input"
                 />
@@ -234,22 +234,22 @@ export default function CartCheckoutView({
               {/* Address Line 2 */}
               <div>
                 <label htmlFor="checkout-apartment" className="field-label">
-                  Address Line 2
+                  Apartment / Near Landmark
                   <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
                 </label>
                 <input
                   id="checkout-apartment"
-                  type="text" placeholder="Apartment, suite, floor" autoComplete="address-line2"
+                  type="text" placeholder="Floor, suite, or nearby landmark" autoComplete="address-line2"
                   value={apartment} onChange={e => setApartment(e.target.value)}
                   className="field-input"
                 />
               </div>
 
               {/* City + Postal */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 items-start">
                 <div>
-                  <div className="flex items-center justify-between gap-1" style={{ marginBottom: 6 }}>
-                    <span className="field-label" style={{ marginBottom: 0 }}>
+                  <div className="flex items-center justify-between gap-1 min-h-[20px] mb-1.5">
+                    <span className="field-label !mb-0">
                       City<span className="text-red-500 ml-0.5">*</span>
                     </span>
                     <HelpTooltip
@@ -257,16 +257,16 @@ export default function CartCheckoutView({
                       text={'Shehar list mein nahi mila? Type karke "Use …" dabaein — order phir bhi place ho jayega.'}
                     />
                   </div>
-                  <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Select city…" />
+                  <CitySelect value={city} onChange={setCity} extraCities={zoneCities} required placeholder="Tap to select city…" />
                 </div>
                 <div>
-                  <label htmlFor="checkout-postal" className="field-label">
+                  <label htmlFor="checkout-postal" className="field-label flex items-center min-h-[20px]">
                     Postal Code
                     <span className="ml-1 font-medium normal-case tracking-normal text-[10px] text-gray-400">(Optional)</span>
                   </label>
                   <input
                     id="checkout-postal"
-                    type="text" placeholder="75500" autoComplete="postal-code" inputMode="numeric"
+                    type="text" placeholder="e.g. 54000" autoComplete="postal-code" inputMode="numeric"
                     value={postalCode} onChange={e => setPostalCode(e.target.value)}
                     className="field-input"
                   />

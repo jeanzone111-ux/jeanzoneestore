@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import { ChevronLeft, ChevronRight, ZoomIn, X } from '@/components/common/Icons';
 import { StoreSettings, Product, ProductVariant } from '@/lib/types';
 import { getSharedAspectClass } from '@/lib/utils/styles';
@@ -95,8 +95,9 @@ export default function ProductDetailGallery({
                   storeName={settings?.store_name}
                   isLoaded={Boolean(loadedSlides[i])}
                 />
-                <Image
+                <ResilientImage
                   src={getPresetImageUrl(img.url, 'zoom')}
+                  fallbackSrc={img.url}
                   alt={img.alt || product.name}
                   fill
                   unoptimized
@@ -190,8 +191,9 @@ export default function ProductDetailGallery({
                 : 'border-gray-200 dark:border-gray-800 hover:border-gray-400'
               }`}
             >
-              <Image
+              <ResilientImage
                 src={getPresetImageUrl(img.url, 'admin_thumb')}
+                fallbackSrc={img.url}
                 alt={img.alt || `${product.name} thumbnail ${i + 1}`}
                 fill
                 unoptimized

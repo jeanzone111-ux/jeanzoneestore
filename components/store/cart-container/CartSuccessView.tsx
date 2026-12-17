@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import ResilientImage from '@/components/common/ResilientImage';
 import {
   Package,
   CheckCircle2,
@@ -262,10 +262,8 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
 
               <div className="divide-y divide-gray-100 dark:divide-gray-800/80">
                 {placedOrder.items.map((item) => {
-                  const img = getPresetImageUrl(
-                    getItemImageUrl(item) || '',
-                    'card'
-                  );
+                  const rawImg = getItemImageUrl(item) || '';
+                  const img = getPresetImageUrl(rawImg, 'card');
                   const parts: string[] = [];
                   if (item.selected_variant?.color) parts.push(item.selected_variant.color);
                   if (item.selected_variant?.size) parts.push(item.selected_variant.size);
@@ -282,7 +280,7 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                           )}`}
                         >
                           {img ? (
-                            <Image src={img} alt={item.product.name} fill className="object-cover" unoptimized sizes="64px" />
+                            <ResilientImage src={img} fallbackSrc={rawImg} alt={item.product.name} fill className="object-cover" unoptimized sizes="64px" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
                               <Package className="h-5 w-5 text-gray-300 dark:text-gray-600" />
@@ -294,8 +292,8 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                           <ProductTitle
                             title={item.product.name}
                             titleLineLimit={settings.title_line_limit}
-                            as="h3"
-                            className="text-[13px] font-bold text-gray-900 dark:text-white leading-[1.35]"
+                            as="div"
+                            className="text-xs sm:text-[13px] font-semibold text-gray-900 dark:text-white leading-[1.35]"
                           />
                           {variantStr && (
                             <span className="inline-block mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-md">

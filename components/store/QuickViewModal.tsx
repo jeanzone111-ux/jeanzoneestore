@@ -173,6 +173,13 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                         sizes="(max-width: 640px) 100vw, 50vw"
                         className="z-[1] object-cover"
                         priority={i === 0}
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (target.dataset.fbApplied !== '1' && img.url) {
+                            target.dataset.fbApplied = '1';
+                            target.src = img.url;
+                          }
+                        }}
                       />
                     </div>
                   ))}
@@ -231,6 +238,13 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                         unoptimized
                         sizes="48px"
                         className="object-cover"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (target.dataset.fbApplied !== '1' && img.url) {
+                            target.dataset.fbApplied = '1';
+                            target.src = img.url;
+                          }
+                        }}
                       />
                     </button>
                   ))}

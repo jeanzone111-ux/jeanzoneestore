@@ -142,8 +142,8 @@ export function AccountOrdersList({ orders }: AccountOrdersListProps) {
                                 <ProductTitle
                                   title={item.product.name}
                                   titleLineLimit={settings?.title_line_limit}
-                                  as="h5"
-                                  className="font-bold text-gray-900 dark:text-white text-[12px] leading-[1.35]"
+                                  as="div"
+                                  className="font-semibold text-gray-900 dark:text-white text-xs leading-[1.35]"
                                 />
                                 {variantDetails.summary && (
                                   <p className="text-[10px] text-gray-400 font-semibold mt-0.5">{variantDetails.summary}</p>
