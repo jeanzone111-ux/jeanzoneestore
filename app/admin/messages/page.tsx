@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Mail, Trash2, Check } from '@/components/common/Icons';
+import { Mail, Trash2, Check, Loader2 } from '@/components/common/Icons';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import {
@@ -19,6 +20,7 @@ export default function AdminMessagesPage() {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const { isBusy, isPending, run } = useSingleFlightAction();
 
   const load = async (silent = false) => {
     try {
@@ -48,25 +50,29 @@ export default function AdminMessagesPage() {
 
   const markRead = async (m: ContactMessage) => {
     if (m.status === 'read') return;
-    try {
-      await setContactMessageStatus(m.id, 'read');
-      setMessages(prev => prev.map(x => x.id === m.id ? { ...x, status: 'read' } : x));
-    } catch { toast.error('Failed to update.'); }
+    await run(`read:${m.id}`, async () => {
+      try {
+        await setContactMessageStatus(m.id, 'read');
+        setMessages(prev => prev.map(x => x.id === m.id ? { ...x, status: 'read' } : x));
+      } catch { toast.error('Failed to update.'); }
+    });
   };
 
   const remove = async (m: ContactMessage) => {
-    const ok = await confirm({
-      title: 'Delete message?',
-      message: `Delete the message from ${m.name}? This cannot be undone from here.`,
-      confirmText: 'Delete',
-      variant: 'danger',
+    await run(`delete:${m.id}`, async () => {
+      const ok = await confirm({
+        title: 'Delete message?',
+        message: `Delete the message from ${m.name}? This cannot be undone from here.`,
+        confirmText: 'Delete',
+        variant: 'danger',
+      });
+      if (!ok) return;
+      try {
+        await deleteContactMessage(m.id);
+        setMessages(prev => prev.filter(x => x.id !== m.id));
+        toast.success('Message deleted.');
+      } catch { toast.error('Failed to delete.'); }
     });
-    if (!ok) return;
-    try {
-      await deleteContactMessage(m.id);
-      setMessages(prev => prev.filter(x => x.id !== m.id));
-      toast.success('Message deleted.');
-    } catch { toast.error('Failed to delete.'); }
   };
 
   const unreadCount = messages.filter(m => m.status === 'new').length;
@@ -120,19 +126,23 @@ export default function AdminMessagesPage() {
                     <button
                       type="button"
                       onClick={() => markRead(m)}
+                      disabled={isBusy}
+                      aria-busy={isPending(`read:${m.id}`) || undefined}
                       title="Mark as read"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-500 hover:text-emerald-500 transition-all cursor-pointer"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-500 hover:text-emerald-500 transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Check className="h-4 w-4" />
+                      {isPending(`read:${m.id}`) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => remove(m)}
+                    disabled={isBusy}
+                    aria-busy={isPending(`delete:${m.id}`) || undefined}
                     title="Delete"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-500 hover:text-red-500 transition-all cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-500 hover:text-red-500 transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {isPending(`delete:${m.id}`) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                   </button>
                 </div>
               </div>

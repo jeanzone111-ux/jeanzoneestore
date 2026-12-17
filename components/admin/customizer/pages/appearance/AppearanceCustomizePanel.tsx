@@ -3,10 +3,11 @@
 import React, { useRef, useState } from 'react';
 import { StoreSettings, ThemeConfig } from '@/lib/types';
 import { THEME_PRESETS, GOOGLE_FONTS } from '@/lib/theme-presets';
-import { RefreshCw, Download, Upload } from '@/components/common/Icons';
+import { RefreshCw, Loader2, Download, Upload } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { AppearanceColorTokensTab } from './AppearanceColorTokensTab';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface AppearanceCustomizePanelProps {
   settings: StoreSettings;
@@ -16,7 +17,8 @@ interface AppearanceCustomizePanelProps {
 export function AppearanceCustomizePanel({ settings, onUpdateSettings }: AppearanceCustomizePanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeCustomizeTab, setActiveCustomizeTab] = useState<'colors' | 'fonts' | 'elements'>('colors');
-  const [resettingPreset, setResettingPreset] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const resettingPreset = isPending('reset-preset');
   const { confirm } = useConfirm();
 
   const activePresetId = settings.theme_preset || 'classic_white';
@@ -46,29 +48,24 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
   };
 
   // Reset to default active preset values
-  const handleResetPreset = async () => {
-    if (resettingPreset) return;
-    const confirmed = await confirm({
-      title: 'Reset Theme',
-      message: `Reset theme variables back to standard "${defaultPreset.name}" configuration?`,
-      variant: 'warning',
-      confirmText: 'Reset'
+  const handleResetPreset = () => {
+    void run('reset-preset', async () => {
+      const confirmed = await confirm({
+        title: 'Reset Theme',
+        message: `Reset theme variables back to standard "${defaultPreset.name}" configuration?`,
+        variant: 'warning',
+        confirmText: 'Reset'
+      });
+      if (!confirmed) return;
+      onUpdateSettings({
+        theme_config: defaultPreset.config,
+        header_top_bar_bg: defaultPreset.header_top_bar_bg ?? defaultPreset.config.colors.headerTopBarBg ?? defaultPreset.config.colors.primary,
+        header_top_bar_text_color: defaultPreset.header_top_bar_text_color ?? defaultPreset.config.colors.headerTopBarTextColor ?? '#FFFFFF',
+        footer_bg: defaultPreset.footer_bg ?? defaultPreset.config.colors.footerBg ?? (defaultPreset.config.colors.background === '#0E0E10' || defaultPreset.config.colors.background === '#0B1120' || defaultPreset.config.colors.background === '#121212' ? defaultPreset.config.colors.surface : '#FFFFFF'),
+        footer_text_color: defaultPreset.footer_text_color ?? defaultPreset.config.colors.footerTextColor ?? defaultPreset.config.colors.textSecondary,
+      });
+      toast.success(`Reset back to default "${defaultPreset.name}" settings.`);
     });
-    if (confirmed) {
-      setResettingPreset(true);
-      try {
-        onUpdateSettings({
-          theme_config: defaultPreset.config,
-          header_top_bar_bg: defaultPreset.header_top_bar_bg ?? defaultPreset.config.colors.headerTopBarBg ?? defaultPreset.config.colors.primary,
-          header_top_bar_text_color: defaultPreset.header_top_bar_text_color ?? defaultPreset.config.colors.headerTopBarTextColor ?? '#FFFFFF',
-          footer_bg: defaultPreset.footer_bg ?? defaultPreset.config.colors.footerBg ?? (defaultPreset.config.colors.background === '#0E0E10' || defaultPreset.config.colors.background === '#0B1120' || defaultPreset.config.colors.background === '#121212' ? defaultPreset.config.colors.surface : '#FFFFFF'),
-          footer_text_color: defaultPreset.footer_text_color ?? defaultPreset.config.colors.footerTextColor ?? defaultPreset.config.colors.textSecondary,
-        });
-        toast.success(`Reset back to default "${defaultPreset.name}" settings.`);
-      } finally {
-        setResettingPreset(false);
-      }
-    }
   };
 
   // Export current config as JSON file
@@ -134,7 +131,8 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
           <button
             key={tab.id}
             onClick={() => setActiveCustomizeTab(tab.id)}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+            disabled={isBusy}
+            className={`flex-1 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
               activeCustomizeTab === tab.id
                 ? 'bg-[#e94560] text-white shadow-sm'
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-white'
@@ -310,20 +308,23 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
       {/* Preset Action Controllers */}
       <div className="border-t border-gray-150 dark:border-gray-850 pt-5 space-y-3">
         <button
+          type="button"
           onClick={handleResetPreset}
-          disabled={resettingPreset}
+          disabled={isBusy}
           aria-busy={resettingPreset || undefined}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${resettingPreset ? 'animate-spin' : ''}`} />
+          {resettingPreset ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           {resettingPreset ? 'Resetting…' : 'Reset Preset Defaults'}
         </button>
 
         <div className="grid grid-cols-2 gap-2">
           {/* Export JSON */}
           <button
+            type="button"
             onClick={handleExportJSON}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer"
+            disabled={isBusy}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" />
             Export JSON
@@ -331,8 +332,10 @@ export function AppearanceCustomizePanel({ settings, onUpdateSettings }: Appeara
 
           {/* Import JSON */}
           <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer"
+            disabled={isBusy}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-extrabold uppercase tracking-wider rounded-xl transition-all active:scale-97 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Upload className="h-3.5 w-3.5" />
             Import JSON

@@ -6,6 +6,7 @@ import { THEME_PRESETS, ThemePreset } from '@/lib/theme-presets';
 import { Check } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface AppearancePresetsListProps {
   settings: StoreSettings;
@@ -16,6 +17,7 @@ interface AppearancePresetsListProps {
 export function AppearancePresetsList({ settings, onSelectPreset }: AppearancePresetsListProps) {
   const currentPresetId = settings.theme_preset || 'classic_white';
   const { confirm } = useConfirm();
+  const { isBusy, run } = useSingleFlightAction();
 
   return (
     <div className="space-y-4">
@@ -36,19 +38,23 @@ export function AppearancePresetsList({ settings, onSelectPreset }: AppearancePr
           return (
             <div
               key={preset.id}
-              onClick={async () => {
-                const confirmed = await confirm({
-                  title: 'Apply Preset',
-                  message: `Are you sure you want to apply the "${preset.name}" preset? This will overwrite your current customizations.`,
-                  variant: 'warning',
-                  confirmText: 'Apply',
+              aria-disabled={isBusy}
+              onClick={() => {
+                if (isBusy) return;
+                void run(`preset:${preset.id}`, async () => {
+                  const confirmed = await confirm({
+                    title: 'Apply Preset',
+                    message: `Are you sure you want to apply the "${preset.name}" preset? This will overwrite your current customizations.`,
+                    variant: 'warning',
+                    confirmText: 'Apply',
+                  });
+                  if (confirmed) {
+                    onSelectPreset(preset.id, preset.config, preset);
+                    toast.info(`Theme Preset "${preset.name}" applied in preview.`);
+                  }
                 });
-                if (confirmed) {
-                  onSelectPreset(preset.id, preset.config, preset);
-                  toast.info(`Theme Preset "${preset.name}" applied in preview.`);
-                }
               }}
-              className={`group relative p-3.5 border rounded-2xl transition-all duration-200 cursor-pointer select-none ${
+              className={`group relative p-3.5 border rounded-2xl transition-all duration-200 cursor-pointer select-none ${isBusy ? 'opacity-60 pointer-events-none' : ''} ${
                 isActive
                   ? 'border-[#e94560] bg-[#e94560]/5 dark:bg-[#e94560]/10 shadow-sm scale-102 ring-1 ring-[#e94560]/20'
                   : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] hover:border-gray-350 dark:hover:border-gray-700 hover:scale-101 hover:shadow-xs'

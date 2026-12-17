@@ -13,6 +13,7 @@ import {
   User,
   Sun,
   Moon,
+  Loader2,
 } from '@/components/common/Icons';
 import { NavSection } from './adminNavSections';
 import { SmartNavScrollbar } from './SmartNavScrollbar';
@@ -26,6 +27,7 @@ interface AdminDesktopSidebarProps {
   isItemActive: (href: string) => boolean;
   todayCounts: Record<string, number>;
   handleLogout: () => void;
+  isLoggingOut?: boolean;
   isCollapsed: boolean;
   toggleCollapse: () => void;
   onOpenCommandPalette: () => void;
@@ -41,6 +43,7 @@ export function AdminDesktopSidebar({
   isItemActive,
   todayCounts,
   handleLogout,
+  isLoggingOut = false,
   isCollapsed,
   toggleCollapse,
   onOpenCommandPalette,
@@ -352,11 +355,17 @@ export function AdminDesktopSidebar({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="h-10 w-10 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-white flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                disabled={isLoggingOut}
+                aria-busy={isLoggingOut || undefined}
+                className="h-10 w-10 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Sign Out"
                 aria-label="Sign Out"
               >
-                <LogOut className="h-4.5 w-4.5 text-white" />
+                {isLoggingOut ? (
+                  <Loader2 className="h-4.5 w-4.5 animate-spin text-white" />
+                ) : (
+                  <LogOut className="h-4.5 w-4.5 text-white" />
+                )}
               </button>
               <div className="absolute left-[78px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1.5 rounded-lg bg-rose-950/95 text-rose-200 text-xs font-bold whitespace-nowrap shadow-xl border border-rose-500/30 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                 Sign Out
@@ -390,10 +399,16 @@ export function AdminDesktopSidebar({
             <button
               type="button"
               onClick={handleLogout}
-              className="flex w-full items-center justify-center gap-2 h-10 px-3 rounded-xl text-xs font-bold text-white/90 bg-white/10 hover:bg-rose-500/25 hover:text-white border border-white/10 hover:border-rose-400/40 transition-all cursor-pointer active:scale-98 group"
+              disabled={isLoggingOut}
+              aria-busy={isLoggingOut || undefined}
+              className="flex w-full items-center justify-center gap-2 h-10 px-3 rounded-xl text-xs font-bold text-white/90 bg-white/10 hover:bg-rose-500/25 hover:text-white border border-white/10 hover:border-rose-400/40 transition-all cursor-pointer active:scale-98 group disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <LogOut className="h-4 w-4 text-white/70 group-hover:text-rose-200 transition-colors" />
-              <span>Sign Out of Console</span>
+              {isLoggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin text-white" />
+              ) : (
+                <LogOut className="h-4 w-4 text-white/70 group-hover:text-rose-200 transition-colors" />
+              )}
+              <span>{isLoggingOut ? 'Signing out...' : 'Sign Out of Console'}</span>
             </button>
           </>
         )}

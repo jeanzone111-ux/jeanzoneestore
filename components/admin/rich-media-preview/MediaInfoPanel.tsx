@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Copy, Download, Edit } from '@/components/common/Icons';
+import { Copy, Download, Edit, Loader2 } from '@/components/common/Icons';
 import { MediaItem } from './types';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface MediaInfoPanelProps {
   previewItem: MediaItem;
@@ -10,7 +11,7 @@ interface MediaInfoPanelProps {
   isMediaUsed: (item: MediaItem) => boolean;
   formatBytes: (bytes?: number) => string;
   handleCopyUrl: (url: string) => void;
-  handleDownloadMedia: (url: string, filename: string) => void;
+  handleDownloadMedia: (url: string, filename: string) => void | Promise<void>;
   onClose: () => void;
   onUpdateTags?: (item: MediaItem) => void;
 }
@@ -25,6 +26,8 @@ export default function MediaInfoPanel({
   onClose,
   onUpdateTags,
 }: MediaInfoPanelProps) {
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const downloading = isPending('download');
   return (
     <div className="space-y-4">
       <div className="p-3 bg-gray-50/50 dark:bg-gray-900/30 rounded-2xl border border-gray-100 dark:border-gray-800 space-y-2 text-xs">
@@ -66,7 +69,8 @@ export default function MediaInfoPanel({
         <button
           type="button"
           onClick={() => handleCopyUrl(previewItem.file_url)}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer min-h-[44px]"
+          disabled={isBusy}
+          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer active:scale-98 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Copy className="w-4 h-4" />
           Copy Image URL
@@ -75,8 +79,9 @@ export default function MediaInfoPanel({
         {mode === 'library' && onUpdateTags && !previewItem.id.startsWith('virtual-') && (
           <button
             type="button"
+            disabled={isBusy}
             onClick={() => { onClose(); onUpdateTags(previewItem); }}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer min-h-[44px]"
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer active:scale-98 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Edit className="w-4 h-4" />
             Edit ALT & Description Tags
@@ -85,11 +90,17 @@ export default function MediaInfoPanel({
 
         <button
           type="button"
-          onClick={() => handleDownloadMedia(previewItem.file_url, previewItem.original_filename)}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer min-h-[44px]"
+          disabled={isBusy}
+          aria-busy={downloading || undefined}
+          onClick={() => {
+            void run('download', async () => {
+              await handleDownloadMedia(previewItem.file_url, previewItem.original_filename);
+            });
+          }}
+          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer active:scale-98 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Download className="w-4 h-4" />
-          Download Media
+          {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          {downloading ? 'Downloading...' : 'Download Media'}
         </button>
       </div>
     </div>

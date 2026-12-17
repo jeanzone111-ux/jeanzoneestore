@@ -4,7 +4,7 @@ import React from 'react';
 import { ReviewWithProduct } from './types';
 import StarRating from '@/components/store/StarRating';
 import EmptyState from '@/components/common/EmptyState';
-import { Image, ZoomIn, Eye, Trash2 } from '@/components/common/Icons';
+import { Image, ZoomIn, Eye, Trash2, Loader2 } from '@/components/common/Icons';
 
 export interface ReviewPhotoItem {
   id: string;
@@ -23,6 +23,8 @@ interface ReviewMediaTabProps {
   onZoomImage: (url: string) => void;
   onOpenReview: (review: ReviewWithProduct) => void;
   onDeleteSinglePhoto: (reviewId: string, photoUrl: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function ReviewMediaTab({
@@ -30,6 +32,8 @@ export default function ReviewMediaTab({
   onZoomImage,
   onOpenReview,
   onDeleteSinglePhoto,
+  pendingKey = null,
+  isBusy = false,
 }: ReviewMediaTabProps) {
   if (allReviewPhotos.length === 0) {
     return (
@@ -82,7 +86,8 @@ export default function ReviewMediaTab({
                 <button
                   type="button"
                   onClick={() => onZoomImage(photo.url)}
-                  className="p-2 rounded-xl bg-white/90 text-gray-900 hover:bg-white hover:scale-105 transition-all shadow-md cursor-pointer"
+                  disabled={isBusy}
+                  className="p-2 rounded-xl bg-white/90 text-gray-900 hover:bg-white hover:scale-105 transition-all shadow-md cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Inspect / Zoom Photo"
                 >
                   <ZoomIn className="w-4 h-4" />
@@ -90,7 +95,8 @@ export default function ReviewMediaTab({
                 <button
                   type="button"
                   onClick={() => onOpenReview(photo.review)}
-                  className="p-2 rounded-xl bg-white/90 text-gray-900 hover:bg-white hover:scale-105 transition-all shadow-md cursor-pointer"
+                  disabled={isBusy}
+                  className="p-2 rounded-xl bg-white/90 text-gray-900 hover:bg-white hover:scale-105 transition-all shadow-md cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="View Review Details"
                 >
                   <Eye className="w-4 h-4" />
@@ -98,10 +104,12 @@ export default function ReviewMediaTab({
                 <button
                   type="button"
                   onClick={() => onDeleteSinglePhoto(photo.reviewId, photo.url)}
-                  className="p-2 rounded-xl bg-red-500 text-white hover:bg-red-600 hover:scale-105 transition-all shadow-md cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={pendingKey === `delete-photo:${photo.reviewId}:${photo.url}` || undefined}
+                  className="p-2 rounded-xl bg-red-500 text-white hover:bg-red-600 hover:scale-105 transition-all shadow-md cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Move Photo to Trash"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {pendingKey === `delete-photo:${photo.reviewId}:${photo.url}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                 </button>
               </div>
             </div>

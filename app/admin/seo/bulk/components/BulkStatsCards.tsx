@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Package, FolderOpen, Images } from '@/components/common/Icons';
+import { Package, FolderOpen, Images, Loader2 } from '@/components/common/Icons';
 
 interface Stats {
   products: { total: number; optimized: number };
@@ -12,6 +12,7 @@ interface Stats {
 interface BulkStatsCardsProps {
   stats: Stats;
   running: boolean;
+  activeType?: 'products' | 'categories' | 'media' | null;
   handleStartBulk: (type: 'products' | 'categories' | 'media') => void;
   getPercent: (optimized: number, total: number) => number;
 }
@@ -19,6 +20,7 @@ interface BulkStatsCardsProps {
 export default function BulkStatsCards({
   stats,
   running,
+  activeType = null,
   handleStartBulk,
   getPercent,
 }: BulkStatsCardsProps) {
@@ -55,11 +57,14 @@ export default function BulkStatsCards({
           />
         </div>
         <button
+          type="button"
           onClick={() => handleStartBulk('products')}
           disabled={running || stats.products.total - stats.products.optimized === 0}
-          className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all"
+          aria-busy={activeType === 'products' || undefined}
+          className="w-full py-2 inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all active:scale-95 disabled:cursor-not-allowed cursor-pointer"
         >
-          Optimize Products
+          {activeType === 'products' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {activeType === 'products' ? 'Optimizing Products...' : 'Optimize Products'}
         </button>
       </div>
 
@@ -90,11 +95,14 @@ export default function BulkStatsCards({
           />
         </div>
         <button
+          type="button"
           onClick={() => handleStartBulk('categories')}
           disabled={running || stats.categories.total - stats.categories.optimized === 0}
-          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all"
+          aria-busy={activeType === 'categories' || undefined}
+          className="w-full py-2 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all active:scale-95 disabled:cursor-not-allowed cursor-pointer"
         >
-          Optimize Categories
+          {activeType === 'categories' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {activeType === 'categories' ? 'Optimizing Categories...' : 'Optimize Categories'}
         </button>
       </div>
 
@@ -125,11 +133,14 @@ export default function BulkStatsCards({
           />
         </div>
         <button
+          type="button"
           onClick={() => handleStartBulk('media')}
           disabled={running || stats.media.total - stats.media.optimized === 0}
-          className="w-full py-2 bg-purple-600 hover:bg-purple-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all"
+          aria-busy={activeType === 'media' || undefined}
+          className="w-full py-2 inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white disabled:bg-gray-100 dark:disabled:bg-gray-850 disabled:text-gray-400 rounded-xl text-xs font-bold transition-all active:scale-95 disabled:cursor-not-allowed cursor-pointer"
         >
-          Run Media Analysis
+          {activeType === 'media' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {activeType === 'media' ? 'Analyzing Media...' : 'Run Media Analysis'}
         </button>
       </div>
     </div>

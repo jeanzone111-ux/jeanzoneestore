@@ -13,6 +13,9 @@ interface ShippingTabProps {
   shippingMethods: ShippingMethod[];
   paymentMethods: PaymentMethod[];
   loadingLists: boolean;
+  pendingKey?: string | null;
+  isBusy?: boolean;
+  isPending?: (key: string) => boolean;
   
   // Shipping States & Setters
   newShipName: string;
@@ -98,6 +101,9 @@ export default function ShippingTab({
   shippingMethods,
   paymentMethods,
   loadingLists,
+  pendingKey = null,
+  isBusy = false,
+  isPending,
   newShipName,
   setNewShipName,
   newShipCost,
@@ -167,9 +173,11 @@ export default function ShippingTab({
   const dragItem = useRef<string | null>(null);
   const dragOverItem = useRef<string | null>(null);
 
-  const handleDragStart = (id: string) => { dragItem.current = id; };
+  const checkPending = isPending ?? ((key: string) => pendingKey === key);
+  const handleDragStart = (id: string) => { if (!isBusy) dragItem.current = id; };
   const handleDragOver = (id: string) => { dragOverItem.current = id; };
   const handleDrop = (list: 'shipping' | 'payment') => {
+    if (isBusy) { dragItem.current = null; dragOverItem.current = null; return; }
     const items = list === 'shipping' ? shippingMethods : paymentMethods;
     const dragIdx = items.findIndex(m => m.id === dragItem.current);
     const dropIdx = items.findIndex(m => m.id === dragOverItem.current);
@@ -185,6 +193,7 @@ export default function ShippingTab({
   };
 
   const handleMove = (list: 'shipping' | 'payment', index: number, direction: 'up' | 'down') => {
+    if (isBusy) return;
     const items = list === 'shipping' ? shippingMethods : paymentMethods;
     const newIndex = direction === 'up' ? index - 1 : index + 1;
     if (newIndex < 0 || newIndex >= items.length) return;
@@ -216,6 +225,9 @@ export default function ShippingTab({
           setNewShipCost={setNewShipCost}
           newShipDays={newShipDays}
           setNewShipDays={setNewShipDays}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
+          isPending={checkPending}
           handleAddShipping={handleAddShipping}
           handleToggleShippingActive={handleToggleShippingActive}
           startEditShipping={startEditShipping}
@@ -245,6 +257,9 @@ export default function ShippingTab({
           setNewPayCode={setNewPayCode}
           newPayInstructions={newPayInstructions}
           setNewPayInstructions={setNewPayInstructions}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
+          isPending={checkPending}
           handleAddPayment={handleAddPayment}
           handleTogglePaymentActive={handleTogglePaymentActive}
           startEditPayment={startEditPayment}

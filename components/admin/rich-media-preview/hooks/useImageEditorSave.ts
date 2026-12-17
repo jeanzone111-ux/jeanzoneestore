@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { PixelCrop } from 'react-image-crop';
 import { toast } from 'sonner';
 import { MediaItem } from '../types';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface SaveEditedImageOptions {
   previewItem: MediaItem | null;
@@ -65,11 +65,11 @@ export function useImageEditorSave({
   completedCrop,
   imgRef,
 }: SaveEditedImageOptions) {
-  const [isSavingEdits, setIsSavingEdits] = useState(false);
+  const { isBusy: isSavingEdits, run } = useSingleFlightAction();
 
   const saveEditedImage = async (overwrite: boolean) => {
     if (!previewItem) return;
-    setIsSavingEdits(true);
+    await run('edit-save', async () => {
     let blobUrlToRevoke: string | null = null;
     
     try {
@@ -224,8 +224,8 @@ export function useImageEditorSave({
       if (blobUrlToRevoke) {
         URL.revokeObjectURL(blobUrlToRevoke);
       }
-      setIsSavingEdits(false);
     }
+    });
   };
 
   return { isSavingEdits, saveEditedImage };

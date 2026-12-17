@@ -3,7 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { StoreSettings } from '@/lib/types';
-import { ChevronLeft, Monitor, Tablet, Smartphone, Check, RefreshCw, ChevronDown, RotateCcw } from '@/components/common/Icons';
+import { ChevronLeft, Monitor, Tablet, Smartphone, Check, Loader2, ChevronDown, RotateCcw } from '@/components/common/Icons';
 import { CUSTOMIZER_PAGES, type CustomizerPage } from './types';
 
 interface CustomizerTopBarProps {
@@ -47,7 +47,8 @@ export function CustomizerTopBar({
       <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
         <button
           onClick={() => router.push('/admin/dashboard')}
-          className="flex items-center gap-1.5 text-white bg-[#252542] hover:bg-[#303055] active:scale-95 border border-white/20 px-2.5 sm:px-3 py-1.5 rounded-xl transition-all font-bold text-xs cursor-pointer select-none shrink-0 min-h-[38px] shadow-sm ring-1 ring-white/10"
+          disabled={isPending}
+          className="flex items-center gap-1.5 text-white bg-[#252542] hover:bg-[#303055] active:scale-95 border border-white/20 px-2.5 sm:px-3 py-1.5 rounded-xl transition-all font-bold text-xs cursor-pointer select-none shrink-0 min-h-[38px] shadow-sm ring-1 ring-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
           title="Back to Dashboard"
           aria-label="Back to Dashboard"
         >
@@ -69,6 +70,7 @@ export function CustomizerTopBar({
           <div className="relative flex items-center">
             <select
               value={activePage}
+              disabled={isPending}
               onChange={(e) => {
                 const newPage = e.target.value as CustomizerPage;
                 setActivePage(newPage);
@@ -103,7 +105,7 @@ export function CustomizerTopBar({
                 appearance: 'none',
                 WebkitAppearance: 'none',
               }}
-              className="customizer-page-select appearance-none bg-black/30 text-white font-bold cursor-pointer outline-none border border-white/20 rounded-lg pl-2.5 pr-6 py-1 text-base sm:text-xs truncate max-w-[110px] sm:max-w-[140px] md:max-w-[170px] min-h-[44px] sm:min-h-0"
+              className="customizer-page-select appearance-none bg-black/30 text-white font-bold cursor-pointer outline-none border border-white/20 rounded-lg pl-2.5 pr-6 py-1 text-base sm:text-xs truncate max-w-[110px] sm:max-w-[140px] md:max-w-[170px] min-h-[44px] sm:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {CUSTOMIZER_PAGES.map((page) => (
                 <option key={page.value} value={page.value} className="bg-[#1a1a2e] text-white">
@@ -122,7 +124,8 @@ export function CustomizerTopBar({
       >
         <button
           onClick={() => setViewportMode('desktop')}
-          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 ${
+          disabled={isPending}
+          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed ${
             viewportMode === 'desktop'
               ? 'bg-[#e94560] text-white shadow-sm'
               : 'text-white/75 hover:text-white hover:bg-white/5'
@@ -135,7 +138,8 @@ export function CustomizerTopBar({
         </button>
         <button
           onClick={() => setViewportMode('tablet')}
-          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 ${
+          disabled={isPending}
+          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed ${
             viewportMode === 'tablet'
               ? 'bg-[#e94560] text-white shadow-sm'
               : 'text-white/75 hover:text-white hover:bg-white/5'
@@ -148,7 +152,8 @@ export function CustomizerTopBar({
         </button>
         <button
           onClick={() => setViewportMode('mobile')}
-          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 ${
+          disabled={isPending}
+          className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-all cursor-pointer min-h-[36px] sm:min-h-0 disabled:opacity-50 disabled:cursor-not-allowed ${
             viewportMode === 'mobile'
               ? 'bg-[#e94560] text-white shadow-sm'
               : 'text-white/75 hover:text-white hover:bg-white/5'
@@ -181,9 +186,11 @@ export function CustomizerTopBar({
           </button>
         )}
         <button
+          type="button"
           onClick={onSaveLayout}
           disabled={isPending || !isDirty}
-          className={`relative flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 cursor-pointer min-h-[38px] sm:min-h-0 ${
+          aria-busy={isPending || undefined}
+          className={`relative flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer min-h-[38px] sm:min-h-0 ${
             isDirty 
               ? 'bg-[#e94560] hover:bg-[#d83550] shadow-[#e94560]/30' 
               : 'bg-white/10 text-white/60 border border-white/10 cursor-not-allowed'
@@ -191,11 +198,11 @@ export function CustomizerTopBar({
           title={isDirty ? 'Save all changes' : 'No unsaved changes'}
         >
           {isPending ? (
-            <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
           ) : (
             <Check className="h-3.5 w-3.5 shrink-0" />
           )}
-          <span className="hidden sm:inline">Save Layout</span>
+          <span className="hidden sm:inline">{isPending ? 'Saving...' : 'Save Layout'}</span>
           {isDirty && !isPending && (
             <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[#16162a]" />
           )}

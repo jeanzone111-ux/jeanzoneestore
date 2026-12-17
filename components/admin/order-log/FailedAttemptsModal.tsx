@@ -14,8 +14,10 @@ import {
   ExternalLink,
   Trash2,
   ShoppingBag,
+  Loader2,
 } from '@/components/common/Icons';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface FailedAttemptsModalProps {
   open: boolean;
@@ -38,9 +40,8 @@ export function FailedAttemptsModal({
 }: FailedAttemptsModalProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [convertingId, setConvertingId] = useState<string | null>(null);
-  const [clearingAll, setClearingAll] = useState(false);
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
+  const clearingAll = pendingKey === 'clear-all';
 
   const handleCopyPhone = (id: string, phone: string) => {
     navigator.clipboard.writeText(phone);
@@ -55,69 +56,66 @@ export function FailedAttemptsModal({
   };
 
   const handleDismiss = async (id: string) => {
-    setDeletingId(id);
-    try {
-      const res = await fetch('/api/admin/failed-attempts', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
-      });
-      if (!res.ok) throw new Error('Failed to remove attempt');
-      onAttemptRemoved?.(id);
-      toast.success('Failed checkout attempt removed');
-    } catch {
-      toast.error('Could not remove failed checkout attempt');
-    } finally {
-      setDeletingId(null);
-    }
+    await run(`dismiss:${id}`, async () => {
+      try {
+        const res = await fetch('/api/admin/failed-attempts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+        if (!res.ok) throw new Error('Failed to remove attempt');
+        onAttemptRemoved?.(id);
+        toast.success('Failed checkout attempt removed');
+      } catch {
+        toast.error('Could not remove failed checkout attempt');
+      }
+    });
   };
 
   const handleClearAll = async () => {
-    setClearingAll(true);
-    try {
-      const res = await fetch('/api/admin/failed-attempts', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clearAll: true }),
-      });
-      if (!res.ok) throw new Error('Failed to clear all attempts');
-      onClearedAll?.();
-      toast.success('All failed checkout attempts cleared');
-    } catch {
-      toast.error('Could not clear failed checkout attempts');
-    } finally {
-      setClearingAll(false);
-    }
+    await run('clear-all', async () => {
+      try {
+        const res = await fetch('/api/admin/failed-attempts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clearAll: true }),
+        });
+        if (!res.ok) throw new Error('Failed to clear all attempts');
+        onClearedAll?.();
+        toast.success('All failed checkout attempts cleared');
+      } catch {
+        toast.error('Could not clear failed checkout attempts');
+      }
+    });
   };
 
   const handleConvert = async (id: string) => {
-    setConvertingId(id);
-    try {
-      const res = await fetch('/api/admin/failed-attempts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'convert', id }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        order?: { order_number?: string };
-        skippedItems?: string[];
-      };
-      if (!res.ok) {
-        throw new Error(json.error || 'Could not convert to order');
+    await run(`convert:${id}`, async () => {
+      try {
+        const res = await fetch('/api/admin/failed-attempts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'convert', id }),
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          order?: { order_number?: string };
+          skippedItems?: string[];
+        };
+        if (!res.ok) {
+          throw new Error(json.error || 'Could not convert to order');
+        }
+        const orderNo = json.order?.order_number ? `#${json.order.order_number}` : '';
+        const skippedNote =
+          json.skippedItems && json.skippedItems.length > 0
+            ? ` (skipped out-of-stock: ${json.skippedItems.join(', ')})`
+            : '';
+        toast.success(`Order ${orderNo} created${skippedNote}`);
+        onOrderConverted?.(id);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Could not convert to order');
       }
-      const orderNo = json.order?.order_number ? `#${json.order.order_number}` : '';
-      const skippedNote =
-        json.skippedItems && json.skippedItems.length > 0
-          ? ` (skipped out-of-stock: ${json.skippedItems.join(', ')})`
-          : '';
-      toast.success(`Order ${orderNo} created${skippedNote}`);
-      onOrderConverted?.(id);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not convert to order');
-    } finally {
-      setConvertingId(null);
-    }
+    });
   };
 
   const getItemDetails = (item: CartItem) => {
@@ -170,10 +168,15 @@ export function FailedAttemptsModal({
             <button
               type="button"
               onClick={handleClearAll}
-              disabled={clearingAll}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+              disabled={isBusy}
+              aria-busy={clearingAll || undefined}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              {clearingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="w-3.5 h-3.5" />
+              )}
               <span>{clearingAll ? 'Clearing...' : 'Clear All'}</span>
             </button>
           )}
@@ -276,12 +279,17 @@ export function FailedAttemptsModal({
                   <button
                     type="button"
                     onClick={() => handleDismiss(attempt.id)}
-                    disabled={deletingId === attempt.id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50 cursor-pointer"
+                    disabled={isBusy}
+                    aria-busy={pendingKey === `dismiss:${attempt.id}` || undefined}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
                     title="Dismiss and remove this failed attempt"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{deletingId === attempt.id ? 'Removing...' : 'Dismiss'}</span>
+                    {pendingKey === `dismiss:${attempt.id}` ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>{pendingKey === `dismiss:${attempt.id}` ? 'Removing...' : 'Dismiss'}</span>
                   </button>
 
                   <div className="flex flex-wrap items-center gap-2 ml-auto">
@@ -289,7 +297,8 @@ export function FailedAttemptsModal({
                       <button
                         type="button"
                         onClick={() => handleCopyPhone(attempt.id, attempt.customer_phone!)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                        disabled={isBusy}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {copiedId === attempt.id ? (
                           <>
@@ -309,7 +318,8 @@ export function FailedAttemptsModal({
                       <button
                         type="button"
                         onClick={() => handleCopyEmail(attempt.id, attempt.customer_email!)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                        disabled={isBusy}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {copiedEmailId === attempt.id ? (
                           <>
@@ -329,12 +339,17 @@ export function FailedAttemptsModal({
                       <button
                         type="button"
                         onClick={() => handleConvert(attempt.id)}
-                        disabled={convertingId === attempt.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#008060] hover:bg-[#006e52] text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `convert:${attempt.id}` || undefined}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#008060] hover:bg-[#006e52] text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
                         title="Create an order using only the in-stock items from this cart"
                       >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        <span>{convertingId === attempt.id ? 'Creating...' : 'Create Order'}</span>
+                        {pendingKey === `convert:${attempt.id}` ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                        )}
+                        <span>{pendingKey === `convert:${attempt.id}` ? 'Creating...' : 'Create Order'}</span>
                       </button>
                     )}
 

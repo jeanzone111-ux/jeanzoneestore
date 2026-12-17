@@ -19,6 +19,7 @@ interface OrderCreateCustomerSectionProps {
   setIsCustomerDropdownOpen: (v: boolean) => void;
   customerResults: CustomerSearchResult[];
   isSearchingCustomer: boolean;
+  isSelectingCustomer?: boolean;
   handleCustomerSelect: (c: CustomerSearchResult) => void;
   customerName: string;
   setCustomerName: (v: string) => void;
@@ -38,6 +39,7 @@ export function OrderCreateCustomerSection({
   setIsCustomerDropdownOpen,
   customerResults,
   isSearchingCustomer,
+  isSelectingCustomer = false,
   handleCustomerSelect,
   customerName,
   setCustomerName,
@@ -67,17 +69,20 @@ export function OrderCreateCustomerSection({
             className="w-full pl-9 pr-4 py-2 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560]"
           />
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-          {isSearchingCustomer && (
+          {(isSearchingCustomer || isSelectingCustomer) && (
             <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-gray-400" />
           )}
         </div>
         {isCustomerDropdownOpen && customerResults.length > 0 && (
-          <div className="absolute left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-xl shadow-lg z-50 py-1 text-xs">
+          <div
+            aria-busy={isSelectingCustomer || undefined}
+            className={`absolute left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-xl shadow-lg z-50 py-1 text-xs ${isSelectingCustomer ? 'pointer-events-none opacity-60' : ''}`}
+          >
             {customerResults.map(c => (
               <div
                 key={c.id}
-                onClick={() => handleCustomerSelect(c)}
-                className="px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+                onClick={() => { if (!isSelectingCustomer) void handleCustomerSelect(c); }}
+                className="px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer active:bg-gray-100 dark:active:bg-gray-700"
               >
                 <div className="font-semibold text-gray-900 dark:text-white">{c.name || 'Unknown'}</div>
                 <div className="text-gray-400">{c.phone || 'No phone'}</div>

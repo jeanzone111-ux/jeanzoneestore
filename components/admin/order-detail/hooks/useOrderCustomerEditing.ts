@@ -6,11 +6,14 @@ import { Order } from '@/lib/types';
 import { updateOrderDetailsSafe } from '@/lib/services/orders';
 import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
 import { toast } from 'sonner';
+import type { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
+
+type SingleFlightRun = ReturnType<typeof useSingleFlightAction>['run'];
 
 export function useOrderCustomerEditing(
   order: Order,
   setOrder: React.Dispatch<React.SetStateAction<Order>>,
-  setIsUpdating: (updating: boolean) => void
+  run: SingleFlightRun
 ) {
   const [isEditingCustomer, setIsEditingCustomer] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
@@ -68,43 +71,41 @@ export function useOrderCustomerEditing(
   }, [isEditingCustomer, isEditingNotes, order.notes]);
 
   const handleSaveNotes = async () => {
-    try {
-      setIsUpdating(true);
+    await run('notes-save', async () => {
+      try {
+        const lines = (order.notes || '').split('\n');
+        const retainedLines: string[] = [];
+        lines.forEach((line) => {
+          if (!line.trim()) return;
+          const lower = line.toLowerCase();
+          if (lower.startsWith('notes:')) return;
+          if (!line.includes(':')) return;
+          retainedLines.push(line);
+        });
 
-      const lines = (order.notes || '').split('\n');
-      const retainedLines: string[] = [];
-      lines.forEach((line) => {
-        if (!line.trim()) return;
-        const lower = line.toLowerCase();
-        if (lower.startsWith('notes:')) return;
-        if (!line.includes(':')) return;
-        retainedLines.push(line);
-      });
+        const newNotesLines = [...retainedLines];
+        if (editOtherNotes.trim()) {
+          newNotesLines.push(`Notes: ${editOtherNotes.trim()}`);
+        }
 
-      const newNotesLines = [...retainedLines];
-      if (editOtherNotes.trim()) {
-        newNotesLines.push(`Notes: ${editOtherNotes.trim()}`);
+        const result = await updateOrderDetailsSafe(order.id, {
+          notes: newNotesLines.join('\n'),
+        });
+        if (!result.success) throw new Error(result.error);
+        setOrder(result.data);
+        invalidateOrdersCache();
+        setIsEditingNotes(false);
+        toast.success('Notes updated');
+      } catch (error) {
+        console.error(error);
+        toast.error('Failed to update notes');
       }
-
-      const result = await updateOrderDetailsSafe(order.id, {
-        notes: newNotesLines.join('\n'),
-      });
-      if (!result.success) throw new Error(result.error);
-      setOrder(result.data);
-      invalidateOrdersCache();
-      setIsEditingNotes(false);
-      toast.success('Notes updated');
-    } catch (error) {
-      console.error(error);
-      toast.error('Failed to update notes');
-    } finally {
-      setIsUpdating(false);
-    }
+    });
   };
 
   const handleSaveCustomer = async () => {
+    await run('customer-save', async () => {
     try {
-      setIsUpdating(true);
 
       const lines = (order.notes || '').split('\n');
 
@@ -148,9 +149,8 @@ export function useOrderCustomerEditing(
     } catch (error) {
       console.error(error);
       toast.error('Failed to update customer details');
-    } finally {
-      setIsUpdating(false);
     }
+    });
   };
 
   return {

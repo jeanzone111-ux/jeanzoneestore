@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ExternalLink, Loader2, ShieldCheck } from '@/components/common/Icons';
 import { TEXT_MODELS, VISION_MODELS, PROVIDER_KEY_LINKS, getModelLabel } from './aiModelsData';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface AIModelsSectionProps {
   contentProvider: string;
@@ -29,7 +30,8 @@ export function AIModelsSection({
   aiModelCredentials,
   setAiModelCredentials,
 }: AIModelsSectionProps) {
-  const [testingKey, setTestingKey] = useState<'content' | 'vision' | null>(null);
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
+  const testingKey = pendingKey === 'test:content' ? 'content' : pendingKey === 'test:vision' ? 'vision' : null;
   const [keyTestResult, setKeyTestResult] = useState<{ section: string; valid: boolean; message: string } | null>(null);
 
   const contentKeys = aiModelCredentials?.content?.[contentProvider] || '';
@@ -75,21 +77,20 @@ export function AIModelsSection({
       setKeyTestResult({ section, valid: false, message: 'No API key entered' });
       return;
     }
-    setTestingKey(section);
-    setKeyTestResult(null);
-    try {
-      const res = await fetch('/api/ai/test-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, apiKey: firstKey, section }),
-      });
-      const data = await res.json();
-      setKeyTestResult({ section, valid: data.valid, message: data.valid ? 'Key is valid ✓' : (data.error || 'Invalid key') });
-    } catch {
-      setKeyTestResult({ section, valid: false, message: 'Connection failed' });
-    } finally {
-      setTestingKey(null);
-    }
+    await run(`test:${section}`, async () => {
+      setKeyTestResult(null);
+      try {
+        const res = await fetch('/api/ai/test-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider, apiKey: firstKey, section }),
+        });
+        const data = await res.json();
+        setKeyTestResult({ section, valid: data.valid, message: data.valid ? 'Key is valid ✓' : (data.error || 'Invalid key') });
+      } catch {
+        setKeyTestResult({ section, valid: false, message: 'Connection failed' });
+      }
+    });
   };
 
   return (
@@ -169,8 +170,9 @@ export function AIModelsSection({
             <button
               type="button"
               onClick={() => handleTestKey('content')}
-              disabled={testingKey !== null || !contentKeys}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              disabled={isBusy || !contentKeys}
+              aria-busy={testingKey === 'content' || undefined}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer"
             >
               {testingKey === 'content' ? (
                 <><Loader2 className="w-3 h-3 animate-spin" /> Testing...</>
@@ -257,8 +259,9 @@ export function AIModelsSection({
             <button
               type="button"
               onClick={() => handleTestKey('vision')}
-              disabled={testingKey !== null || !visionKeys}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              disabled={isBusy || !visionKeys}
+              aria-busy={testingKey === 'vision' || undefined}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer"
             >
               {testingKey === 'vision' ? (
                 <><Loader2 className="w-3 h-3 animate-spin" /> Testing...</>

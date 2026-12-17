@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ShoppingBag, RefreshCw, Trash2 } from '@/components/common/Icons';
+import { ShoppingBag, RefreshCw, Trash2, Loader2 } from '@/components/common/Icons';
 import { Product } from '@/lib/types';
 import EmptyState from '@/components/common/EmptyState';
 import type { ConfirmDeleteState } from './TrashConfirmModals';
@@ -14,6 +14,7 @@ interface TrashProductsTableProps {
   handleRestore: (id: string, type: 'products') => void;
   setConfirmDelete: (val: ConfirmDeleteState | null) => void;
   isPending: boolean;
+  pendingKey?: string | null;
 }
 
 export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
@@ -24,6 +25,7 @@ export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
   handleRestore,
   setConfirmDelete,
   isPending,
+  pendingKey = null,
 }) => {
   if (products.length === 0) {
     return (
@@ -41,6 +43,7 @@ export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
         {products.map(product => {
           const primaryImg = product.images?.find(i => i.is_primary) || product.images?.[0];
           const isSelected = selectedIds.includes(product.id);
+          const restorePending = pendingKey === `restore:products:${product.id}`;
           return (
             <div
               key={product.id}
@@ -86,7 +89,7 @@ export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
                   disabled={isPending}
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  {restorePending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   <span>Restore</span>
                 </button>
                 <button
@@ -129,6 +132,7 @@ export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
             {products.map(product => {
               const primaryImg = product.images?.find(i => i.is_primary) || product.images?.[0];
               const isSelected = selectedIds.includes(product.id);
+              const restorePending = pendingKey === `restore:products:${product.id}`;
               return (
                 <tr key={product.id} className={`hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors ${isSelected ? 'bg-[#e94560]/5 dark:bg-[#e94560]/5' : ''}`}>
                   <td className="p-4 text-center">
@@ -164,7 +168,7 @@ export const TrashProductsTable: React.FC<TrashProductsTableProps> = ({
                       disabled={isPending}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all active:scale-95 disabled:opacity-50"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      {restorePending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                       <span>Restore</span>
                     </button>
                     <button

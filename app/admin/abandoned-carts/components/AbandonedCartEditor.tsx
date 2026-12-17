@@ -8,6 +8,7 @@ import { OrderItemCard, OrderProductSearch } from '@/components/admin/order-edit
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { AbandonedCart, AbandonedCartItem } from './AbandonedCartTypes';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface AbandonedCartEditorProps {
   cart: AbandonedCart;
@@ -82,7 +83,8 @@ export default function AbandonedCartEditor({
     (initialCart.items || []).map((item) => normalizeCartItem(item, products))
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const isSaving = isBusy;
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const updateItemTotal = (item: EditableCartItem) => {
@@ -198,8 +200,8 @@ export default function AbandonedCartEditor({
   };
 
   const handleSave = async () => {
+    await run('save', async () => {
     try {
-      setIsSaving(true);
       const now = new Date().toISOString();
       const newLogs: StatusLogItem[] = [];
 
@@ -271,9 +273,8 @@ export default function AbandonedCartEditor({
       onSave(data.cart as AbandonedCart);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update cart');
-    } finally {
-      setIsSaving(false);
     }
+    });
   };
 
   return (
@@ -310,14 +311,15 @@ export default function AbandonedCartEditor({
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-3 sm:px-4 h-7 sm:h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            aria-busy={isSaving || undefined}
+            className="px-3 sm:px-4 h-7 sm:h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
           >
             {isSaving ? (
               <span className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
             ) : (
               <Check className="w-3.5 h-3.5 stroke-[3]" />
             )}
-            <span>Save</span>
+            <span>{isSaving ? 'Saving...' : 'Save'}</span>
           </button>
         </div>
       </div>

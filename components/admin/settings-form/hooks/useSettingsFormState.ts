@@ -11,6 +11,7 @@ import { getPaymentMethods } from '@/lib/services/paymentMethods';
 import { getCoupons } from '@/lib/services/coupons';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import { extractErrorMessage } from '@/lib/utils/dbErrorHandler';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { TabId } from '../index';
@@ -86,8 +87,9 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
   const [socialInstagram, setSocialInstagram] = useState(initialSettings.social_instagram || '');
   const [socialWhatsapp, setSocialWhatsapp] = useState(initialSettings.social_whatsapp || '');
   const [socialYoutube, setSocialYoutube] = useState(initialSettings.social_youtube || '');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isPurging, setIsPurging] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const isSubmitting = isPending('settings-save');
+  const isPurging = isPending('purge-cache');
 
   const [loadingLists, setLoadingLists] = useState(true);
 
@@ -124,7 +126,7 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
 
     const cleanPhone = cleanWhatsAppPhone(whatsappNumber);
 
-    setIsSubmitting(true);
+    await run('settings-save', async () => {
     try {
       const payload = buildSettingsPayload({
         storeName,
@@ -174,30 +176,28 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
     } catch (err: unknown) {
       console.error(err);
       toast.error(`Save failed: ${extractErrorMessage(err, 'Unknown error')}`);
-    } finally {
-      setIsSubmitting(false);
     }
+    });
   };
 
   const handlePurgeCache = async () => {
-    setIsPurging(true);
-    try {
-      const res = await fetch('/api/revalidate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tag: 'settings' }),
-      });
-      if (res.ok) {
-        toast.success('Cache purged successfully!');
-        router.refresh();
-      } else {
-        toast.error('Failed to purge cache');
+    await run('purge-cache', async () => {
+      try {
+        const res = await fetch('/api/revalidate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tag: 'settings' }),
+        });
+        if (res.ok) {
+          toast.success('Cache purged successfully!');
+          router.refresh();
+        } else {
+          toast.error('Failed to purge cache');
+        }
+      } catch {
+        toast.error('Error purging cache');
       }
-    } catch {
-      toast.error('Error purging cache');
-    } finally {
-      setIsPurging(false);
-    }
+    });
   };
 
   const [activeTab, setActiveTab] = useAdminTab<TabId>('general');
@@ -277,5 +277,14 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
     initialSettings,
     handleSubmit,
     handleRemoveImage: mediaUploads.handleRemoveImage,
+    pendingKey,
+    isBusy,
+    isPending,
+    shippingPendingKey: shippingPayment.pendingKey,
+    shippingIsBusy: shippingPayment.isBusy,
+    shippingIsPending: shippingPayment.isPending,
+    couponPendingKey: couponsHook.pendingKey,
+    couponIsBusy: couponsHook.isBusy,
+    couponIsPending: couponsHook.isPending,
   };
 }

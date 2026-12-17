@@ -7,6 +7,7 @@ import TableThumbnail from '@/components/admin/TableThumbnail';
 import { Package, Edit, Trash2, RefreshCw, Loader2, Layers } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { getProductOptionSummary } from '@/lib/utils/formatVariant';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface ProductListTableProps {
   filteredProducts: Product[];
@@ -14,7 +15,8 @@ interface ProductListTableProps {
   selectedProductIds: string[];
   setSelectedProductIds: React.Dispatch<React.SetStateAction<string[]>>;
   settings: StoreSettings;
-  syncingProductId: string | null;
+  pendingKey: string | null;
+  isBusy: boolean;
   setPreviewImageUrl: (url: string | null) => void;
   handleToggleActive: (product: Product) => void;
   handleToggleFeatured: (product: Product) => void;
@@ -29,7 +31,8 @@ export default function ProductListTable({
   selectedProductIds,
   setSelectedProductIds,
   settings,
-  syncingProductId,
+  pendingKey,
+  isBusy,
   setPreviewImageUrl,
   handleToggleActive,
   handleToggleFeatured,
@@ -63,6 +66,7 @@ export default function ProductListTable({
                   <input
                     type="checkbox"
                     checked={paginatedProducts.length > 0 && paginatedProducts.every(p => selectedProductIds.includes(p.id))}
+                    disabled={isBusy}
                     onChange={(e) => {
                       if (e.target.checked) {
                         setSelectedProductIds(paginatedProducts.map(p => p.id));
@@ -70,7 +74,7 @@ export default function ProductListTable({
                         setSelectedProductIds([]);
                       }
                     }}
-                    className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560]"
+                    className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560] disabled:opacity-50"
                   />
                 </th>
                 <th className="py-2.5 px-3 min-w-[200px]">Product</th>
@@ -86,7 +90,10 @@ export default function ProductListTable({
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
               {paginatedProducts.map(product => {
                 const primaryImage = product.images?.find(img => img.is_primary)?.url || product.images?.[0]?.url || fallbackPlaceholder;
-                const isSyncing = syncingProductId === product.id;
+                const isSyncing = pendingKey === `sync:${product.id}`;
+                const isActivePending = pendingKey === `active:${product.id}`;
+                const isFeaturedPending = pendingKey === `featured:${product.id}`;
+                const isDeletePending = pendingKey === `delete:${product.id}`;
                 const optionSummary = getProductOptionSummary(product);
                 return (
                   <tr 
@@ -98,6 +105,7 @@ export default function ProductListTable({
                       <input
                         type="checkbox"
                         checked={selectedProductIds.includes(product.id)}
+                        disabled={isBusy}
                         onChange={(e) => {
                           if (e.target.checked) {
                             setSelectedProductIds(prev => [...prev, product.id]);
@@ -105,7 +113,7 @@ export default function ProductListTable({
                             setSelectedProductIds(prev => prev.filter(id => id !== product.id));
                           }
                         }}
-                        className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560]"
+                        className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560] disabled:opacity-50"
                       />
                     </td>
                     <td className="py-2.5 px-3 min-w-0">
@@ -120,7 +128,7 @@ export default function ProductListTable({
                             <p 
                               className="font-bold text-gray-900 dark:text-white text-xs md:text-sm truncate cursor-pointer hover:text-[#e94560] transition-colors min-w-0" 
                               title={product.name}
-                              onClick={() => handleEditProduct(product.id, filteredProducts)}
+                              onClick={() => { if (!isBusy) handleEditProduct(product.id, filteredProducts); }}
                             >
                               {(product.name || '').replace(/^[\s*#-]+/, '').replace(/[*_~`]/g, '').trim()}
                             </p>
@@ -196,42 +204,30 @@ export default function ProductListTable({
                     </td>
                     <td className="py-2.5 px-2 hidden md:table-cell text-center w-16 shrink-0">
                       <div className="flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActive(product)}
-                          className={`relative inline-flex h-4.5 w-8 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            product.is_active ? 'bg-emerald-500' : 'bg-gray-200 dark:bg-gray-800'
-                          }`}
-                          role="switch"
-                          aria-checked={product.is_active}
+                        <ToggleSwitch
+                          size="sm"
+                          checked={product.is_active}
+                          onChange={() => handleToggleActive(product)}
+                          isLoading={isActivePending}
+                          disabled={isBusy}
                           title={product.is_active ? 'Visible on store' : 'Hidden from store'}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                              product.is_active ? 'translate-x-3.5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
+                          ariaLabel={product.is_active ? 'Hide product' : 'Show product'}
+                          activeClassName="bg-emerald-500"
+                        />
                       </div>
                     </td>
                     <td className="py-2.5 px-2 hidden xl:table-cell text-center w-20 shrink-0">
                       <div className="flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleFeatured(product)}
-                          className={`relative inline-flex h-4.5 w-8 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            product.is_featured ? 'bg-amber-500' : 'bg-gray-200 dark:bg-gray-800'
-                          }`}
-                          role="switch"
-                          aria-checked={product.is_featured}
+                        <ToggleSwitch
+                          size="sm"
+                          checked={product.is_featured}
+                          onChange={() => handleToggleFeatured(product)}
+                          isLoading={isFeaturedPending}
+                          disabled={isBusy}
                           title={product.is_featured ? 'Remove from Featured' : 'Mark as Featured'}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                              product.is_featured ? 'translate-x-3.5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
+                          ariaLabel={product.is_featured ? 'Remove from featured' : 'Mark as featured'}
+                          activeClassName="bg-amber-500"
+                        />
                       </div>
                     </td>
                     {settings.meta_sync_enabled && (
@@ -260,8 +256,9 @@ export default function ProductListTable({
                           <button 
                             type="button"
                             onClick={() => handleSingleSync(product.id)} 
-                            disabled={isSyncing}
-                            className={`p-1 rounded-md border transition-all cursor-pointer ${
+                            disabled={isBusy}
+                            aria-busy={isSyncing || undefined}
+                            className={`p-1 rounded-md border transition-all cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                               product.meta_sync_status === 'synced'
                                 ? 'border-emerald-200 dark:border-emerald-800/80 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
                                 : product.meta_sync_status === 'error'
@@ -282,7 +279,8 @@ export default function ProductListTable({
                         <button 
                           type="button"
                           onClick={() => handleEditProduct(product.id, filteredProducts)}
-                          className="p-1 rounded-md border border-gray-200/80 dark:border-gray-800/80 text-gray-600 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400 transition-all cursor-pointer" 
+                          disabled={isBusy}
+                          className="p-1 rounded-md border border-gray-200/80 dark:border-gray-800/80 text-gray-600 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400 transition-all cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50" 
                           title="Edit Product"
                         >
                           <Edit className="h-3 w-3" />
@@ -290,10 +288,12 @@ export default function ProductListTable({
                         <button 
                           type="button"
                           onClick={() => handleDelete(product.id)}
-                          className="p-1 rounded-md border border-gray-200/80 dark:border-gray-800/80 text-red-500 hover:bg-red-50/50 dark:hover:bg-red-950/30 transition-all cursor-pointer" 
+                          disabled={isBusy}
+                          aria-busy={isDeletePending || undefined}
+                          className="p-1 rounded-md border border-gray-200/80 dark:border-gray-800/80 text-red-500 hover:bg-red-50/50 dark:hover:bg-red-950/30 transition-all cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50" 
                           title="Move to Trash"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          {isDeletePending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                         </button>
                       </div>
                     </td>
@@ -311,6 +311,7 @@ export default function ProductListTable({
           <input
             type="checkbox"
             checked={paginatedProducts.length > 0 && paginatedProducts.every(p => selectedProductIds.includes(p.id))}
+            disabled={isBusy}
             onChange={(e) => {
               if (e.target.checked) {
                 setSelectedProductIds(paginatedProducts.map(p => p.id));
@@ -318,7 +319,7 @@ export default function ProductListTable({
                 setSelectedProductIds([]);
               }
             }}
-            className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560]"
+            className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560] disabled:opacity-50"
           />
           <span className="font-bold text-gray-700 dark:text-gray-300 text-xs">Select Page</span>
         </label>
@@ -331,7 +332,10 @@ export default function ProductListTable({
       <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800/70">
         {paginatedProducts.map(product => {
           const primaryImage = product.images?.find(img => img.is_primary)?.url || product.images?.[0]?.url || fallbackPlaceholder;
-          const isSyncing = syncingProductId === product.id;
+          const isSyncing = pendingKey === `sync:${product.id}`;
+          const isActivePending = pendingKey === `active:${product.id}`;
+          const isFeaturedPending = pendingKey === `featured:${product.id}`;
+          const isDeletePending = pendingKey === `delete:${product.id}`;
           const optionSummary = getProductOptionSummary(product);
           const isSelected = selectedProductIds.includes(product.id);
           const primaryCategory = product.product_categories?.[0]?.category?.name || product.category?.name;
@@ -340,7 +344,7 @@ export default function ProductListTable({
             <div 
               key={product.id} 
               id={`product-card-${product.id}`}
-              onClick={() => handleEditProduct(product.id, filteredProducts)}
+              onClick={() => { if (!isBusy) handleEditProduct(product.id, filteredProducts); }}
               className={`p-3 space-y-2 bg-white dark:bg-[#16162a] active:bg-gray-50/80 dark:active:bg-white/5 transition-colors cursor-pointer select-none ${
                 isSelected ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''
               }`}
@@ -406,6 +410,7 @@ export default function ProductListTable({
                   <input
                     type="checkbox"
                     checked={isSelected}
+                    disabled={isBusy}
                     onChange={(e) => {
                       if (e.target.checked) {
                         setSelectedProductIds(prev => [...prev, product.id]);
@@ -413,7 +418,7 @@ export default function ProductListTable({
                         setSelectedProductIds(prev => prev.filter(id => id !== product.id));
                       }
                     }}
-                    className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-4 w-4 cursor-pointer accent-[#e94560]"
+                    className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-4 w-4 cursor-pointer accent-[#e94560] disabled:opacity-50"
                   />
                 </div>
               </div>
@@ -445,14 +450,20 @@ export default function ProductListTable({
                   <button
                     type="button"
                     onClick={() => handleToggleActive(product)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-all ${
+                    disabled={isBusy}
+                    aria-busy={isActivePending || undefined}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                       product.is_active 
                         ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/40' 
                         : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 border-gray-200 dark:border-gray-700'
                     }`}
                     title={product.is_active ? 'Click to hide' : 'Click to show'}
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full ${product.is_active ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+                    {isActivePending ? (
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    ) : (
+                      <span className={`w-1.5 h-1.5 rounded-full ${product.is_active ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+                    )}
                     <span>{product.is_active ? 'Visible' : 'Hidden'}</span>
                   </button>
 
@@ -460,13 +471,16 @@ export default function ProductListTable({
                   <button
                     type="button"
                     onClick={() => handleToggleFeatured(product)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-all ${
+                    disabled={isBusy}
+                    aria-busy={isFeaturedPending || undefined}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                       product.is_featured 
                         ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/40' 
                         : 'bg-transparent text-gray-400 hover:text-gray-600 border-dashed border-gray-300 dark:border-gray-700'
                     }`}
                     title={product.is_featured ? 'Click to unfeature' : 'Click to feature'}
                   >
+                    {isFeaturedPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : null}
                     <span>{product.is_featured ? '★ Featured' : '☆ Feature'}</span>
                   </button>
 
@@ -497,8 +511,9 @@ export default function ProductListTable({
                     <button
                       type="button"
                       onClick={() => handleSingleSync(product.id)}
-                      disabled={isSyncing}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                      disabled={isBusy}
+                      aria-busy={isSyncing || undefined}
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors active:scale-90 disabled:cursor-not-allowed disabled:opacity-50"
                       title="Sync Meta"
                     >
                       {isSyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 text-indigo-500" />}
@@ -507,7 +522,8 @@ export default function ProductListTable({
                   <button
                     type="button"
                     onClick={() => handleEditProduct(product.id, filteredProducts)}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                    disabled={isBusy}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors active:scale-90 disabled:cursor-not-allowed disabled:opacity-50"
                     title="Edit product"
                   >
                     <Edit className="w-3.5 h-3.5 text-blue-500" />
@@ -515,10 +531,12 @@ export default function ProductListTable({
                   <button
                     type="button"
                     onClick={() => handleDelete(product.id)}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                    disabled={isBusy}
+                    aria-busy={isDeletePending || undefined}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors active:scale-90 disabled:cursor-not-allowed disabled:opacity-50"
                     title="Move to trash"
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                    {isDeletePending ? <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" /> : <Trash2 className="w-3.5 h-3.5 text-red-500" />}
                   </button>
                 </div>
               </div>

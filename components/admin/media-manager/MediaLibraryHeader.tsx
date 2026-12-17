@@ -16,6 +16,7 @@ interface MediaLibraryHeaderProps {
   bulkTotal: number;
   bulkCompletedIdsLength: number;
   bulkFailedIdsLength: number;
+  isBusy?: boolean;
 }
 
 export default function MediaLibraryHeader({
@@ -31,6 +32,7 @@ export default function MediaLibraryHeader({
   bulkTotal,
   bulkCompletedIdsLength,
   bulkFailedIdsLength,
+  isBusy = false,
 }: MediaLibraryHeaderProps) {
   return (
     <>
@@ -47,7 +49,8 @@ export default function MediaLibraryHeader({
               <button
                 type="button"
                 onClick={handleBulkDelete}
-                disabled={isBulkDeleting}
+                disabled={isBusy || isBulkDeleting}
+                aria-busy={isBulkDeleting || undefined}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 active:scale-95 disabled:bg-gray-100 dark:disabled:bg-gray-800 text-xs transition-all cursor-pointer min-h-[44px] flex-1 sm:flex-none shadow-xs"
               >
                 {isBulkDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
@@ -56,7 +59,8 @@ export default function MediaLibraryHeader({
               <button
                 type="button"
                 onClick={handleBulkGenerate}
-                disabled={bulkGenerating}
+                disabled={isBusy || bulkGenerating}
+                aria-busy={bulkGenerating || undefined}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-900 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-xl font-bold active:scale-95 disabled:opacity-50 text-xs transition-all cursor-pointer min-h-[44px] flex-1 sm:flex-none shadow-xs"
               >
                 {bulkGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-500" />}
@@ -68,7 +72,7 @@ export default function MediaLibraryHeader({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
+              disabled={isBusy || uploading}
               className="flex items-center justify-center gap-2 px-5 py-2.5 bg-gray-950 hover:bg-black text-white dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100 rounded-xl font-bold active:scale-95 disabled:bg-gray-100 text-xs transition-all cursor-pointer min-h-[44px] flex-1 sm:flex-none shadow-xs"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}

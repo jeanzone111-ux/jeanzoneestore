@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 import { useMediaUsage } from './useMediaUsage';
 import { useMediaAI } from './useMediaAI';
@@ -61,8 +62,9 @@ interface UseMediaManagerDataProps {
 
 export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMediaManagerDataProps) {
   const { confirm } = useConfirm();
+  const action = useSingleFlightAction();
   const mediaUsage = useMediaUsage();
-  const mediaAi = useMediaAI();
+  const mediaAi = useMediaAI(action);
 
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [deletedBytes, setDeletedBytes] = useState(0);
@@ -86,7 +88,7 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
   const [cleanerTypeFilter, setCleanerTypeFilter] = useState<'all' | 'image' | 'video'>('all');
 
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
-  const [uploading] = useState(false);
+  const uploading = false;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
@@ -140,7 +142,7 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     });
   };
 
-  const [isSavingSortOrder, setIsSavingSortOrder] = useState(false);
+  const isSavingSortOrder = action.isPending('sort-order');
   const [isDragging, setIsDragging] = useState(false);
 
   const fetchMedia = async () => {
@@ -188,7 +190,7 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     }
   };
 
-  const mediaActions = useMediaActions(fetchMedia, mediaUsage.loadUsageCrossReferences);
+  const mediaActions = useMediaActions(action, fetchMedia, mediaUsage.loadUsageCrossReferences);
 
   useEffect(() => {
     fetchMedia();
@@ -298,25 +300,24 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
   };
 
   const handleSaveSortOrder = async (orderedIds: string[]) => {
-    setIsSavingSortOrder(true);
-    try {
-      const supabase = createClient();
-      const updates = orderedIds.map((id, index) => ({
-        id,
-        sort_order: index,
-      }));
-      await Promise.all(
-        updates.map(({ id, sort_order }) =>
-          supabase.from('media_library').update({ sort_order }).eq('id', id)
-        )
-      );
-      toast.success('Sort order saved successfully');
-      await fetchMedia();
-    } catch {
-      toast.error('Failed to save sort order');
-    } finally {
-      setIsSavingSortOrder(false);
-    }
+    await action.run('sort-order', async () => {
+      try {
+        const supabase = createClient();
+        const updates = orderedIds.map((id, index) => ({
+          id,
+          sort_order: index,
+        }));
+        await Promise.all(
+          updates.map(({ id, sort_order }) =>
+            supabase.from('media_library').update({ sort_order }).eq('id', id)
+          )
+        );
+        toast.success('Sort order saved successfully');
+        await fetchMedia();
+      } catch {
+        toast.error('Failed to save sort order');
+      }
+    });
   };
 
   return {
@@ -338,6 +339,10 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     cleanerUnusedSelected, setCleanerUnusedSelected,
     cleanerSearch, setCleanerSearch,
     cleanerTypeFilter, setCleanerTypeFilter,
+    pendingKey: action.pendingKey,
+    isBusy: action.isBusy,
+    isPending: action.isPending,
+    run: action.run,
     isDownloadingZip: mediaActions.isDownloadingZip,
     isBulkDeleting: mediaActions.isBulkDeleting,
     uploadTasks, setUploadTasks,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import React, { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -231,16 +232,21 @@ function AdminLayoutContent({
     };
   }, [fetchTodayCounts]);
 
+  const { isPending: isLogoutPending, run: runLogout } = useSingleFlightAction();
+  const isLoggingOut = isLogoutPending('logout');
+
   const handleLogout = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      toast.success('Logged out successfully');
-      router.refresh();
-      router.push('/admin/login');
-    } catch (err) {
-      toast.error('Logout failed');
-    }
+    await runLogout('logout', async () => {
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+        toast.success('Logged out successfully');
+        router.refresh();
+        router.push('/admin/login');
+      } catch (err) {
+        toast.error('Logout failed');
+      }
+    });
   };
 
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -385,6 +391,7 @@ function AdminLayoutContent({
         toggleSection={toggleSection}
         isItemActive={isItemActive}
         handleLogout={handleLogout}
+        isLoggingOut={isLoggingOut}
         todayCounts={todayCounts}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         adminEmail={adminEmail}
@@ -400,6 +407,7 @@ function AdminLayoutContent({
         isItemActive={isItemActive}
         todayCounts={todayCounts}
         handleLogout={handleLogout}
+        isLoggingOut={isLoggingOut}
         isCollapsed={isSidebarCollapsed}
         toggleCollapse={toggleSidebarCollapse}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}

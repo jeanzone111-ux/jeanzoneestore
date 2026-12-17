@@ -12,6 +12,7 @@ import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import {
   CustomerRecord,
   CustomerStats,
@@ -22,6 +23,7 @@ import {
 
 function AdminCustomersPageInner() {
   const { confirm } = useConfirm();
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [leads, setLeads] = useState<WhatsAppSubscriber[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,15 +63,17 @@ function AdminCustomersPageInner() {
     setSelectedCustomer(customer);
     setCustomerOrders([]);
     setExpandedOrderId(null);
-    setOrdersLoading(true);
-    try {
-      const orders = await getOrdersByCustomerId(customer.id);
-      setCustomerOrders(orders);
-    } catch {
-      toast.error('Failed to load orders for this customer.');
-    } finally {
-      setOrdersLoading(false);
-    }
+    await run(`orders:${customer.id}`, async () => {
+      setOrdersLoading(true);
+      try {
+        const orders = await getOrdersByCustomerId(customer.id);
+        setCustomerOrders(orders);
+      } catch {
+        toast.error('Failed to load orders for this customer.');
+      } finally {
+        setOrdersLoading(false);
+      }
+    });
   };
 
   const closeModal = () => {
@@ -79,39 +83,43 @@ function AdminCustomersPageInner() {
   };
 
   const handleDeleteCustomer = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move to Trash',
-      message: 'Are you sure you want to move this customer to Trash?',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run(`delete-customer:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move to Trash',
+        message: 'Are you sure you want to move this customer to Trash?',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      try {
+        const { deleteCustomer } = await import('@/lib/services/customers');
+        await deleteCustomer(id);
+        setCustomers(prev => prev.filter(c => c.id !== id));
+        toast.success('Customer moved to Trash');
+      } catch {
+        toast.error('Failed to move customer to Trash');
+      }
     });
-    if (!confirmed) return;
-    try {
-      const { deleteCustomer } = await import('@/lib/services/customers');
-      await deleteCustomer(id);
-      setCustomers(prev => prev.filter(c => c.id !== id));
-      toast.success('Customer moved to Trash');
-    } catch {
-      toast.error('Failed to move customer to Trash');
-    }
   };
 
   const handleDeleteLead = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move to Trash',
-      message: 'Are you sure you want to move this WhatsApp lead to Trash?',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run(`delete-lead:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move to Trash',
+        message: 'Are you sure you want to move this WhatsApp lead to Trash?',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      try {
+        const { deleteWhatsAppSubscriber } = await import('@/lib/services/sections');
+        await deleteWhatsAppSubscriber(id);
+        setLeads(prev => prev.filter(l => l.id !== id));
+        toast.success('WhatsApp lead moved to Trash');
+      } catch {
+        toast.error('Failed to move WhatsApp lead to Trash');
+      }
     });
-    if (!confirmed) return;
-    try {
-      const { deleteWhatsAppSubscriber } = await import('@/lib/services/sections');
-      await deleteWhatsAppSubscriber(id);
-      setLeads(prev => prev.filter(l => l.id !== id));
-      toast.success('WhatsApp lead moved to Trash');
-    } catch {
-      toast.error('Failed to move WhatsApp lead to Trash');
-    }
   };
 
   // Filtered customers
@@ -204,6 +212,8 @@ function AdminCustomersPageInner() {
             searchQuery={searchQuery}
             onViewOrders={handleViewOrders}
             onDeleteCustomer={handleDeleteCustomer}
+            pendingKey={pendingKey}
+            isBusy={isBusy}
           />
         )}
       </div>

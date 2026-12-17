@@ -19,6 +19,7 @@ import { saveProductNavContext, getAdminNavContext } from '@/lib/hooks/useProduc
 import { applySort } from '@/lib/sorting/sortOptions';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 import { getProductOptionSummary } from '@/lib/utils/formatVariant';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import { 
   ProductListToolbar, 
   ProductListBulkActions, 
@@ -49,9 +50,9 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
     }
     return '';
   });
-  const [syncingAll, setSyncingAll] = useState(false);
-  const [syncingFailed, setSyncingFailed] = useState(false);
-  const [syncingProductId, setSyncingProductId] = useState<string | null>(null);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const syncingAll = isPending('sync-all');
+  const syncingFailed = isPending('sync-failed');
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<string>(() => {
@@ -156,117 +157,131 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
 
   const handleBulkFeatured = async (featuredValue: boolean) => {
     if (selectedProductIds.length === 0) return;
-    const toastId = toast.loading(`Updating ${selectedProductIds.length} products...`);
-    try {
-      await bulkUpdateProductFieldsAction(selectedProductIds, { is_featured: featuredValue });
-      setProducts(prev => prev.map(p => selectedProductIds.includes(p.id) ? { ...p, is_featured: featuredValue } : p));
-      toast.success(`Successfully updated ${selectedProductIds.length} products`, { id: toastId });
-      setSelectedProductIds([]);
-    } catch {
-      toast.error('Failed to update products featured status', { id: toastId });
-    }
+    await run('bulk-featured', async () => {
+      const ids = selectedProductIds;
+      const toastId = toast.loading(`Updating ${ids.length} products...`);
+      try {
+        await bulkUpdateProductFieldsAction(ids, { is_featured: featuredValue });
+        setProducts(prev => prev.map(p => ids.includes(p.id) ? { ...p, is_featured: featuredValue } : p));
+        toast.success(`Successfully updated ${ids.length} products`, { id: toastId });
+        setSelectedProductIds([]);
+      } catch {
+        toast.error('Failed to update products featured status', { id: toastId });
+      }
+    });
   };
 
   const handleBulkDelete = async () => {
     if (selectedProductIds.length === 0) return;
-    const confirmed = await confirm({
-      title: 'Bulk Move to Trash',
-      message: `Are you sure you want to move ${selectedProductIds.length} products to Trash?`,
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run('bulk-delete', async () => {
+      const ids = selectedProductIds;
+      const confirmed = await confirm({
+        title: 'Bulk Move to Trash',
+        message: `Are you sure you want to move ${ids.length} products to Trash?`,
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      const toastId = toast.loading(`Moving ${ids.length} products to Trash...`);
+      try {
+        await bulkDeleteProductsAction(ids);
+        setProducts(prev => prev.filter(p => !ids.includes(p.id)));
+        toast.success(`Moved ${ids.length} products to Trash`, { id: toastId });
+        setSelectedProductIds([]);
+      } catch {
+        toast.error('Failed to move products to Trash', { id: toastId });
+      }
     });
-    if (!confirmed) return;
-    const toastId = toast.loading(`Moving ${selectedProductIds.length} products to Trash...`);
-    try {
-      await bulkDeleteProductsAction(selectedProductIds);
-      setProducts(prev => prev.filter(p => !selectedProductIds.includes(p.id)));
-      toast.success(`Moved ${selectedProductIds.length} products to Trash`, { id: toastId });
-      setSelectedProductIds([]);
-    } catch {
-      toast.error('Failed to move products to Trash', { id: toastId });
-    }
   };
 
   const handleBulkMetaSync = async () => {
     if (selectedProductIds.length === 0) return;
-    const toastId = toast.loading(`Syncing ${selectedProductIds.length} products to Meta catalog...`);
-    try {
-      const res = await fetch('/api/meta-sync/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'selected', productIds: selectedProductIds })
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(`Successfully synced/queued ${data.totalSynced || selectedProductIds.length} products to Meta`, { id: toastId });
-        setProducts(prev => prev.map(p => {
-          if (selectedProductIds.includes(p.id)) {
-            return {
-              ...p,
-              meta_sync_status: 'synced',
-              meta_sync_error: null,
-              meta_last_synced_at: new Date().toISOString()
-            };
-          }
-          return p;
-        }));
-      } else {
-        const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
-        if (isRateLimit) {
-          toast.info('Meta catalog queue is busy. Selected products will sync automatically via the hourly catalog feed.', { id: toastId });
+    await run('bulk-sync', async () => {
+      const ids = selectedProductIds;
+      const toastId = toast.loading(`Syncing ${ids.length} products to Meta catalog...`);
+      try {
+        const res = await fetch('/api/meta-sync/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'selected', productIds: ids })
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(`Successfully synced/queued ${data.totalSynced || ids.length} products to Meta`, { id: toastId });
+          setProducts(prev => prev.map(p => {
+            if (ids.includes(p.id)) {
+              return {
+                ...p,
+                meta_sync_status: 'synced',
+                meta_sync_error: null,
+                meta_last_synced_at: new Date().toISOString()
+              };
+            }
+            return p;
+          }));
         } else {
-          toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`, { id: toastId });
+          const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
+          if (isRateLimit) {
+            toast.info('Meta catalog queue is busy. Selected products will sync automatically via the hourly catalog feed.', { id: toastId });
+          } else {
+            toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`, { id: toastId });
+          }
         }
+        setSelectedProductIds([]);
+      } catch {
+        toast.error('Failed to execute bulk sync', { id: toastId });
       }
-      setSelectedProductIds([]);
-    } catch {
-      toast.error('Failed to execute bulk sync', { id: toastId });
-    }
+    });
   };
 
   const handleDelete = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move to Trash',
-      message: 'Are you sure you want to move this product to Trash?',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move to Trash',
+        message: 'Are you sure you want to move this product to Trash?',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      try {
+        await deleteProduct(id);
+        setProducts(prev => prev.filter(p => p.id !== id));
+        toast.success('Product moved to Trash successfully');
+      } catch {
+        toast.error('Failed to move product to Trash');
+      }
     });
-    if (!confirmed) return;
-    try {
-      await deleteProduct(id);
-      setProducts(prev => prev.filter(p => p.id !== id));
-      toast.success('Product moved to Trash successfully');
-    } catch {
-      toast.error('Failed to move product to Trash');
-    }
   };
 
   const handleToggleFeatured = async (product: Product) => {
-    try {
-      const nextFeatured = !product.is_featured;
-      await updateProductFields(product.id, { is_featured: nextFeatured });
-      setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_featured: nextFeatured } : p));
-      toast.success(`Product ${nextFeatured ? 'marked as featured' : 'removed from featured'} successfully`);
-    } catch (err) {
-      console.error('[ProductList] handleToggleFeatured failed:', err);
-      toast.error('Failed to update product featured status');
-    }
+    await run(`featured:${product.id}`, async () => {
+      try {
+        const nextFeatured = !product.is_featured;
+        await updateProductFields(product.id, { is_featured: nextFeatured });
+        setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_featured: nextFeatured } : p));
+        toast.success(`Product ${nextFeatured ? 'marked as featured' : 'removed from featured'} successfully`);
+      } catch (err) {
+        console.error('[ProductList] handleToggleFeatured failed:', err);
+        toast.error('Failed to update product featured status');
+      }
+    });
   };
 
   const handleToggleActive = async (product: Product) => {
-    try {
-      const nextActive = !product.is_active;
-      await updateProductFields(product.id, { is_active: nextActive });
-      setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_active: nextActive } : p));
-      toast.success(`Product ${nextActive ? 'visible on store' : 'hidden from store'} successfully`);
-    } catch (err) {
-      console.error('[ProductList] handleToggleActive failed:', err);
-      toast.error('Failed to update product visibility');
-    }
+    await run(`active:${product.id}`, async () => {
+      try {
+        const nextActive = !product.is_active;
+        await updateProductFields(product.id, { is_active: nextActive });
+        setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_active: nextActive } : p));
+        toast.success(`Product ${nextActive ? 'visible on store' : 'hidden from store'} successfully`);
+      } catch (err) {
+        console.error('[ProductList] handleToggleActive failed:', err);
+        toast.error('Failed to update product visibility');
+      }
+    });
   };
 
-  const handleSyncAll = async () => {
-    setSyncingAll(true);
+  const performSyncAll = async () => {
     try {
       // Direct XML feed ingestion mode (immune to items_batch rate limits)
       const res = await fetch('/api/meta-sync/bulk', {
@@ -289,69 +304,69 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
       }
     } catch {
       toast.error('Catalog feed sync request failed');
-    } finally {
-      setSyncingAll(false);
     }
+  };
+
+  const handleSyncAll = async () => {
+    await run('sync-all', performSyncAll);
   };
 
   const handleSyncFailed = async () => {
-    setSyncingFailed(true);
-    try {
-      const res = await fetch('/api/meta-sync/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'failed' })
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(`Successfully processed ${data.totalSynced ?? 0} products`);
-        window.location.reload();
-      } else {
-        const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
-        if (isRateLimit) {
-          toast.info('Meta catalog queue is busy right now. Triggering feed sync instead...');
-          await handleSyncAll();
+    await run('sync-failed', async () => {
+      try {
+        const res = await fetch('/api/meta-sync/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'failed' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(`Successfully processed ${data.totalSynced ?? 0} products`);
+          window.location.reload();
         } else {
-          toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`);
+          const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
+          if (isRateLimit) {
+            toast.info('Meta catalog queue is busy right now. Triggering feed sync instead...');
+            await performSyncAll();
+          } else {
+            toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`);
+          }
         }
+      } catch {
+        toast.error('Retry sync request failed');
       }
-    } catch {
-      toast.error('Retry sync request failed');
-    } finally {
-      setSyncingFailed(false);
-    }
+    });
   };
 
   const handleSingleSync = async (productId: string) => {
-    setSyncingProductId(productId);
-    try {
-      const res = await triggerMetaSync(productId);
-      if (res.success) {
-        toast.success('Product synced to Meta catalog successfully');
-        setProducts(prev => prev.map(p => p.id === productId ? { 
-          ...p, 
-          meta_sync_status: 'synced', 
-          meta_sync_error: null,
-          meta_last_synced_at: new Date().toISOString()
-        } : p));
-      } else {
-        const isRateLimit = res.isRateLimited || res.error?.includes('too many calls') || res.error?.includes('busy') || res.error?.includes('rate limit');
-        if (isRateLimit) {
-          toast.info('Meta catalog queue is busy right now. Product is queued and will sync automatically via the hourly feed.');
-        } else {
-          toast.error(`Failed to sync: ${res.error}`);
+    await run(`sync:${productId}`, async () => {
+      try {
+        const res = await triggerMetaSync(productId);
+        if (res.success) {
+          toast.success('Product synced to Meta catalog successfully');
           setProducts(prev => prev.map(p => p.id === productId ? { 
             ...p, 
-            meta_sync_status: 'error', 
-            meta_sync_error: res.error 
+            meta_sync_status: 'synced', 
+            meta_sync_error: null,
+            meta_last_synced_at: new Date().toISOString()
           } : p));
+        } else {
+          const isRateLimit = res.isRateLimited || res.error?.includes('too many calls') || res.error?.includes('busy') || res.error?.includes('rate limit');
+          if (isRateLimit) {
+            toast.info('Meta catalog queue is busy right now. Product is queued and will sync automatically via the hourly feed.');
+          } else {
+            toast.error(`Failed to sync: ${res.error}`);
+            setProducts(prev => prev.map(p => p.id === productId ? { 
+              ...p, 
+              meta_sync_status: 'error', 
+              meta_sync_error: res.error 
+            } : p));
+          }
         }
+      } catch {
+        toast.error('Sync failed');
       }
-    } catch {
-      toast.error('Sync failed');
-    } finally {
-      setSyncingProductId(null);
-    }
+    });
   };
 
   // Compute counts for the status tabs
@@ -430,6 +445,8 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
         settings={settings}
         syncingAll={syncingAll}
         syncingFailed={syncingFailed}
+        isBusy={isBusy}
+        pendingKey={pendingKey}
         onSyncAll={handleSyncAll}
         onSyncFailed={handleSyncFailed}
         onOpenImportExport={() => setIsImportExportOpen(true)}
@@ -450,6 +467,8 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
         onBulkFeatured={handleBulkFeatured}
         onBulkMetaSync={handleBulkMetaSync}
         onBulkDelete={handleBulkDelete}
+        pendingKey={pendingKey}
+        isBusy={isBusy}
       />
 
       {/* Table listing */}
@@ -459,7 +478,8 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
         selectedProductIds={selectedProductIds}
         setSelectedProductIds={setSelectedProductIds}
         settings={settings}
-        syncingProductId={syncingProductId}
+        pendingKey={pendingKey}
+        isBusy={isBusy}
         setPreviewImageUrl={setPreviewImageUrl}
         handleToggleActive={handleToggleActive}
         handleToggleFeatured={handleToggleFeatured}

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Eye, Mail, Save } from '@/components/common/Icons';
+import { Eye, Mail, Save, Loader2 } from '@/components/common/Icons';
 
 interface TemplateVariablesSidebarProps {
   availableVars: string[];
@@ -12,6 +12,9 @@ interface TemplateVariablesSidebarProps {
   sendingTest: boolean;
   handleSave: () => void;
   saving: boolean;
+  pendingKey?: string | null;
+  isBusy?: boolean;
+  isPending?: (key: string) => boolean;
 }
 
 export default function TemplateVariablesSidebar({
@@ -23,7 +26,13 @@ export default function TemplateVariablesSidebar({
   sendingTest,
   handleSave,
   saving,
+  pendingKey = null,
+  isBusy = false,
+  isPending,
 }: TemplateVariablesSidebarProps) {
+  const checkPending = isPending ?? ((key: string) => pendingKey === key);
+  const savePending = checkPending('save');
+  const previewPending = checkPending('preview');
   return (
     <div className="space-y-6">
       <div className="bg-white dark:bg-[#16162a] p-6 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4 transition-colors">
@@ -65,19 +74,22 @@ export default function TemplateVariablesSidebar({
         <button
           type="button"
           onClick={handleOpenPreview}
-          className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer"
+          disabled={isBusy}
+          aria-busy={previewPending || undefined}
+          className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Eye className="h-4 w-4" />
-          <span>Preview template</span>
+          {previewPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+          <span>{previewPending ? 'Loading Preview...' : 'Preview template'}</span>
         </button>
 
         <button
           type="button"
           onClick={handleSendTest}
-          disabled={sendingTest}
-          className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+          disabled={isBusy}
+          aria-busy={sendingTest || undefined}
+          className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Mail className="h-4 w-4" />
+          {sendingTest ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
           <span>{sendingTest ? 'Sending Test...' : 'Send Test Email'}</span>
         </button>
 
@@ -85,11 +97,12 @@ export default function TemplateVariablesSidebar({
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-4 py-3 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+            disabled={isBusy}
+            aria-busy={savePending || undefined}
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-4 py-3 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Save className="h-4 w-4" />
-            <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+            {savePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            <span>{savePending ? 'Saving...' : 'Save Changes'}</span>
           </button>
         </div>
       </div>

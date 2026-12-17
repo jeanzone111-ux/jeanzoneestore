@@ -3,7 +3,9 @@
 import React from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ExternalLink, Mail, Sparkles, CheckCircle2, Info } from '@/components/common/Icons';
+import { ExternalLink, Mail, Sparkles, CheckCircle2, Info, Loader2 } from '@/components/common/Icons';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export type EmailDeliveryProvider = 'gmail' | 'resend' | 'auto';
 
@@ -97,7 +99,12 @@ export default function EmailTab({
   abandonedCartEmailTemplate,
   setAbandonedCartEmailTemplate,
 }: EmailTabProps) {
-  const [testingProvider, setTestingProvider] = React.useState<'gmail' | 'resend' | null>(null);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const testingProvider: 'gmail' | 'resend' | null = isPending('test:gmail')
+    ? 'gmail'
+    : isPending('test:resend')
+      ? 'resend'
+      : null;
 
   const handleToggleNotification = (key: string) => {
     setEmailNotifications((prev) => ({
@@ -135,34 +142,33 @@ export default function EmailTab({
       toast.error('Please enter a Resend Verified From Email first');
       return;
     }
-    try {
-      setTestingProvider(provider);
-      toast.loading(`Sending ${provider.toUpperCase()} test email...`, { id: 'test-email' });
-      const res = await fetch('/api/settings/test-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider,
-          smtpEmail: smtpEmail.trim(),
-          smtpAppPassword: smtpAppPassword.trim(),
-          smtpFromName: smtpFromName.trim(),
-          resendApiKey: resendApiKey.trim(),
-          resendFromEmail: resendFromEmail.trim(),
-          resendFromName: resendFromName.trim(),
-          adminNotificationEmail: adminNotificationEmail.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || 'Test email sent successfully!', { id: 'test-email' });
-      } else {
-        toast.error(data.error || 'Failed to send test email.', { id: 'test-email' });
+    await run(`test:${provider}`, async () => {
+      try {
+        toast.loading(`Sending ${provider.toUpperCase()} test email...`, { id: 'test-email' });
+        const res = await fetch('/api/settings/test-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider,
+            smtpEmail: smtpEmail.trim(),
+            smtpAppPassword: smtpAppPassword.trim(),
+            smtpFromName: smtpFromName.trim(),
+            resendApiKey: resendApiKey.trim(),
+            resendFromEmail: resendFromEmail.trim(),
+            resendFromName: resendFromName.trim(),
+            adminNotificationEmail: adminNotificationEmail.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(data.message || 'Test email sent successfully!', { id: 'test-email' });
+        } else {
+          toast.error(data.error || 'Failed to send test email.', { id: 'test-email' });
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to send test email.', { id: 'test-email' });
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send test email.', { id: 'test-email' });
-    } finally {
-      setTestingProvider(null);
-    }
+    });
   };
 
   const showResendGuide = emailProvider === 'resend' || emailProvider === 'auto';
@@ -392,10 +398,12 @@ export default function EmailTab({
               <button
                 type="button"
                 onClick={() => handleSendTestEmail('gmail')}
-                disabled={testingProvider !== null}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                disabled={isBusy}
+                aria-busy={testingProvider === 'gmail' || undefined}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                📧 {testingProvider === 'gmail' ? 'Sending Gmail Test...' : 'Send Test Gmail SMTP'}
+                {testingProvider === 'gmail' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '📧'}
+                {testingProvider === 'gmail' ? 'Sending Gmail Test...' : 'Send Test Gmail SMTP'}
               </button>
             </div>
           </div>
@@ -474,10 +482,12 @@ export default function EmailTab({
               <button
                 type="button"
                 onClick={() => handleSendTestEmail('resend')}
-                disabled={testingProvider !== null}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-200 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                disabled={isBusy}
+                aria-busy={testingProvider === 'resend' || undefined}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-200 px-4 py-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                🚀 {testingProvider === 'resend' ? 'Sending Resend Test...' : 'Send Test Resend API'}
+                {testingProvider === 'resend' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '🚀'}
+                {testingProvider === 'resend' ? 'Sending Resend Test...' : 'Send Test Resend API'}
               </button>
             </div>
           </div>
@@ -619,15 +629,15 @@ export default function EmailTab({
             </div>
             <div className="space-y-2.5 max-h-56 overflow-y-auto pr-2">
               {CUSTOMER_EMAILS.map((item) => (
-                <label key={item.key} className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
+                <div key={item.key} className="flex items-center gap-3 select-none">
+                  <ToggleSwitch
+                    size="sm"
                     checked={!!emailNotifications[item.key]}
                     onChange={() => handleToggleNotification(item.key)}
-                    className="rounded border-gray-300 dark:border-gray-700 text-[#e94560] focus:ring-[#e94560] h-4 w-4"
+                    ariaLabel={item.label}
                   />
                   <span className="text-xs font-semibold text-gray-750 dark:text-gray-350">{item.label}</span>
-                </label>
+                </div>
               ))}
             </div>
           </div>
@@ -660,15 +670,15 @@ export default function EmailTab({
             </div>
             <div className="space-y-2.5">
               {ADMIN_EMAILS.map((item) => (
-                <label key={item.key} className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
+                <div key={item.key} className="flex items-center gap-3 select-none">
+                  <ToggleSwitch
+                    size="sm"
                     checked={!!emailNotifications[item.key]}
                     onChange={() => handleToggleNotification(item.key)}
-                    className="rounded border-gray-300 dark:border-gray-700 text-[#e94560] focus:ring-[#e94560] h-4 w-4"
+                    ariaLabel={item.label}
                   />
                   <span className="text-xs font-semibold text-gray-750 dark:text-gray-350">{item.label}</span>
-                </label>
+                </div>
               ))}
             </div>
           </div>

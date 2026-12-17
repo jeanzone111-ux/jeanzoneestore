@@ -38,6 +38,8 @@ interface ProductListToolbarProps {
   settings: StoreSettings;
   syncingAll: boolean;
   syncingFailed: boolean;
+  pendingKey?: string | null;
+  isBusy?: boolean;
   onSyncAll: () => void;
   onSyncFailed: () => void;
   onOpenImportExport: () => void;
@@ -58,6 +60,8 @@ export default function ProductListToolbar({
   settings,
   syncingAll,
   syncingFailed,
+  pendingKey: _pendingKey = null,
+  isBusy = false,
   onSyncAll,
   onSyncFailed,
   onOpenImportExport,
@@ -160,8 +164,9 @@ export default function ProductListToolbar({
                     <button
                       type="button"
                       onClick={() => { setIsMoreMenuOpen(false); onSyncAll(); }}
-                      disabled={syncingAll}
-                      className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 text-left disabled:opacity-50"
+                      disabled={isBusy}
+                      aria-busy={syncingAll || undefined}
+                      className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 text-left disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {syncingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Globe className="h-3.5 w-3.5 text-blue-500" />}
                       <span>Sync All to Meta</span>
@@ -169,8 +174,9 @@ export default function ProductListToolbar({
                     <button
                       type="button"
                       onClick={() => { setIsMoreMenuOpen(false); onSyncFailed(); }}
-                      disabled={syncingFailed}
-                      className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 text-left disabled:opacity-50"
+                      disabled={isBusy}
+                      aria-busy={syncingFailed || undefined}
+                      className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 text-left disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {syncingFailed ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 text-amber-500" />}
                       <span>Retry Failed Syncs</span>
@@ -357,8 +363,9 @@ export default function ProductListToolbar({
                 <button
                   type="button"
                   onClick={onSyncAll}
-                  disabled={syncingAll}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px]"
+                  disabled={isBusy}
+                  aria-busy={syncingAll || undefined}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px] active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Sync all active products to Meta catalog"
                 >
                   {syncingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4 text-blue-500" />}
@@ -367,8 +374,9 @@ export default function ProductListToolbar({
                 <button
                   type="button"
                   onClick={onSyncFailed}
-                  disabled={syncingFailed}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px]"
+                  disabled={isBusy}
+                  aria-busy={syncingFailed || undefined}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px] active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Retry failed/pending product syncs"
                 >
                   {syncingFailed ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4 text-amber-500" />}
@@ -379,7 +387,8 @@ export default function ProductListToolbar({
             <button
               type="button"
               onClick={onOpenImportExport}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3.5 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px]"
+              disabled={isBusy}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200/80 dark:border-gray-800/80 bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 px-3.5 py-2 text-xs font-bold shadow-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all cursor-pointer min-h-[38px] active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
               title="Import or Export product catalog data"
             >
               <PackageOpen className="h-4 w-4 text-[#e94560]" />

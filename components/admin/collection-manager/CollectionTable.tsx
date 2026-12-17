@@ -1,5 +1,5 @@
 import React from 'react';
-import { Edit, Trash2, Image as ImageIcon } from '@/components/common/Icons';
+import { Edit, Trash2, Image as ImageIcon, Loader2 } from '@/components/common/Icons';
 import { Collection } from '@/lib/types';
 import TableThumbnail from '@/components/admin/TableThumbnail';
 
@@ -9,6 +9,8 @@ interface CollectionTableProps {
   onEdit: (col: Collection) => void;
   onDelete: (id: string, name: string) => void;
   onPreviewImage: (url: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function CollectionTable({
@@ -17,6 +19,8 @@ export default function CollectionTable({
   onEdit,
   onDelete,
   onPreviewImage,
+  pendingKey = null,
+  isBusy = false,
 }: CollectionTableProps) {
   const filteredCollections = collections.filter(c => 
     c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -88,16 +92,23 @@ export default function CollectionTable({
                   <button
                     type="button"
                     onClick={() => onEdit(col)}
-                    className="p-2 text-gray-400 hover:text-[#e94560] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    className="p-2 text-gray-400 hover:text-[#e94560] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Edit className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onDelete(col.id, col.name)}
-                    className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    aria-busy={pendingKey === `delete:${col.id}` || undefined}
+                    className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {pendingKey === `delete:${col.id}` ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </td>
@@ -149,16 +160,24 @@ export default function CollectionTable({
                 <button
                   type="button"
                   onClick={() => onEdit(col)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/5 hover:text-[#e94560] rounded-lg transition-colors cursor-pointer"
+                  disabled={isBusy}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/5 hover:text-[#e94560] rounded-lg transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Edit className="h-3.5 w-3.5" /> Edit
                 </button>
                 <button
                   type="button"
                   onClick={() => onDelete(col.id, col.name)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-500 bg-red-50 dark:bg-red-900/20 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={pendingKey === `delete:${col.id}` || undefined}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-500 bg-red-50 dark:bg-red-900/20 hover:text-red-600 rounded-lg transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                  {pendingKey === `delete:${col.id}` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}{' '}
+                  {pendingKey === `delete:${col.id}` ? 'Deleting...' : 'Delete'}
                 </button>
               </div>
             </div>

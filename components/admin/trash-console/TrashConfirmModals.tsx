@@ -3,6 +3,7 @@
 import React from 'react';
 import { TabType } from './TrashConsoleNavigation';
 import { Modal } from '@/components/common/Modal';
+import { Loader2 } from '@/components/common/Icons';
 
 export interface ConfirmDeleteExtraInfo {
   leadType?: 'whatsapp' | 'email';
@@ -34,12 +35,13 @@ interface TrashConfirmModalsProps {
   selectedCount: number;
   totalTrashCount: number;
   isPending: boolean;
+  pendingKey?: string | null;
 }
 
 const cancelBtn =
   'flex-1 sm:flex-initial min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center justify-center cursor-pointer active:scale-95';
 const dangerBtn =
-  'flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-red-600 hover:bg-red-700 text-white transition-all disabled:opacity-50 flex items-center justify-center cursor-pointer active:scale-95 shadow-sm';
+  'flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-red-600 hover:bg-red-700 text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-sm';
 
 export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
   confirmDelete,
@@ -58,6 +60,7 @@ export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
   selectedCount,
   totalTrashCount,
   isPending,
+  pendingKey = null,
 }) => {
   // All four confirmations render through the shared overlay system (RULE MODAL1)
   // for smooth open/close + scroll-lock + ESC — no hand-rolled fixed overlays.
@@ -76,10 +79,11 @@ export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
             Are you sure you want to permanently delete <strong className="text-gray-800 dark:text-gray-200">"{confirmDelete?.name}"</strong>? This action cannot be undone.
           </p>
           <div className="flex gap-2.5 justify-end pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-0 border-t border-gray-100 dark:border-gray-800">
-            <button onClick={() => setConfirmDelete(null)} className={cancelBtn}>
+            <button onClick={() => setConfirmDelete(null)} disabled={isPending} className={`${cancelBtn} disabled:opacity-50 disabled:cursor-not-allowed`}>
               Cancel
             </button>
-            <button onClick={handleHardDelete} disabled={isPending} className={dangerBtn}>
+            <button type="button" onClick={handleHardDelete} disabled={isPending} aria-busy={pendingKey === 'hard-delete' || undefined} className={dangerBtn}>
+              {pendingKey === 'hard-delete' && <Loader2 className="h-4 w-4 animate-spin" />}
               Delete Permanently
             </button>
           </div>
@@ -99,10 +103,11 @@ export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
             Permanently delete <strong className="text-gray-800 dark:text-gray-200">{selectedCount} item(s)</strong>? This action cannot be undone.
           </p>
           <div className="flex gap-2.5 justify-end pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-0 border-t border-gray-100 dark:border-gray-800">
-            <button onClick={() => setConfirmBulkDelete(false)} className={cancelBtn}>
+            <button onClick={() => setConfirmBulkDelete(false)} disabled={isPending} className={`${cancelBtn} disabled:opacity-50 disabled:cursor-not-allowed`}>
               Cancel
             </button>
-            <button onClick={handleBulkHardDelete} disabled={isPending} className={dangerBtn}>
+            <button type="button" onClick={handleBulkHardDelete} disabled={isPending} aria-busy={pendingKey === 'bulk-hard-delete' || undefined} className={dangerBtn}>
+              {pendingKey === 'bulk-hard-delete' && <Loader2 className="h-4 w-4 animate-spin" />}
               Delete Selected
             </button>
           </div>
@@ -122,10 +127,11 @@ export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
             Permanently delete all items currently in <strong className="text-gray-800 dark:text-gray-200">{activeTab.replace('_', ' ')}</strong>? This action cannot be undone.
           </p>
           <div className="flex gap-2.5 justify-end pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-0 border-t border-gray-100 dark:border-gray-800">
-            <button onClick={() => setConfirmEmptyTab(false)} className={cancelBtn}>
+            <button onClick={() => setConfirmEmptyTab(false)} disabled={isPending} className={`${cancelBtn} disabled:opacity-50 disabled:cursor-not-allowed`}>
               Cancel
             </button>
-            <button onClick={handleEmptyTab} disabled={isPending} className={dangerBtn}>
+            <button type="button" onClick={handleEmptyTab} disabled={isPending} aria-busy={pendingKey === 'empty-tab' || undefined} className={dangerBtn}>
+              {pendingKey === 'empty-tab' && <Loader2 className="h-4 w-4 animate-spin" />}
               Empty Tab
             </button>
           </div>
@@ -145,10 +151,11 @@ export const TrashConfirmModals: React.FC<TrashConfirmModalsProps> = ({
             Permanently delete all <strong className="text-gray-800 dark:text-gray-200">{totalTrashCount} item(s)</strong> across ALL trash categories? THIS CANNOT BE UNDONE.
           </p>
           <div className="flex gap-2.5 justify-end pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-0 border-t border-gray-100 dark:border-gray-800">
-            <button onClick={() => setConfirmEmptyCompleteTrash(false)} className={cancelBtn}>
+            <button onClick={() => setConfirmEmptyCompleteTrash(false)} disabled={isPending} className={`${cancelBtn} disabled:opacity-50 disabled:cursor-not-allowed`}>
               Cancel
             </button>
-            <button onClick={handleEmptyCompleteTrash} disabled={isPending} className={dangerBtn}>
+            <button type="button" onClick={handleEmptyCompleteTrash} disabled={isPending} aria-busy={pendingKey === 'empty-complete' || undefined} className={dangerBtn}>
+              {pendingKey === 'empty-complete' && <Loader2 className="h-4 w-4 animate-spin" />}
               Empty Everything
             </button>
           </div>

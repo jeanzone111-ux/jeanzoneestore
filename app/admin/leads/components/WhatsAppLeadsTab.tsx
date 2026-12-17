@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { 
-  MessageSquare, Mail, Phone, Calendar, Zap, ArrowUpRight, SlidersHorizontal, Trash2, Copy
+  MessageSquare, Mail, Phone, Calendar, Zap, ArrowUpRight, SlidersHorizontal, Trash2, Copy, Loader2
 } from '@/components/common/Icons';
 import EmptyState from '@/components/common/EmptyState';
 import AdminDateFilter from '@/components/admin/shared/AdminDateFilter';
@@ -20,6 +20,9 @@ interface WhatsAppLeadsTabProps {
   handleDeleteWhatsAppLead: (id: string) => void;
   handleCopyLead: (lead: WhatsAppSubscriber) => void;
   getCleanPhone: (phone: string) => string;
+  isBusy?: boolean;
+  pendingKey?: string | null;
+  deletePendingPrefix?: string;
 }
 
 export default function WhatsAppLeadsTab({
@@ -33,6 +36,9 @@ export default function WhatsAppLeadsTab({
   handleDeleteWhatsAppLead,
   handleCopyLead,
   getCleanPhone,
+  isBusy = false,
+  pendingKey = null,
+  deletePendingPrefix = 'delete-wa:',
 }: WhatsAppLeadsTabProps) {
   const getWhatsAppURL = (lead: WhatsAppSubscriber) => buildAdminLeadWhatsAppURL(lead);
 
@@ -198,15 +204,24 @@ export default function WhatsAppLeadsTab({
                               <Phone className="h-4.5 w-4.5" />
                             </a>
                             <button
+                              type="button"
                               onClick={() => handleDeleteWhatsAppLead(lead.id)}
-                              className="h-9 w-9 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                              disabled={isBusy}
+                              aria-busy={pendingKey === `${deletePendingPrefix}${lead.id}` || undefined}
+                              className="h-9 w-9 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Move to Trash"
                             >
-                              <Trash2 className="h-4.5 w-4.5" />
+                              {pendingKey === `${deletePendingPrefix}${lead.id}` ? (
+                                <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4.5 w-4.5" />
+                              )}
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleCopyLead(lead)}
-                              className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 flex items-center justify-center transition-all cursor-pointer"
+                              disabled={isBusy}
+                              className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Copy"
                             >
                               <Copy className="h-4.5 w-4.5" />
@@ -280,15 +295,24 @@ export default function WhatsAppLeadsTab({
                         <Phone className="h-3.5 w-3.5" /> Call
                       </a>
                       <button
+                        type="button"
                         onClick={() => handleDeleteWhatsAppLead(lead.id)}
-                        className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `${deletePendingPrefix}${lead.id}` || undefined}
+                        className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Move to Trash"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {pendingKey === `${deletePendingPrefix}${lead.id}` ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleCopyLead(lead)}
-                        className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 text-[10px] font-bold transition-all"
+                        disabled={isBusy}
+                        className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </button>

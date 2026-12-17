@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Search,
   User,
+  Loader2,
 } from '@/components/common/Icons';
 import { NavSection } from './adminNavSections';
 import { SmartNavScrollbar } from './SmartNavScrollbar';
@@ -24,6 +25,7 @@ interface AdminMobileDrawerProps {
   toggleSection: (key: string) => void;
   isItemActive: (href: string) => boolean;
   handleLogout: () => void;
+  isLoggingOut?: boolean;
   todayCounts?: Record<string, number>;
   onOpenCommandPalette?: () => void;
   adminEmail?: string;
@@ -39,6 +41,7 @@ export function AdminMobileDrawer({
   toggleSection,
   isItemActive,
   handleLogout,
+  isLoggingOut = false,
   todayCounts = {},
   onOpenCommandPalette,
   adminEmail,
@@ -237,13 +240,20 @@ export function AdminMobileDrawer({
           <button
             type="button"
             onClick={() => {
+              if (isLoggingOut) return;
               setIsMobileMenuOpen(false);
               handleLogout();
             }}
-            className="flex w-full items-center justify-center gap-2 h-10 min-h-[44px] px-3 rounded-xl text-xs font-bold text-white/90 bg-white/10 hover:bg-rose-500/25 hover:text-white border border-white/10 hover:border-rose-400/40 transition-all cursor-pointer active:scale-98"
+            disabled={isLoggingOut}
+            aria-busy={isLoggingOut || undefined}
+            className="flex w-full items-center justify-center gap-2 h-10 min-h-[44px] px-3 rounded-xl text-xs font-bold text-white/90 bg-white/10 hover:bg-rose-500/25 hover:text-white border border-white/10 hover:border-rose-400/40 transition-all cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <LogOut className="h-4 w-4 text-white/70" />
-            <span>Sign Out of Console</span>
+            {isLoggingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin text-white" />
+            ) : (
+              <LogOut className="h-4 w-4 text-white/70" />
+            )}
+            <span>{isLoggingOut ? 'Signing out...' : 'Sign Out of Console'}</span>
           </button>
         </div>
       </div>

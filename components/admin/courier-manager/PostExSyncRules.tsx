@@ -1,4 +1,5 @@
 import React from 'react';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface PostExSyncRulesProps {
   productCheck: string;
@@ -15,6 +16,7 @@ interface PostExSyncRulesProps {
   setNotesCheck: (val: string) => void;
   autoDownloadLabel: boolean;
   setAutoDownloadLabel: (val: boolean) => void;
+  disabled?: boolean;
 }
 
 export default function PostExSyncRules({
@@ -32,101 +34,116 @@ export default function PostExSyncRules({
   setNotesCheck,
   autoDownloadLabel,
   setAutoDownloadLabel,
+  disabled = false,
 }: PostExSyncRulesProps) {
   return (
     <div className="pt-5 border-t border-gray-200 dark:border-gray-700">
       <h4 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-4">Sync & Print Rules</h4>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={productCheck === '1'}
-            onChange={(e) => setProductCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setProductCheck(productCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Print Item Name in Label"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Print Item Name in Label</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Include parsed details on shipment invoice</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={skuCheck === '1'}
-            onChange={(e) => setSkuCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setSkuCheck(skuCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Print SKU Name in Label"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Print SKU Name in Label</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Append items' unique code to shipping labels</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={weightCheck === '1'}
-            onChange={(e) => setWeightCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setWeightCheck(weightCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Auto Calculate Weight"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Auto Calculate Weight</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Use order item weight or fall back to default</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={piecesCheck === '1'}
-            onChange={(e) => setPiecesCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setPiecesCheck(piecesCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Auto Calculate Pieces"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Auto Calculate Pieces</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Extract quantity automatically or use defaults</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={codCheck === '1'}
-            onChange={(e) => setCodCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setCodCheck(codCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Calculate Non-COD (Prepaid) as Zero"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Calculate Non-COD (Prepaid) as Zero</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Set booking amount to 0 for prepaid/advance paid orders</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={notesCheck === '1'}
-            onChange={(e) => setNotesCheck(e.target.checked ? '1' : '0')}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setNotesCheck(notesCheck === '1' ? '0' : '1')}
+            disabled={disabled}
+            ariaLabel="Print Order Notes in Remarks"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Print Order Notes in Remarks</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">Combine custom customer notes with default remarks</p>
           </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
-          <input
-            type="checkbox"
+        <div className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition border border-transparent hover:border-gray-200 dark:hover:border-gray-700">
+          <ToggleSwitch
+            size="sm"
             checked={autoDownloadLabel}
-            onChange={(e) => setAutoDownloadLabel(e.target.checked)}
-            className="w-4 h-4 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setAutoDownloadLabel(!autoDownloadLabel)}
+            disabled={disabled}
+            ariaLabel="Auto-Download Shipping Label PDF After Fulfillment"
+            className="mt-0.5"
           />
           <div className="text-sm">
             <p className="font-semibold text-gray-700 dark:text-gray-200">Auto-Download Shipping Label PDF After Fulfillment</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">When enabled, a browser download trigger launches for postex-labels.pdf on booking success</p>
           </div>
-        </label>
+        </div>
       </div>
     </div>
   );

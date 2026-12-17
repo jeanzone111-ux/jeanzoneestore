@@ -16,9 +16,11 @@ import {
   reorderPaymentMethods,
 } from '@/lib/services/paymentMethods';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export function useSettingsShippingPayment() {
   const { confirm } = useConfirm();
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
 
   const [shippingMethods, setShippingMethods] = useState<ShippingMethod[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -49,48 +51,54 @@ export function useSettingsShippingPayment() {
     if (!newShipName.trim()) return toast.error('Shipping Name is required');
     const costVal = parseFloat(newShipCost) || 0;
 
-    try {
-      const newMethod = await createShippingMethod({
-        name: newShipName.trim(),
-        cost: costVal,
-        estimatedDays: newShipDays.trim() || undefined,
-        active: true,
-      });
-      setShippingMethods((prev) => [...prev, newMethod]);
-      setNewShipName('');
-      setNewShipCost('');
-      setNewShipDays('');
-      toast.success('Shipping method added successfully!');
-    } catch {
-      toast.error('Failed to add shipping method');
-    }
+    await run('ship-add', async () => {
+      try {
+        const newMethod = await createShippingMethod({
+          name: newShipName.trim(),
+          cost: costVal,
+          estimatedDays: newShipDays.trim() || undefined,
+          active: true,
+        });
+        setShippingMethods((prev) => [...prev, newMethod]);
+        setNewShipName('');
+        setNewShipCost('');
+        setNewShipDays('');
+        toast.success('Shipping method added successfully!');
+      } catch {
+        toast.error('Failed to add shipping method');
+      }
+    });
   };
 
   const handleToggleShippingActive = async (id: string, currentActive: boolean) => {
-    try {
-      const updated = await updateShippingMethod(id, { active: !currentActive });
-      setShippingMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      toast.success(`Shipping method ${!currentActive ? 'enabled' : 'disabled'}`);
-    } catch {
-      toast.error('Failed to update shipping method status');
-    }
+    await run(`ship-toggle:${id}`, async () => {
+      try {
+        const updated = await updateShippingMethod(id, { active: !currentActive });
+        setShippingMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
+        toast.success(`Shipping method ${!currentActive ? 'enabled' : 'disabled'}`);
+      } catch {
+        toast.error('Failed to update shipping method status');
+      }
+    });
   };
 
   const handleDeleteShipping = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Shipping Method',
-      message: 'Are you sure you want to delete this shipping method?',
-      variant: 'danger',
-      confirmText: 'Delete',
+    await run(`ship-delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Shipping Method',
+        message: 'Are you sure you want to delete this shipping method?',
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!confirmed) return;
+      try {
+        await deleteShippingMethod(id);
+        setShippingMethods((prev) => prev.filter((item) => item.id !== id));
+        toast.success('Shipping method deleted');
+      } catch {
+        toast.error('Failed to delete shipping method');
+      }
     });
-    if (!confirmed) return;
-    try {
-      await deleteShippingMethod(id);
-      setShippingMethods((prev) => prev.filter((item) => item.id !== id));
-      toast.success('Shipping method deleted');
-    } catch {
-      toast.error('Failed to delete shipping method');
-    }
   };
 
   const startEditShipping = (method: ShippingMethod) => {
@@ -103,18 +111,20 @@ export function useSettingsShippingPayment() {
   const handleSaveShippingEdit = async (id: string) => {
     if (!editShipName.trim()) return toast.error('Shipping Name is required');
     const costVal = parseFloat(editShipCost) || 0;
-    try {
-      const updated = await updateShippingMethod(id, {
-        name: editShipName.trim(),
-        cost: costVal,
-        estimated_days: editShipDays.trim() || undefined,
-      });
-      setShippingMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      setEditingShipId(null);
-      toast.success('Shipping method updated successfully!');
-    } catch {
-      toast.error('Failed to update shipping method');
-    }
+    await run(`ship-save:${id}`, async () => {
+      try {
+        const updated = await updateShippingMethod(id, {
+          name: editShipName.trim(),
+          cost: costVal,
+          estimated_days: editShipDays.trim() || undefined,
+        });
+        setShippingMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
+        setEditingShipId(null);
+        toast.success('Shipping method updated successfully!');
+      } catch {
+        toast.error('Failed to update shipping method');
+      }
+    });
   };
 
   const handleAddPayment = async (e: React.FormEvent) => {
@@ -122,48 +132,54 @@ export function useSettingsShippingPayment() {
     if (!newPayName.trim()) return toast.error('Payment Method Name is required');
     if (!newPayCode.trim()) return toast.error('Badge Code is required');
 
-    try {
-      const newMethod = await createPaymentMethod({
-        name: newPayName.trim(),
-        code: newPayCode.trim(),
-        instructions: newPayInstructions.trim() || undefined,
-        active: true,
-      });
-      setPaymentMethods((prev) => [...prev, newMethod]);
-      setNewPayName('');
-      setNewPayCode('cod');
-      setNewPayInstructions('');
-      toast.success('Payment method added successfully!');
-    } catch {
-      toast.error('Failed to add payment method');
-    }
+    await run('pay-add', async () => {
+      try {
+        const newMethod = await createPaymentMethod({
+          name: newPayName.trim(),
+          code: newPayCode.trim(),
+          instructions: newPayInstructions.trim() || undefined,
+          active: true,
+        });
+        setPaymentMethods((prev) => [...prev, newMethod]);
+        setNewPayName('');
+        setNewPayCode('cod');
+        setNewPayInstructions('');
+        toast.success('Payment method added successfully!');
+      } catch {
+        toast.error('Failed to add payment method');
+      }
+    });
   };
 
   const handleTogglePaymentActive = async (id: string, currentActive: boolean) => {
-    try {
-      const updated = await updatePaymentMethod(id, { active: !currentActive });
-      setPaymentMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      toast.success(`Payment method ${!currentActive ? 'enabled' : 'disabled'}`);
-    } catch {
-      toast.error('Failed to update payment method status');
-    }
+    await run(`pay-toggle:${id}`, async () => {
+      try {
+        const updated = await updatePaymentMethod(id, { active: !currentActive });
+        setPaymentMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
+        toast.success(`Payment method ${!currentActive ? 'enabled' : 'disabled'}`);
+      } catch {
+        toast.error('Failed to update payment method status');
+      }
+    });
   };
 
   const handleDeletePayment = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Payment Method',
-      message: 'Are you sure you want to delete this payment method?',
-      variant: 'danger',
-      confirmText: 'Delete',
+    await run(`pay-delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Payment Method',
+        message: 'Are you sure you want to delete this payment method?',
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!confirmed) return;
+      try {
+        await deletePaymentMethod(id);
+        setPaymentMethods((prev) => prev.filter((item) => item.id !== id));
+        toast.success('Payment method deleted');
+      } catch {
+        toast.error('Failed to delete payment method');
+      }
     });
-    if (!confirmed) return;
-    try {
-      await deletePaymentMethod(id);
-      setPaymentMethods((prev) => prev.filter((item) => item.id !== id));
-      toast.success('Payment method deleted');
-    } catch {
-      toast.error('Failed to delete payment method');
-    }
   };
 
   const startEditPayment = (method: PaymentMethod) => {
@@ -176,47 +192,56 @@ export function useSettingsShippingPayment() {
   const handleSavePaymentEdit = async (id: string) => {
     if (!editPayName.trim()) return toast.error('Payment Name is required');
     if (!editPayCode.trim()) return toast.error('Badge Code is required');
-    try {
-      const updated = await updatePaymentMethod(id, {
-        name: editPayName.trim(),
-        code: editPayCode.trim(),
-        instructions: (editPayInstructions.trim() || null) as unknown as string | undefined,
-      });
-      setPaymentMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      setEditingPayId(null);
-      toast.success('Payment method updated successfully!');
-    } catch {
-      toast.error('Failed to update payment method');
-    }
+    await run(`pay-save:${id}`, async () => {
+      try {
+        const updated = await updatePaymentMethod(id, {
+          name: editPayName.trim(),
+          code: editPayCode.trim(),
+          instructions: (editPayInstructions.trim() || null) as unknown as string | undefined,
+        });
+        setPaymentMethods((prev) => prev.map((item) => (item.id === id ? updated : item)));
+        setEditingPayId(null);
+        toast.success('Payment method updated successfully!');
+      } catch {
+        toast.error('Failed to update payment method');
+      }
+    });
   };
 
   const handleReorderShipping = async (orderedIds: string[]) => {
-    try {
-      setShippingMethods((prev) => {
-        const map = new Map(prev.map((m) => [m.id, m]));
-        return orderedIds.map((id, i) => ({ ...map.get(id)!, sortOrder: i }));
-      });
-      await reorderShippingMethods(orderedIds);
-      toast.success('Shipping methods reordered');
-    } catch {
-      toast.error('Failed to reorder shipping methods');
-    }
+    await run('ship-reorder', async () => {
+      try {
+        setShippingMethods((prev) => {
+          const map = new Map(prev.map((m) => [m.id, m]));
+          return orderedIds.map((id, i) => ({ ...map.get(id)!, sortOrder: i }));
+        });
+        await reorderShippingMethods(orderedIds);
+        toast.success('Shipping methods reordered');
+      } catch {
+        toast.error('Failed to reorder shipping methods');
+      }
+    });
   };
 
   const handleReorderPayment = async (orderedIds: string[]) => {
-    try {
-      setPaymentMethods((prev) => {
-        const map = new Map(prev.map((m) => [m.id, m]));
-        return orderedIds.map((id, i) => ({ ...map.get(id)!, sortOrder: i }));
-      });
-      await reorderPaymentMethods(orderedIds);
-      toast.success('Payment methods reordered');
-    } catch {
-      toast.error('Failed to reorder payment methods');
-    }
+    await run('pay-reorder', async () => {
+      try {
+        setPaymentMethods((prev) => {
+          const map = new Map(prev.map((m) => [m.id, m]));
+          return orderedIds.map((id, i) => ({ ...map.get(id)!, sortOrder: i }));
+        });
+        await reorderPaymentMethods(orderedIds);
+        toast.success('Payment methods reordered');
+      } catch {
+        toast.error('Failed to reorder payment methods');
+      }
+    });
   };
 
   return {
+    pendingKey,
+    isBusy,
+    isPending,
     shippingMethods,
     setShippingMethods,
     paymentMethods,

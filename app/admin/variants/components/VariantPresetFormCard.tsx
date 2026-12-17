@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Plus, Save } from '@/components/common/Icons';
+import { Plus, Save, Loader2 } from '@/components/common/Icons';
 import { VariantPreset, VariantPresetValue } from '@/lib/types';
 
 const ATTR_LABELS = { color: 'Color', size: 'Size', material: 'Material', custom: 'Custom' };
@@ -50,6 +50,7 @@ export default function VariantPresetFormCard({
             type="text"
             value={newName}
             onChange={e => setNewName(e.target.value)}
+            disabled={saving}
             placeholder="e.g. My Shop Sizes"
             className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-4 py-2.5 text-sm focus:outline-none focus:border-[#e94560]"
           />
@@ -62,6 +63,7 @@ export default function VariantPresetFormCard({
               setNewAttr(e.target.value as VariantPreset['attribute']);
               setNewValues([]);
             }}
+            disabled={saving}
             className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-4 py-2.5 text-sm focus:outline-none focus:border-[#e94560]"
           >
             {(['color', 'size', 'material', 'custom'] as const).map(a => (
@@ -147,12 +149,14 @@ export default function VariantPresetFormCard({
                 addValue();
               }
             }}
+            disabled={saving}
             className="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] px-4 py-2.5 text-sm focus:outline-none focus:border-[#e94560]"
           />
           <button
             type="button"
             onClick={addValue}
-            className="flex items-center gap-1 px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-[#1a1a2e] hover:text-white transition-colors cursor-pointer"
+            disabled={saving}
+            className="flex items-center gap-1 px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-[#1a1a2e] hover:text-white transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="h-4 w-4" />
             Add
@@ -165,16 +169,18 @@ export default function VariantPresetFormCard({
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#e94560] text-white text-sm font-bold hover:bg-[#d8344e] transition-colors cursor-pointer disabled:opacity-60"
+          aria-busy={saving || undefined}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#e94560] text-white text-sm font-bold hover:bg-[#d8344e] transition-colors cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <Save className="h-4 w-4" />
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           {saving ? 'Saving…' : editingPreset ? 'Update Preset' : 'Save Preset'}
         </button>
         {editingPreset && (
           <button
             type="button"
             onClick={onCancelEdit}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+            disabled={saving}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel Edit
           </button>

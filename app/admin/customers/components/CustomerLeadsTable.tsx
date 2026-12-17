@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, MessageSquare, Phone, Trash2, Users } from '@/components/common/Icons';
+import { Calendar, MessageSquare, Phone, Trash2, Users, Loader2 } from '@/components/common/Icons';
 import EmptyState from '@/components/common/EmptyState';
 import { WhatsAppSubscriber } from '@/lib/types';
 import { buildAdminLeadWhatsAppURL } from '@/lib/utils/whatsapp';
@@ -8,12 +8,16 @@ interface CustomerLeadsTableProps {
   leads: WhatsAppSubscriber[];
   searchQuery: string;
   onDeleteLead: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function CustomerLeadsTable({
   leads,
   searchQuery,
   onDeleteLead,
+  pendingKey = null,
+  isBusy = false,
 }: CustomerLeadsTableProps) {
   const getCleanPhone = (phone: string | null) => {
     if (!phone) return '';
@@ -71,10 +75,16 @@ export default function CustomerLeadsTable({
                       <button
                         type="button"
                         onClick={() => onDeleteLead(lead.id)}
-                        className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `delete-lead:${lead.id}` || undefined}
+                        className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Move Lead to Trash"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {pendingKey === `delete-lead:${lead.id}` ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </td>
@@ -113,10 +123,16 @@ export default function CustomerLeadsTable({
                 <button
                   type="button"
                   onClick={() => onDeleteLead(lead.id)}
-                  className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={pendingKey === `delete-lead:${lead.id}` || undefined}
+                  className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Move to Trash"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  {pendingKey === `delete-lead:${lead.id}` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
                 </button>
               </div>
             </div>

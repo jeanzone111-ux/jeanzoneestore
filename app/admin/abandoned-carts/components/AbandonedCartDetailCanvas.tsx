@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Copy,
   Mail,
+  Loader2,
 } from '@/components/common/Icons';
 import { Product, StatusLogItem, StoreSettings } from '@/lib/types';
 import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
@@ -35,6 +36,7 @@ import { AbandonedCart } from './AbandonedCartTypes';
 import AbandonedCartEditor from './AbandonedCartEditor';
 import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
 import { AdminCustomerInfoBody } from '@/components/admin/shared/AdminCustomerInfoBody';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface AbandonedCartDetailCanvasProps {
   cart: AbandonedCart;
@@ -49,8 +51,10 @@ export default function AbandonedCartDetailCanvas({
   const { confirm } = useConfirm();
 
   const [cart, setCart] = useState<AbandonedCart>(initialCart);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [converting, setConverting] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const isUpdating = isBusy;
+  const converting = isPending('convert');
+  const deletePending = isPending('delete');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isEditingCart, setIsEditingCart] = useState(false);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -245,25 +249,24 @@ export default function AbandonedCartDetailCanvas({
     }
   };
 
-  const patchCart = async (payload: Record<string, unknown>, successMsg?: string) => {
-    setIsUpdating(true);
-    try {
-      const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.cart) throw new Error(data.error || 'Update failed');
-      setCart(data.cart as AbandonedCart);
-      if (successMsg) toast.success(successMsg);
-      return data.cart as AbandonedCart;
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Update failed');
-      return null;
-    } finally {
-      setIsUpdating(false);
-    }
+  const patchCart = async (payload: Record<string, unknown>, successMsg?: string, key = 'patch') => {
+    return await run(key, async () => {
+      try {
+        const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.cart) throw new Error(data.error || 'Update failed');
+        setCart(data.cart as AbandonedCart);
+        if (successMsg) toast.success(successMsg);
+        return data.cart as AbandonedCart;
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Update failed');
+        return null;
+      }
+    });
   };
 
   const handleCopyValue = (key: string, val: string, label: string) => {
@@ -292,7 +295,7 @@ export default function AbandonedCartDetailCanvas({
       created_at: new Date().toISOString(),
     };
     const updatedLogs = [...(cart.statusLogs || []), newLog];
-    const updated = await patchCart({ statusLogs: updatedLogs }, 'Comment added to timeline');
+    const updated = await patchCart({ statusLogs: updatedLogs }, 'Comment added to timeline', 'comment-add');
     if (updated) setStaffNoteInput('');
   };
 
@@ -301,7 +304,7 @@ export default function AbandonedCartDetailCanvas({
     const newLogs = cart.statusLogs.map((l) =>
       l.id === logId ? { ...l, notes: editingCommentText } : l
     );
-    const updated = await patchCart({ statusLogs: newLogs }, 'Comment updated');
+    const updated = await patchCart({ statusLogs: newLogs }, 'Comment updated', `comment-update:${logId}`);
     if (updated) setEditingCommentId(null);
   };
 
@@ -314,8 +317,8 @@ export default function AbandonedCartDetailCanvas({
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const newLogs = cart.statusLogs.filter((l) => l.id !== logId);
-    await patchCart({ statusLogs: newLogs }, 'Comment deleted');
+    const newLogs = (cart.statusLogs || []).filter((l) => l.id !== logId);
+    await patchCart({ statusLogs: newLogs }, 'Comment deleted', `comment-delete:${logId}`);
   };
 
   const handleSaveNotes = async () => {
@@ -331,7 +334,8 @@ export default function AbandonedCartDetailCanvas({
         notes: editNotesValue.trim() || null,
         statusLogs: [...(cart.statusLogs || []), newLog],
       },
-      'Notes updated'
+      'Notes updated',
+      'notes-save'
     );
     if (updated) setIsEditingNotes(false);
   };
@@ -355,7 +359,8 @@ export default function AbandonedCartDetailCanvas({
         customerPostalCode: editPostal.trim() || null,
         statusLogs: [...(cart.statusLogs || []), newLog],
       },
-      'Customer details updated'
+      'Customer details updated',
+      'customer-save'
     );
     if (updated) setIsEditingCustomer(false);
   };
@@ -374,59 +379,58 @@ export default function AbandonedCartDetailCanvas({
         recoveredAt: recovered ? new Date().toISOString() : null,
         statusLogs: [...(cart.statusLogs || []), newLog],
       },
-      recovered ? 'Marked as Recovered' : 'Marked as Pending'
+      recovered ? 'Marked as Recovered' : 'Marked as Pending',
+      'toggle-status'
     );
   };
 
   const handleConvertToOrder = async () => {
-    const confirmed = await confirm({
-      title: 'Convert to Order',
-      message: 'Convert this abandoned cart into a confirmed order now? Stock will be deducted automatically.',
-      confirmText: 'Create Order',
+    await run('convert', async () => {
+      const confirmed = await confirm({
+        title: 'Convert to Order',
+        message: 'Convert this abandoned cart into a confirmed order now? Stock will be deducted automatically.',
+        confirmText: 'Create Order',
+      });
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to convert cart');
+        if (data.cart) setCart(data.cart as AbandonedCart);
+        else setCart((prev) => ({ ...prev, orderPlaced: true, orderId: data.order?.id }));
+
+        toast.success(
+          `Order #${data.order?.order_number || ''} created!${
+            data.skippedItems?.length ? ` (Skipped out-of-stock: ${data.skippedItems.join(', ')})` : ''
+          }`
+        );
+        router.refresh();
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to convert cart');
+      }
     });
-    if (!confirmed) return;
-
-    setConverting(true);
-    try {
-      const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to convert cart');
-      if (data.cart) setCart(data.cart as AbandonedCart);
-      else setCart((prev) => ({ ...prev, orderPlaced: true, orderId: data.order?.id }));
-
-      toast.success(
-        `Order #${data.order?.order_number || ''} created!${
-          data.skippedItems?.length ? ` (Skipped out-of-stock: ${data.skippedItems.join(', ')})` : ''
-        }`
-      );
-      router.refresh();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to convert cart');
-    } finally {
-      setConverting(false);
-    }
   };
 
   const handleDeleteCart = async () => {
-    if (isUpdating) return;
-    const confirmed = await confirm({
-      title: 'Delete Cart Record',
-      message: 'Permanently delete this abandoned cart record?',
-      variant: 'danger',
-      confirmText: 'Delete',
-    });
-    if (!confirmed) return;
+    await run('delete', async () => {
+      const confirmed = await confirm({
+        title: 'Delete Cart Record',
+        message: 'Permanently delete this abandoned cart record?',
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!confirmed) return;
 
-    setIsUpdating(true);
-    try {
-      const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast.success('Abandoned cart deleted');
-      router.push('/admin/abandoned-carts');
-    } catch {
-      toast.error('Failed to delete cart');
-      setIsUpdating(false);
-    }
+      try {
+        const res = await fetch(`/api/admin/abandoned-carts/${cart.id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Delete failed');
+        toast.success('Abandoned cart deleted');
+        router.push('/admin/abandoned-carts');
+      } catch {
+        toast.error('Failed to delete cart');
+      }
+    });
   };
 
   const safeFormatDate = (dateVal?: string | null) => {
@@ -574,7 +578,8 @@ export default function AbandonedCartDetailCanvas({
               <button
                 type="button"
                 onClick={handleOpenEditCart}
-                className="px-2.5 h-7 rounded-lg bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 text-xs font-bold shadow-2xs transition-colors whitespace-nowrap cursor-pointer flex items-center"
+                disabled={isBusy}
+                className="px-2.5 h-7 rounded-lg bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 text-xs font-bold shadow-2xs transition-colors whitespace-nowrap cursor-pointer flex items-center active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Edit
               </button>
@@ -583,10 +588,11 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={handleConvertToOrder}
-                  disabled={converting}
-                  className="px-2.5 h-7 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold shadow-2xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                  disabled={isBusy}
+                  aria-busy={converting || undefined}
+                  className="px-2.5 h-7 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold shadow-2xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ShoppingBag className="h-3 w-3" />
+                  {converting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShoppingBag className="h-3 w-3" />}
                   <span>{converting ? 'Creating...' : 'Convert to Order'}</span>
                 </button>
               ) : cart.orderId ? (
@@ -603,10 +609,16 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={isPending('toggle-status') || undefined}
+                  className="px-2.5 h-7 rounded-lg bg-[#f6f6f7] dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-700 hover:bg-gray-200 text-xs font-bold shadow-2xs transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>More actions</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
+                  {isPending('toggle-status') ? (
+                    <Loader2 className="h-3 w-3 animate-spin opacity-70" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3 opacity-70" />
+                  )}
                 </button>
 
                 {isDropdownOpen && (
@@ -648,7 +660,8 @@ export default function AbandonedCartDetailCanvas({
                         <button
                           type="button"
                           onClick={() => handleToggleRecovered(false)}
-                          className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-gray-50 dark:hover:bg-white/5 text-amber-600 cursor-pointer"
+                          disabled={isBusy}
+                          className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-gray-50 dark:hover:bg-white/5 text-amber-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           Mark as Pending Recovery
                         </button>
@@ -656,7 +669,8 @@ export default function AbandonedCartDetailCanvas({
                         <button
                           type="button"
                           onClick={() => handleToggleRecovered(true)}
-                          className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-gray-50 dark:hover:bg-white/5 text-emerald-600 cursor-pointer"
+                          disabled={isBusy}
+                          className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-gray-50 dark:hover:bg-white/5 text-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           Mark as Recovered
                         </button>
@@ -667,7 +681,8 @@ export default function AbandonedCartDetailCanvas({
                           setIsDropdownOpen(false);
                           handleDeleteCart();
                         }}
-                        className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 cursor-pointer"
+                        disabled={isBusy}
+                        className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Delete Cart Record
                       </button>
@@ -693,7 +708,8 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={handleOpenEditCart}
-                  className="px-2.5 h-6 rounded-md bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 text-[11px] font-bold"
+                  disabled={isBusy}
+                  className="px-2.5 h-6 rounded-md bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 text-[11px] font-bold active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Edit
                 </button>
@@ -701,21 +717,22 @@ export default function AbandonedCartDetailCanvas({
                   <button
                     type="button"
                     onClick={handleConvertToOrder}
-                    disabled={converting}
-                    className="px-2.5 h-6 rounded-md bg-[#008060] text-white text-[11px] font-bold disabled:opacity-50"
+                    disabled={isBusy}
+                    aria-busy={converting || undefined}
+                    className="inline-flex items-center justify-center gap-1 min-w-[42px] px-2.5 h-6 rounded-md bg-[#008060] text-white text-[11px] font-bold active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {converting ? '...' : 'Order'}
+                    {converting ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Order'}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={handleDeleteCart}
-                  disabled={isUpdating}
-                  aria-busy={isUpdating || undefined}
-                  className="px-2 h-6 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold disabled:opacity-60 disabled:cursor-wait"
+                  disabled={isBusy}
+                  aria-busy={deletePending || undefined}
+                  className="inline-flex items-center justify-center px-2 h-6 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Delete cart"
                 >
-                  {isUpdating ? <span className="block h-3 w-3 rounded-full border-2 border-rose-300 border-t-rose-600 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                  {deletePending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                 </button>
               </div>
             </div>
@@ -784,7 +801,8 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={handleOpenEditCart}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  disabled={isBusy}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Edit className="h-3.5 w-3.5" />
                   <span>Edit Items</span>
@@ -907,10 +925,11 @@ export default function AbandonedCartDetailCanvas({
                   <button
                     type="button"
                     onClick={handleConvertToOrder}
-                    disabled={converting}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs disabled:opacity-50"
+                    disabled={isBusy}
+                    aria-busy={converting || undefined}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <ShoppingBag className="h-3.5 w-3.5" />
+                    {converting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingBag className="h-3.5 w-3.5" />}
                     <span>{converting ? 'Creating Order...' : 'Convert to Order'}</span>
                   </button>
                 )}
@@ -968,8 +987,10 @@ export default function AbandonedCartDetailCanvas({
                     type="button"
                     onClick={handleSaveStaffNote}
                     disabled={isUpdating}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded cursor-pointer disabled:opacity-50"
+                    aria-busy={isPending('comment-add') || undefined}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
+                    {isPending('comment-add') && <Loader2 className="h-3 w-3 animate-spin" />}
                     Post
                   </button>
                 )}
@@ -1007,7 +1028,8 @@ export default function AbandonedCartDetailCanvas({
                                     setEditingCommentId(log.id);
                                     setEditingCommentText(log.notes || '');
                                   }}
-                                  className="text-gray-400 hover:text-blue-600 cursor-pointer"
+                                  disabled={isBusy}
+                                  className="text-gray-400 hover:text-blue-600 cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                   title="Edit comment"
                                 >
                                   <Edit className="h-3 w-3" />
@@ -1015,10 +1037,16 @@ export default function AbandonedCartDetailCanvas({
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteTimelineComment(log.id)}
-                                  className="text-gray-400 hover:text-red-600 cursor-pointer"
+                                  disabled={isBusy}
+                                  aria-busy={isPending(`comment-delete:${log.id}`) || undefined}
+                                  className="text-gray-400 hover:text-red-600 cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                   title="Delete comment"
                                 >
-                                  <Trash2 className="h-3 w-3" />
+                                  {isPending(`comment-delete:${log.id}`) ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3 w-3" />
+                                  )}
                                 </button>
                               </>
                             )}
@@ -1045,15 +1073,22 @@ export default function AbandonedCartDetailCanvas({
                               <button
                                 type="button"
                                 onClick={() => handleUpdateTimelineComment(log.id)}
-                                disabled={isUpdating}
-                                className="px-2.5 py-1 bg-blue-600 text-white text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer"
+                                disabled={isBusy}
+                                aria-busy={isPending(`comment-update:${log.id}`) || undefined}
+                                className="px-2.5 py-1 bg-blue-600 text-white text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                               >
-                                <Check className="h-3 w-3" /> Save
+                                {isPending(`comment-update:${log.id}`) ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Check className="h-3 w-3" />
+                                )}{' '}
+                                Save
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingCommentId(null)}
-                                className="px-2.5 py-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer"
+                                disabled={isBusy}
+                                className="px-2.5 py-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 <X className="h-3 w-3" /> Cancel
                               </button>
@@ -1119,7 +1154,8 @@ export default function AbandonedCartDetailCanvas({
                 <button
                   type="button"
                   onClick={() => setIsEditingNotes(!isEditingNotes)}
-                  className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
+                  disabled={isBusy}
+                  className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Edit note"
                 >
                   <Edit className="h-4 w-4" />
@@ -1138,15 +1174,18 @@ export default function AbandonedCartDetailCanvas({
                     <button
                       type="button"
                       onClick={handleSaveNotes}
-                      disabled={isUpdating}
-                      className="px-3.5 py-1.5 bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                      disabled={isBusy}
+                      aria-busy={isPending('notes-save') || undefined}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Save Note
+                      {isPending('notes-save') && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {isPending('notes-save') ? 'Saving...' : 'Save Note'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsEditingNotes(false)}
-                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      disabled={isBusy}
+                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>
@@ -1165,7 +1204,8 @@ export default function AbandonedCartDetailCanvas({
                   <button
                     type="button"
                     onClick={() => setIsEditingCustomer(true)}
-                    className="w-7 h-7 rounded flex items-center justify-center text-gray-500 hover:bg-[#f1f1f1] dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    className="w-7 h-7 rounded flex items-center justify-center text-gray-500 hover:bg-[#f1f1f1] dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                     title="Edit Customer"
                   >
                     <Edit className="h-4 w-4" />
@@ -1175,17 +1215,20 @@ export default function AbandonedCartDetailCanvas({
                     <button
                       type="button"
                       onClick={() => setIsEditingCustomer(false)}
-                      className="text-[12px] font-medium text-gray-600 px-1.5 hover:underline cursor-pointer"
+                      disabled={isBusy}
+                      className="text-[12px] font-medium text-gray-600 px-1.5 hover:underline cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveCustomer}
-                      disabled={isUpdating}
-                      className="text-[12px] font-bold text-blue-600 px-1.5 hover:underline cursor-pointer"
+                      disabled={isBusy}
+                      aria-busy={isPending('customer-save') || undefined}
+                      className="inline-flex items-center gap-1 text-[12px] font-bold text-blue-600 px-1.5 hover:underline cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Save
+                      {isPending('customer-save') && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {isPending('customer-save') ? 'Saving...' : 'Save'}
                     </button>
                   </div>
                 )}

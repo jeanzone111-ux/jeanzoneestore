@@ -417,6 +417,8 @@ export default function OrderLog({
         handleBulkUnfulfil={o.handleBulkUnfulfil}
         handleBulkCancel={o.handleBulkCancel}
         handleBulkTrash={o.handleBulkDelete}
+        pendingKey={o.pendingKey}
+        isBusy={o.isBusy}
       />
 
       {/* Main Table Layout */}

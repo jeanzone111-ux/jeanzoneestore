@@ -39,6 +39,8 @@ interface CampaignProgressRunnerProps {
   campaign: CampaignRecord | null;
   recipients: CampaignRecipientLog[];
   isDispatching: boolean;
+  pausing?: boolean;
+  pendingKey?: string | null;
   onStartOrResume: () => void;
   onPause: () => void;
   onRetryFailed: () => void;
@@ -48,10 +50,13 @@ export function CampaignProgressRunner({
   campaign,
   recipients,
   isDispatching,
+  pausing = false,
+  pendingKey = null,
   onStartOrResume,
   onPause,
   onRetryFailed,
 }: CampaignProgressRunnerProps) {
+  const anyPending = pendingKey !== null;
   if (!campaign) return null;
 
   const total = Math.max(1, campaign.total_count || 0);
@@ -88,9 +93,11 @@ export function CampaignProgressRunner({
             <button
               type="button"
               onClick={onStartOrResume}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer active:scale-95"
+              disabled={anyPending}
+              aria-busy={pendingKey === 'resume' || undefined}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Play className="h-3.5 w-3.5" />
+              {pendingKey === 'resume' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
               <span>{done > 0 ? `Resume (${remaining} left)` : `Start Sending (${remaining})`}</span>
             </button>
           )}
@@ -98,19 +105,23 @@ export function CampaignProgressRunner({
             <button
               type="button"
               onClick={onPause}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer active:scale-95"
+              disabled={pausing}
+              aria-busy={pausing || undefined}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Pause Sending</span>
+              {pausing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clock className="h-3.5 w-3.5" />}
+              <span>{pausing ? 'Pausing...' : 'Pause Sending'}</span>
             </button>
           )}
           {failed > 0 && !isDispatching && (
             <button
               type="button"
               onClick={onRetryFailed}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer active:scale-95"
+              disabled={anyPending}
+              aria-busy={pendingKey === 'retry-failed' || undefined}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              {pendingKey === 'retry-failed' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
               <span>Retry Failed ({failed})</span>
             </button>
           )}

@@ -3,10 +3,14 @@
 import React from 'react';
 import { Truck, Loader2, Plus, Edit2, Trash2, Check, X, GripVertical, ChevronUp, ChevronDown } from '@/components/common/Icons';
 import { ShippingMethod } from '@/lib/types';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface ShippingMethodsCardProps {
   shippingMethods: ShippingMethod[];
   loadingLists: boolean;
+  pendingKey?: string | null;
+  isBusy?: boolean;
+  isPending?: (key: string) => boolean;
   editingShipId: string | null;
   setEditingShipId: (v: string | null) => void;
   editShipName: string;
@@ -36,6 +40,9 @@ interface ShippingMethodsCardProps {
 export default function ShippingMethodsCard({
   shippingMethods,
   loadingLists,
+  pendingKey = null,
+  isBusy = false,
+  isPending,
   editingShipId,
   setEditingShipId,
   editShipName,
@@ -61,6 +68,8 @@ export default function ShippingMethodsCard({
   handleDrop,
   dragOverItemId,
 }: ShippingMethodsCardProps) {
+  const checkPending = isPending ?? ((key: string) => pendingKey === key);
+  const saveKey = editingShipId ? `ship-save:${editingShipId}` : '';
   return (
     <div className="bg-white dark:bg-[#16162a] p-6 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-6 transition-colors">
       <div className="flex items-center gap-2">
@@ -124,14 +133,17 @@ export default function ShippingMethodsCard({
                       <button
                         type="button"
                         onClick={() => handleSaveShippingEdit(method.id)}
-                        className="p-1.5 bg-green-500 hover:bg-green-600 text-white rounded-lg cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={checkPending(`ship-save:${method.id}`) || undefined}
+                        className="p-1.5 bg-green-500 hover:bg-green-600 text-white rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Check className="h-3.5 w-3.5" />
+                        {checkPending(`ship-save:${method.id}`) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingShipId(null)}
-                        className="p-1.5 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-lg cursor-pointer"
+                        disabled={isBusy}
+                        className="p-1.5 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -144,7 +156,7 @@ export default function ShippingMethodsCard({
                       <button
                         type="button"
                         onClick={() => handleMove('shipping', idx, 'up')}
-                        disabled={idx === 0}
+                        disabled={idx === 0 || isBusy}
                         className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-white disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <ChevronUp className="h-3 w-3" />
@@ -158,7 +170,7 @@ export default function ShippingMethodsCard({
                       <button
                         type="button"
                         onClick={() => handleMove('shipping', idx, 'down')}
-                        disabled={idx === shippingMethods.length - 1}
+                        disabled={idx === shippingMethods.length - 1 || isBusy}
                         className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-white disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <ChevronDown className="h-3 w-3" />
@@ -173,28 +185,31 @@ export default function ShippingMethodsCard({
                     </div>
                     <div className="flex items-center gap-2">
                       {/* Active Toggle */}
-                      <label className="relative inline-flex items-center cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={method.active}
-                          onChange={() => handleToggleShippingActive(method.id, method.active)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#e94560]" />
-                      </label>
+                      <ToggleSwitch
+                        size="sm"
+                        checked={method.active}
+                        onChange={() => handleToggleShippingActive(method.id, method.active)}
+                        isLoading={checkPending(`ship-toggle:${method.id}`)}
+                        disabled={isBusy}
+                        ariaLabel={method.active ? 'Disable shipping method' : 'Enable shipping method'}
+                        activeClassName="bg-[#e94560]"
+                      />
                       <button
                         type="button"
                         onClick={() => startEditShipping(method)}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded-lg cursor-pointer"
+                        disabled={isBusy}
+                        className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteShipping(method.id)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={checkPending(`ship-delete:${method.id}`) || undefined}
+                        className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {checkPending(`ship-delete:${method.id}`) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                       </button>
                     </div>
                   </>
@@ -239,9 +254,11 @@ export default function ShippingMethodsCard({
             <button
               type="button"
               onClick={handleAddShipping}
-              className="flex items-center justify-center gap-1.5 w-full bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] active:scale-95 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
+              disabled={isBusy}
+              aria-busy={checkPending('ship-add') || undefined}
+              className="flex items-center justify-center gap-1.5 w-full bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] active:scale-95 text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Plus className="h-4 w-4" />
+              {checkPending('ship-add') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               <span>Add Shipping Method</span>
             </button>
           </div>

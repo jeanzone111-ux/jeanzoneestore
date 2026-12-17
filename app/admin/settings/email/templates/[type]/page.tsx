@@ -3,9 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ChevronLeft } from '@/components/common/Icons';
+import { ChevronLeft, Loader2 } from '@/components/common/Icons';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 import {
   EmailTemplate,
@@ -23,7 +25,9 @@ export default function TemplateEditorPage() {
 
   const [template, setTemplate] = useState<EmailTemplate | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isBusy && !isPending('send-test');
+  const sendingTest = isPending('send-test');
 
   // Form states
   const [enabled, setEnabled] = useState(true);
@@ -34,7 +38,6 @@ export default function TemplateEditorPage() {
   // Preview state
   const [previewContent, setPreviewContent] = useState<{ subject: string; html: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [sendingTest, setSendingTest] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
   useEffect(() => {
@@ -82,150 +85,148 @@ export default function TemplateEditorPage() {
   };
 
   const handleSave = async () => {
-    try {
-      setSaving(true);
-      const htmlPayload = mode === 'custom' ? customHtml : null;
-      const payload = {
-        subject,
-        enabled,
-        customHtml: htmlPayload,
-        custom_html: htmlPayload
-      };
+    await run('save', async () => {
+      try {
+        const htmlPayload = mode === 'custom' ? customHtml : null;
+        const payload = {
+          subject,
+          enabled,
+          customHtml: htmlPayload,
+          custom_html: htmlPayload
+        };
 
-      const res = await fetch(`/api/email-templates/${emailType}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      
-      const data = await res.json();
-      if (data.success) {
-        toast.success('Template saved successfully!');
-        setTemplate(data.template);
-      } else {
-        toast.error(data.error || 'Failed to save template');
+        const res = await fetch(`/api/email-templates/${emailType}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (data.success) {
+          toast.success('Template saved successfully!');
+          setTemplate(data.template);
+        } else {
+          toast.error(data.error || 'Failed to save template');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Error saving template');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error saving template');
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleReset = async () => {
-    const confirmed = await confirm({
-      title: 'Reset Template',
-      message: 'This will discard your custom HTML template and use the built-in design. Continue?',
-      variant: 'warning',
-      confirmText: 'Discard'
-    });
-    if (!confirmed) return;
-
-    try {
-      setSaving(true);
-      const res = await fetch(`/api/email-templates/${emailType}?action=reset`, {
-        method: 'POST'
+    await run('reset', async () => {
+      const confirmed = await confirm({
+        title: 'Reset Template',
+        message: 'This will discard your custom HTML template and use the built-in design. Continue?',
+        variant: 'warning',
+        confirmText: 'Discard'
       });
-      const data = await res.json();
-      if (data.success) {
-        toast.success('Template reset to default successfully');
-        setTemplate(data.template);
-        if (data.template?.subject) {
-          setSubject(data.template.subject);
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/email-templates/${emailType}?action=reset`, {
+          method: 'POST'
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success('Template reset to default successfully');
+          setTemplate(data.template);
+          if (data.template?.subject) {
+            setSubject(data.template.subject);
+          }
+          setCustomHtml('');
+          setMode('default');
+        } else {
+          toast.error(data.error || 'Failed to reset template');
         }
-        setCustomHtml('');
-        setMode('default');
-      } else {
-        toast.error(data.error || 'Failed to reset template');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Error resetting template');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error resetting template');
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleLoadDefaultHtml = async () => {
-    try {
-      setSaving(true);
-      const res = await fetch(`/api/email-templates/${emailType}?action=default-html`);
-      const data = await res.json();
-      if (data.success && data.defaultHtml) {
-        setCustomHtml(data.defaultHtml);
-        setMode('custom');
-        toast.success('Default template HTML loaded into editor');
-      } else {
-        toast.error(data.error || 'Failed to load default template HTML');
+    await run('load-default', async () => {
+      try {
+        const res = await fetch(`/api/email-templates/${emailType}?action=default-html`);
+        const data = await res.json();
+        if (data.success && data.defaultHtml) {
+          setCustomHtml(data.defaultHtml);
+          setMode('custom');
+          toast.success('Default template HTML loaded into editor');
+        } else {
+          toast.error(data.error || 'Failed to load default template HTML');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Error loading default HTML');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error loading default HTML');
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleOpenPreview = async () => {
-    setShowPreviewModal(true);
-    setPreviewContent(null);
-    setPreviewLoading(true);
-    try {
-      const htmlPayload = mode === 'custom' ? customHtml : null;
-      const res = await fetch(`/api/email-templates/${emailType}/preview`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject,
-          customHtml: htmlPayload,
-          custom_html: htmlPayload,
-          isDefaultMode: mode === 'default'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setPreviewContent({ subject: data.subject, html: data.html });
-      } else {
-        toast.error(data.error || 'Failed to load preview');
+    await run('preview', async () => {
+      setShowPreviewModal(true);
+      setPreviewContent(null);
+      setPreviewLoading(true);
+      try {
+        const htmlPayload = mode === 'custom' ? customHtml : null;
+        const res = await fetch(`/api/email-templates/${emailType}/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subject,
+            customHtml: htmlPayload,
+            custom_html: htmlPayload,
+            isDefaultMode: mode === 'default'
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          setPreviewContent({ subject: data.subject, html: data.html });
+        } else {
+          toast.error(data.error || 'Failed to load preview');
+          setShowPreviewModal(false);
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load preview');
         setShowPreviewModal(false);
+      } finally {
+        setPreviewLoading(false);
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load preview');
-      setShowPreviewModal(false);
-    } finally {
-      setPreviewLoading(false);
-    }
+    });
   };
 
   const handleSendTest = async () => {
-    try {
-      setSendingTest(true);
-      const htmlPayload = mode === 'custom' ? customHtml : null;
-      const res = await fetch(`/api/email-templates/${emailType}/send-test`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject,
-          customHtml: htmlPayload,
-          custom_html: htmlPayload,
-          isDefaultMode: mode === 'default'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || 'Test email dispatched successfully!');
-      } else {
-        toast.error(data.error || 'Failed to send test email');
+    await run('send-test', async () => {
+      try {
+        const htmlPayload = mode === 'custom' ? customHtml : null;
+        const res = await fetch(`/api/email-templates/${emailType}/send-test`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subject,
+            customHtml: htmlPayload,
+            custom_html: htmlPayload,
+            isDefaultMode: mode === 'default'
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(data.message || 'Test email dispatched successfully!');
+        } else {
+          toast.error(data.error || 'Failed to send test email');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to send test email');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send test email');
-    } finally {
-      setSendingTest(false);
-    }
+    });
   };
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#e94560]" />
+        <Loader2 className="h-8 w-8 animate-spin text-[#e94560]" />
         <p className="text-xs text-gray-500 font-bold">Loading template customizer...</p>
       </div>
     );
@@ -261,18 +262,13 @@ export default function TemplateEditorPage() {
         {/* Toggle Enable at Top */}
         <div className="flex items-center gap-3 bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 px-4 py-2 rounded-xl transition-colors">
           <span className="text-xs font-bold text-gray-750 dark:text-gray-300">Enabled</span>
-          <button
-            onClick={() => setEnabled(!enabled)}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              enabled ? 'bg-[#10b981]' : 'bg-gray-200 dark:bg-gray-800'
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                enabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={enabled}
+            onChange={() => setEnabled(!enabled)}
+            disabled={isBusy}
+            ariaLabel={enabled ? 'Disable email template' : 'Enable email template'}
+            activeClassName="bg-[#10b981]"
+          />
         </div>
       </div>
 
@@ -287,6 +283,9 @@ export default function TemplateEditorPage() {
           template={template}
           handleReset={handleReset}
           handleLoadDefaultHtml={handleLoadDefaultHtml}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
+          isPending={isPending}
         />
 
         <TemplateVariablesSidebar
@@ -298,6 +297,9 @@ export default function TemplateEditorPage() {
           sendingTest={sendingTest}
           handleSave={handleSave}
           saving={saving}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
+          isPending={isPending}
         />
       </div>
 

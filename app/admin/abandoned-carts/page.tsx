@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
-import { ShoppingCart, RefreshCw, Trash2, Search, Send } from '@/components/common/Icons';
+import { ShoppingCart, RefreshCw, Trash2, Search, Send, Loader2 } from '@/components/common/Icons';
 import { 
   AbandonedCartStats, 
   AbandonedCartTable, 
@@ -25,6 +25,8 @@ export default function AbandonedCartsPage() {
     refetch,
     selectedIds,
     bulkDeleting,
+    isBusy,
+    pendingKey,
     toggleSelectCart,
     toggleSelectAll,
     handleDeleteSelected,
@@ -126,17 +128,18 @@ export default function AbandonedCartsPage() {
           <button
             type="button"
             onClick={() => handleClearAll(true)}
-            disabled={bulkDeleting || loading || filteredCarts.length === 0}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 hover:bg-red-100 dark:hover:bg-red-900/40 text-xs font-bold transition-all disabled:opacity-50 shadow-xs cursor-pointer"
+            disabled={isBusy || bulkDeleting || loading || filteredCarts.length === 0}
+            aria-busy={pendingKey === 'clear-all' || undefined}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 hover:bg-red-100 dark:hover:bg-red-900/40 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer"
             title="Permanently remove all anonymous carts with no contact info"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            {pendingKey === 'clear-all' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             <span>Clear Anonymous</span>
           </button>
           <button
             type="button"
             onClick={() => fetchCarts(false)}
-            disabled={loading}
+            disabled={loading || isBusy}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition-all disabled:opacity-50 shadow-xs cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -275,10 +278,11 @@ export default function AbandonedCartsPage() {
             <button
               type="button"
               onClick={handleDeleteSelected}
-              disabled={bulkDeleting}
-              className="flex items-center gap-1.5 px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              disabled={isBusy || bulkDeleting}
+              aria-busy={pendingKey === 'bulk-delete' || undefined}
+              className="flex items-center gap-1.5 px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              {pendingKey === 'bulk-delete' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               <span>Delete Selected</span>
             </button>
           </div>
@@ -293,6 +297,7 @@ export default function AbandonedCartsPage() {
         filteredCarts={filteredCarts}
         paginatedCarts={paginatedCarts}
         deleting={deleting}
+        isBusy={isBusy}
         selectedCartId={selectedCartId}
         setSelectedCartId={setSelectedCartId}
         handleDelete={handleDelete}
@@ -315,6 +320,7 @@ export default function AbandonedCartsPage() {
         copiedId={copiedId}
         deleting={deleting}
         converting={converting}
+        isBusy={isBusy}
         handleCopyDetails={handleCopyDetails}
         handlePrevCart={handlePrevCart}
         handleNextCart={handleNextCart}

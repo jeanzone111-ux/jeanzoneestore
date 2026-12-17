@@ -3,10 +3,11 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Lock, LogOut, Shield, User, Eye, EyeOff, CheckCircle } from '@/components/common/Icons';
+import { Lock, LogOut, Shield, User, Eye, EyeOff, CheckCircle, Loader2 } from '@/components/common/Icons';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { SettingsTabBar } from '@/components/admin/settings-form/SettingsTabBar';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function ProfileSettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -15,8 +16,9 @@ export default function ProfileSettingsPage() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const loading = isPending('password');
+  const loggingOut = isPending('logout');
   const router = useRouter();
   const supabase = createClient();
 
@@ -38,50 +40,47 @@ export default function ProfileSettingsPage() {
       return;
     }
 
-    try {
-      setLoading(true);
+    await run('password', async () => {
+      try {
+        const res = await fetch('/api/admin/change-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
 
-      const res = await fetch('/api/admin/change-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
+        const data = await res.json();
 
-      const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to change password');
+        }
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to change password');
+        toast.success(
+          'Password changed! You have been logged out from all devices. Redirecting to login...',
+          { duration: 5000 }
+        );
+
+        // Clear local state and redirect to login
+        setTimeout(() => {
+          router.push('/admin/login');
+        }, 1500);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to change password';
+        toast.error(msg);
       }
-
-      toast.success(
-        'Password changed! You have been logged out from all devices. Redirecting to login...',
-        { duration: 5000 }
-      );
-
-      // Clear local state and redirect to login
-      setTimeout(() => {
-        router.push('/admin/login');
-      }, 1500);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to change password';
-      toast.error(msg);
-    } finally {
-      setLoading(false);
-    }
+    });
   };
 
   const handleLogout = async () => {
-    try {
-      setLoggingOut(true);
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      toast.success('Logged out successfully');
-      router.push('/admin/login');
-    } catch (err) {
-      toast.error('Logout failed');
-    } finally {
-      setLoggingOut(false);
-    }
+    await run('logout', async () => {
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+        toast.success('Logged out successfully');
+        router.push('/admin/login');
+      } catch (err) {
+        toast.error('Logout failed');
+      }
+    });
   };
 
   return (
@@ -203,11 +202,13 @@ export default function ProfileSettingsPage() {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={isBusy}
+                aria-busy={loading || undefined}
                 style={{ backgroundColor: 'var(--color-primary, #C2185B)' }}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl text-white px-6 min-h-[44px] text-xs sm:text-sm font-bold shadow-xs hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? 'Updating...' : 'Update Password'}
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{loading ? 'Updating...' : 'Update Password'}</span>
               </button>
 
               <Link
@@ -271,11 +272,17 @@ export default function ProfileSettingsPage() {
             </div>
 
             <button
+              type="button"
               onClick={handleLogout}
-              disabled={loggingOut}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 h-9 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              disabled={isBusy}
+              aria-busy={loggingOut || undefined}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 h-9 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              {loggingOut ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <LogOut className="h-3.5 w-3.5" />
+              )}
               <span>{loggingOut ? 'Logging out...' : 'Sign Out of Console'}</span>
             </button>
           </div>

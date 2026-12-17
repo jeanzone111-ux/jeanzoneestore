@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Mail } from '@/components/common/Icons';
+import { X, Mail, Loader2 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { EmailTemplate } from './types';
 
@@ -47,9 +47,11 @@ export default function EmailPreviewModal({
             )}
           </div>
           <button
+            type="button"
             onClick={() => setShowPreviewModal(false)}
+            disabled={sendingTest}
             aria-label="Close preview"
-            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-500 dark:text-gray-400 transition-colors cursor-pointer"
+            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-500 dark:text-gray-400 transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="h-5 w-5" />
           </button>
@@ -78,16 +80,20 @@ export default function EmailPreviewModal({
         {/* Modal Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#111122] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           <button
+            type="button"
             onClick={handleSendTest}
             disabled={sendingTest || !previewContent}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-gray-250 dark:border-gray-855 bg-white dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-750 dark:text-gray-300 px-5 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+            aria-busy={sendingTest || undefined}
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-gray-250 dark:border-gray-855 bg-white dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-750 dark:text-gray-300 px-5 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
           >
-            <Mail className="h-3.5 w-3.5" />
+            {sendingTest ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
             <span>{sendingTest ? 'Sending Test...' : 'Send Test to My Email'}</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowPreviewModal(false)}
-            className="flex-1 sm:flex-initial flex items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-6 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all cursor-pointer"
+            disabled={sendingTest}
+            className="flex-1 sm:flex-initial flex items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-6 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Close Preview
           </button>

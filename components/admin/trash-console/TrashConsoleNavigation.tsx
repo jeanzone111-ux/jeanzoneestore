@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Search, RefreshCw, Trash2, ShoppingBag, FolderOpen, Star, ClipboardList, Users, Images, Phone, Ruler, Layers } from '@/components/common/Icons';
+import { Search, RefreshCw, Trash2, ShoppingBag, FolderOpen, Star, ClipboardList, Users, Images, Phone, Ruler, Layers, Loader2 } from '@/components/common/Icons';
 import { HorizontalScrollTabs } from '@/components/admin/shared/HorizontalScrollTabs';
 
 export type TabType = 'products' | 'categories' | 'reviews' | 'orders' | 'customers' | 'media' | 'leads' | 'size_guides' | 'variant_presets';
@@ -20,6 +20,7 @@ interface TrashConsoleNavigationProps {
   setConfirmEmptyTab: (val: boolean) => void;
   setConfirmEmptyCompleteTrash: (val: boolean) => void;
   isPending: boolean;
+  pendingKey?: string | null;
 }
 
 export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
@@ -36,6 +37,7 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
   setConfirmEmptyTab,
   setConfirmEmptyCompleteTrash,
   isPending,
+  pendingKey = null,
 }) => {
   const tabList: { key: TabType; label: string; icon: React.FC<{ className?: string }> }[] = [
     { key: 'products', label: 'Products', icon: ShoppingBag },
@@ -71,18 +73,19 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
                 type="button"
                 onClick={handleBulkRestore}
                 disabled={isPending}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                aria-busy={pendingKey === 'bulk-restore' || undefined}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                {pendingKey === 'bulk-restore' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                 <span>Restore ({selectedIds.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmBulkDelete(true)}
                 disabled={isPending}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400 text-xs font-bold hover:bg-red-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400 text-xs font-bold hover:bg-red-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                {pendingKey === 'bulk-hard-delete' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                 <span>Delete Selected ({selectedIds.length})</span>
               </button>
             </>
@@ -93,9 +96,9 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
               type="button"
               onClick={() => setConfirmEmptyTab(true)}
               disabled={isPending}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 text-xs font-bold hover:bg-amber-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 text-xs font-bold hover:bg-amber-100 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              {pendingKey === 'empty-tab' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               <span>Empty {activeTab.replace('_', ' ')} Trash</span>
             </button>
           )}
@@ -105,9 +108,9 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
               type="button"
               onClick={() => setConfirmEmptyCompleteTrash(true)}
               disabled={isPending}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e94560] text-white text-xs font-bold hover:bg-[#d8344e] transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 shadow-sm"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e94560] text-white text-xs font-bold hover:bg-[#d8344e] transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              {pendingKey === 'empty-complete' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               <span>Empty All Trash ({totalTrashCount})</span>
             </button>
           )}

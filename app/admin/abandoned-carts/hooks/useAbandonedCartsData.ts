@@ -9,6 +9,7 @@ import { StoreSettings } from '@/lib/types';
 import { AbandonedCart } from '../components';
 import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 const ABANDONED_CACHE_KEY = 'admin_abandoned_carts_cache_v1';
 const ABANDONED_FILTERS_KEY = 'admin_abandoned_carts_filters_v1';
@@ -52,9 +53,10 @@ export function useAbandonedCartsData() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 50;
   const [selectedCartId, setSelectedCartId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [converting, setConverting] = useState<string | null>(null);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const deleting = pendingKey?.startsWith('delete:') ? pendingKey.slice('delete:'.length) : null;
+  const converting = pendingKey?.startsWith('convert:') ? pendingKey.slice('convert:'.length) : null;
+  const bulkDeleting = pendingKey === 'bulk-delete' || pendingKey === 'clear-all';
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filtersReady, setFiltersReady] = useState(false);
@@ -281,30 +283,29 @@ export function useAbandonedCartsData() {
   }, [filtersReady, searchQuery, dateFilter, statusFilter, customStartDate, customEndDate]);
 
   const handleDelete = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Cart',
-      message: 'Are you sure you want to delete this cart?',
-      variant: 'danger',
-      confirmText: 'Delete'
-    });
-    if (!confirmed) return;
-    setDeleting(id);
-    try {
-      const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      setCarts(prev => {
-        const next = prev.filter(c => c.id !== id);
-        writeAbandonedCache(next);
-        return next;
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Cart',
+        message: 'Are you sure you want to delete this cart?',
+        variant: 'danger',
+        confirmText: 'Delete'
       });
-      if (selectedCartId === id) setSelectedCartId(null);
-      notifyAdminCountsChanged();
-      toast.success('Cart removed successfully');
-    } catch {
-      toast.error('Failed to delete cart');
-    } finally {
-      setDeleting(null);
-    }
+      if (!confirmed) return;
+      try {
+        const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Delete failed');
+        setCarts(prev => {
+          const next = prev.filter(c => c.id !== id);
+          writeAbandonedCache(next);
+          return next;
+        });
+        if (selectedCartId === id) setSelectedCartId(null);
+        notifyAdminCountsChanged();
+        toast.success('Cart removed successfully');
+      } catch {
+        toast.error('Failed to delete cart');
+      }
+    });
   };
 
   const selectedCart = carts.find(c => c.id === selectedCartId) || null;
@@ -479,111 +480,108 @@ export function useAbandonedCartsData() {
 
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
-    const confirmed = await confirm({
-      title: 'Delete Selected Carts',
-      message: `Are you sure you want to permanently delete ${selectedIds.length} selected cart(s) from the database?`,
-      variant: 'danger',
-      confirmText: `Delete (${selectedIds.length})`
-    });
-    if (!confirmed) return;
-    setBulkDeleting(true);
-    try {
-      const res = await fetch('/api/admin/abandoned-carts', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: selectedIds })
+    await run('bulk-delete', async () => {
+      const confirmed = await confirm({
+        title: 'Delete Selected Carts',
+        message: `Are you sure you want to permanently delete ${selectedIds.length} selected cart(s) from the database?`,
+        variant: 'danger',
+        confirmText: `Delete (${selectedIds.length})`
       });
-      if (!res.ok) throw new Error('Bulk delete failed');
-      setCarts(prev => {
-        const next = prev.filter(c => !selectedIds.includes(c.id));
-        writeAbandonedCache(next);
-        return next;
-      });
-      if (selectedCartId && selectedIds.includes(selectedCartId)) {
-        setSelectedCartId(null);
+      if (!confirmed) return;
+      try {
+        const res = await fetch('/api/admin/abandoned-carts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: selectedIds })
+        });
+        if (!res.ok) throw new Error('Bulk delete failed');
+        setCarts(prev => {
+          const next = prev.filter(c => !selectedIds.includes(c.id));
+          writeAbandonedCache(next);
+          return next;
+        });
+        if (selectedCartId && selectedIds.includes(selectedCartId)) {
+          setSelectedCartId(null);
+        }
+        setSelectedIds([]);
+        notifyAdminCountsChanged();
+        toast.success('Selected carts deleted permanently');
+      } catch {
+        toast.error('Failed to delete selected carts');
       }
-      setSelectedIds([]);
-      notifyAdminCountsChanged();
-      toast.success('Selected carts deleted permanently');
-    } catch {
-      toast.error('Failed to delete selected carts');
-    } finally {
-      setBulkDeleting(false);
-    }
+    });
   };
 
   const handleClearAll = async (anonymousOnly = false) => {
     const label = anonymousOnly ? 'all anonymous carts' : 'all abandoned carts';
-    const confirmed = await confirm({
-      title: anonymousOnly ? 'Clear Anonymous Carts' : 'Clear All Abandoned Carts',
-      message: `Are you sure you want to permanently delete ${label} from the database? This cannot be undone.`,
-      variant: 'danger',
-      confirmText: 'Delete Permanently'
-    });
-    if (!confirmed) return;
-    setBulkDeleting(true);
-    try {
-      const res = await fetch('/api/admin/abandoned-carts', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all: true, anonymousOnly })
+    await run('clear-all', async () => {
+      const confirmed = await confirm({
+        title: anonymousOnly ? 'Clear Anonymous Carts' : 'Clear All Abandoned Carts',
+        message: `Are you sure you want to permanently delete ${label} from the database? This cannot be undone.`,
+        variant: 'danger',
+        confirmText: 'Delete Permanently'
       });
-      if (!res.ok) throw new Error('Clear failed');
-      if (anonymousOnly) {
-        setCarts(prev => {
-          const next = prev.filter(c => Boolean(c.customerName || c.customerPhone || c.customerEmail));
-          writeAbandonedCache(next);
-          return next;
+      if (!confirmed) return;
+      try {
+        const res = await fetch('/api/admin/abandoned-carts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all: true, anonymousOnly })
         });
-      } else {
-        setCarts([]);
-        writeAbandonedCache([]);
+        if (!res.ok) throw new Error('Clear failed');
+        if (anonymousOnly) {
+          setCarts(prev => {
+            const next = prev.filter(c => Boolean(c.customerName || c.customerPhone || c.customerEmail));
+            writeAbandonedCache(next);
+            return next;
+          });
+        } else {
+          setCarts([]);
+          writeAbandonedCache([]);
+        }
+        setSelectedIds([]);
+        setSelectedCartId(null);
+        notifyAdminCountsChanged();
+        toast.success(anonymousOnly ? 'Anonymous carts permanently cleared' : 'All abandoned carts cleared');
+      } catch {
+        toast.error('Failed to clear carts');
       }
-      setSelectedIds([]);
-      setSelectedCartId(null);
-      notifyAdminCountsChanged();
-      toast.success(anonymousOnly ? 'Anonymous carts permanently cleared' : 'All abandoned carts cleared');
-    } catch {
-      toast.error('Failed to clear carts');
-    } finally {
-      setBulkDeleting(false);
-    }
+    });
   };
 
   const handleConvertToOrder = async (id: string) => {
-    setConverting(id);
-    try {
-      const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'POST' });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        order?: { id: string; order_number?: string };
-        skippedItems?: string[];
-      };
-      if (!res.ok || !data.order) {
-        throw new Error(data.error || 'Failed to convert cart to order');
+    await run(`convert:${id}`, async () => {
+      try {
+        const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'POST' });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          order?: { id: string; order_number?: string };
+          skippedItems?: string[];
+        };
+        if (!res.ok || !data.order) {
+          throw new Error(data.error || 'Failed to convert cart to order');
+        }
+        const orderId = data.order.id;
+        const nowIso = new Date().toISOString();
+        setCarts(prev => {
+          const next = prev.map(c =>
+            c.id === id ? { ...c, orderPlaced: true, orderId, recoveredAt: nowIso } : c
+          );
+          writeAbandonedCache(next);
+          return next;
+        });
+        const orderNo = data.order.order_number ? `#${data.order.order_number}` : '';
+        const skipped =
+          data.skippedItems && data.skippedItems.length > 0
+            ? ` (skipped out-of-stock: ${data.skippedItems.join(', ')})`
+            : '';
+        invalidateOrdersCache();
+        notifyAdminCountsChanged();
+        toast.success(`Order ${orderNo} created from cart${skipped}`);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to convert cart to order');
       }
-      const orderId = data.order.id;
-      const nowIso = new Date().toISOString();
-      setCarts(prev => {
-        const next = prev.map(c =>
-          c.id === id ? { ...c, orderPlaced: true, orderId, recoveredAt: nowIso } : c
-        );
-        writeAbandonedCache(next);
-        return next;
-      });
-      const orderNo = data.order.order_number ? `#${data.order.order_number}` : '';
-      const skipped =
-        data.skippedItems && data.skippedItems.length > 0
-          ? ` (skipped out-of-stock: ${data.skippedItems.join(', ')})`
-          : '';
-      invalidateOrdersCache();
-      notifyAdminCountsChanged();
-      toast.success(`Order ${orderNo} created from cart${skipped}`);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to convert cart to order');
-    } finally {
-      setConverting(null);
-    }
+    });
   };
 
   const hasActiveFilter = Boolean(
@@ -610,6 +608,9 @@ export function useAbandonedCartsData() {
   };
 
   return {
+    pendingKey,
+    isBusy,
+    isPending,
     carts,
     hasActiveFilter,
     clearAllFilters,

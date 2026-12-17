@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from '@/components/common/Icons';
 
 interface OrderLogBulkActionsProps {
   selectedOrderIds: string[];
@@ -10,6 +11,8 @@ interface OrderLogBulkActionsProps {
   handleBulkUnfulfil: () => Promise<void>;
   handleBulkCancel: () => Promise<void>;
   handleBulkTrash: () => Promise<void>;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export function OrderLogBulkActions({
@@ -19,6 +22,8 @@ export function OrderLogBulkActions({
   handleBulkUnfulfil,
   handleBulkCancel,
   handleBulkTrash,
+  pendingKey = null,
+  isBusy = false,
 }: OrderLogBulkActionsProps) {
   const router = useRouter();
 
@@ -29,8 +34,10 @@ export function OrderLogBulkActions({
       <div className="flex items-center gap-2 text-blue-900 dark:text-blue-200 font-bold">
         <span>{selectedOrderIds.length} order{selectedOrderIds.length !== 1 ? 's' : ''} selected</span>
         <button
+          type="button"
           onClick={() => setSelectedOrderIds([])}
-          className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+          disabled={isBusy}
+          className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           (Clear selection)
         </button>
@@ -38,34 +45,52 @@ export function OrderLogBulkActions({
 
       <div className="flex flex-wrap items-center gap-2">
         <button
+          type="button"
           onClick={handleBulkFulfil}
-          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs transition-colors"
+          disabled={isBusy}
+          aria-busy={pendingKey === 'bulk-fulfil' || undefined}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
+          {pendingKey === 'bulk-fulfil' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Fulfill
         </button>
         <button
+          type="button"
           onClick={handleBulkUnfulfil}
-          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs transition-colors"
+          disabled={isBusy}
+          aria-busy={pendingKey === 'bulk-unfulfil' || undefined}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
+          {pendingKey === 'bulk-unfulfil' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Unfulfill
         </button>
         <button
+          type="button"
           onClick={handleBulkCancel}
-          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs transition-colors"
+          disabled={isBusy}
+          aria-busy={pendingKey === 'bulk-cancel' || undefined}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
+          {pendingKey === 'bulk-cancel' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Cancel
         </button>
         <button
+          type="button"
+          disabled={isBusy}
           onClick={() => router.push(`/admin/orders/postex-booking?id=${selectedOrderIds.join(',')}`)}
-          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs transition-colors"
+          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Courier Booking
         </button>
         <button
+          type="button"
           onClick={handleBulkTrash}
-          className="px-3 py-1.5 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-bold text-xs transition-colors"
+          disabled={isBusy}
+          aria-busy={pendingKey === 'bulk-delete' || undefined}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           title="Move to trash"
         >
+          {pendingKey === 'bulk-delete' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Trash
         </button>
       </div>

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { RefreshCw } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useSettings } from '@/lib/hooks/useSettings';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface PurgeCacheButtonProps {
   className?: string;
@@ -26,7 +27,7 @@ export default function PurgeCacheButton({
   showTimestamps = true,
   iconOnly = false,
 }: PurgeCacheButtonProps) {
-  const [isPurging, setIsPurging] = useState(false);
+  const { isBusy: isPurging, run } = useSingleFlightAction();
   const { settings } = useSettings();
   
   const [overrideVercelTime, setOverrideVercelTime] = useState<string | undefined>();
@@ -35,8 +36,8 @@ export default function PurgeCacheButton({
   const cfTime = overrideCfTime || settings?.last_cloudflare_purge;
 
   const handlePurge = async () => {
+    await run('purge-cache', async () => {
     try {
-      setIsPurging(true);
       const res = await fetch('/api/admin/purge-cache', { method: 'POST' });
       const result = (await res.json().catch(() => null)) as {
         success?: boolean;
@@ -59,9 +60,8 @@ export default function PurgeCacheButton({
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'An error occurred while purging cache');
       console.error('[PurgeCacheButton] Error:', err);
-    } finally {
-      setIsPurging(false);
     }
+    });
   };
 
   const baseStyles = "flex items-center justify-center gap-1.5 px-3 h-9 text-xs font-bold rounded-xl transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap shrink-0 active:scale-95 cursor-pointer";
@@ -77,6 +77,7 @@ export default function PurgeCacheButton({
         type="button"
         onClick={handlePurge}
         disabled={isPurging}
+        aria-busy={isPurging || undefined}
         title={tooltipText}
         aria-label="Purge Edge & CDN Cache"
         className={`h-9 w-9 flex items-center justify-center rounded-xl text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${className || ''}`}
@@ -92,6 +93,7 @@ export default function PurgeCacheButton({
         type="button"
         onClick={handlePurge}
         disabled={isPurging}
+        aria-busy={isPurging || undefined}
         title={tooltipText}
         aria-label="Purge Edge & CDN Cache"
         className={`${baseStyles} ${appliedStyles}`}

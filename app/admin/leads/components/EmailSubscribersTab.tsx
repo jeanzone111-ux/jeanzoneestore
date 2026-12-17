@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Mail, Calendar, Trash2, Copy } from '@/components/common/Icons';
+import { Mail, Calendar, Trash2, Copy, Loader2 } from '@/components/common/Icons';
 import { EmailSubscriber } from '@/lib/types';
 import { buildAdminLeadEmailURL } from '@/lib/utils/whatsapp';
 
@@ -11,6 +11,9 @@ interface EmailSubscribersTabProps {
   searchQuery: string;
   handleDeleteEmailSub: (id: string) => void;
   handleCopyEmail: (sub: EmailSubscriber) => void;
+  isBusy?: boolean;
+  pendingKey?: string | null;
+  deletePendingPrefix?: string;
 }
 
 export default function EmailSubscribersTab({
@@ -19,6 +22,9 @@ export default function EmailSubscribersTab({
   searchQuery,
   handleDeleteEmailSub,
   handleCopyEmail,
+  isBusy = false,
+  pendingKey = null,
+  deletePendingPrefix = 'delete-email:',
 }: EmailSubscribersTabProps) {
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-100 dark:border-gray-800/80 shadow-sm overflow-hidden">
@@ -100,15 +106,24 @@ export default function EmailSubscribersTab({
                           <Mail className="h-4.5 w-4.5" />
                         </a>
                         <button
+                          type="button"
                           onClick={() => handleDeleteEmailSub(sub.id)}
-                          className="h-9 w-9 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                          disabled={isBusy}
+                          aria-busy={pendingKey === `${deletePendingPrefix}${sub.id}` || undefined}
+                          className="h-9 w-9 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Move to Trash"
                         >
-                          <Trash2 className="h-4.5 w-4.5" />
+                          {pendingKey === `${deletePendingPrefix}${sub.id}` ? (
+                            <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4.5 w-4.5" />
+                          )}
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleCopyEmail(sub)}
-                          className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 flex items-center justify-center transition-all cursor-pointer"
+                          disabled={isBusy}
+                          className="h-9 w-9 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Copy email"
                         >
                           <Copy className="h-4.5 w-4.5" />
@@ -165,15 +180,24 @@ export default function EmailSubscribersTab({
                     <Mail className="h-3.5 w-3.5" /> Email
                   </a>
                   <button
+                    type="button"
                     onClick={() => handleDeleteEmailSub(sub.id)}
-                    className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                    disabled={isBusy}
+                    aria-busy={pendingKey === `${deletePendingPrefix}${sub.id}` || undefined}
+                    className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     title="Move to Trash"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {pendingKey === `${deletePendingPrefix}${sub.id}` ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleCopyEmail(sub)}
-                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 text-[10px] font-bold transition-all"
+                    disabled={isBusy}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Copy className="h-3.5 w-3.5" /> Copy
                   </button>

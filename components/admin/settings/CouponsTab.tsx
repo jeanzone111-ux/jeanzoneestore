@@ -3,6 +3,7 @@
 import React from 'react';
 import { Loader2, Check, Edit2, Trash2 } from '@/components/common/Icons';
 import { Coupon } from '@/lib/types';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface CouponsTabProps {
   editingCouponId: string | null;
@@ -20,6 +21,9 @@ interface CouponsTabProps {
   currencySymbol: string;
   loadingCoupons: boolean;
   coupons: Coupon[];
+  pendingKey?: string | null;
+  isBusy?: boolean;
+  isPending?: (key: string) => boolean;
 
   // Volume Discounts
   volumeDiscountsEnabled: boolean;
@@ -50,6 +54,9 @@ export default function CouponsTab({
   currencySymbol,
   loadingCoupons,
   coupons,
+  pendingKey = null,
+  isBusy = false,
+  isPending,
   volumeDiscountsEnabled,
   setVolumeDiscountsEnabled,
   volumeDiscountThreshold,
@@ -60,6 +67,7 @@ export default function CouponsTab({
   handleEditCoupon,
   handleDeleteCoupon
 }: CouponsTabProps) {
+  const checkPending = isPending ?? ((key: string) => pendingKey === key);
   return (
     <div className="grid grid-cols-1 gap-8">
       {/* Volume Discounts Logic */}
@@ -176,11 +184,13 @@ export default function CouponsTab({
 
           <div className="flex items-center justify-between p-3 rounded-xl border border-gray-100 dark:border-gray-850 bg-gray-50/50 dark:bg-white/5">
             <label className="text-xs font-bold text-gray-755 dark:text-gray-300">Active status (Enable coupon)</label>
-            <input
-              type="checkbox"
+            <ToggleSwitch
+              size="sm"
               checked={couponActive}
-              onChange={(e) => setCouponActive(e.target.checked)}
-              className="w-4 h-4 rounded text-[#e94560] focus:ring-[#e94560] cursor-pointer"
+              onChange={() => setCouponActive(!couponActive)}
+              disabled={isBusy}
+              ariaLabel="Enable coupon"
+              activeClassName="bg-[#e94560]"
             />
           </div>
 
@@ -188,6 +198,7 @@ export default function CouponsTab({
             {editingCouponId && (
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => {
                   setEditingCouponId(null);
                   setCouponCode('');
@@ -196,7 +207,7 @@ export default function CouponsTab({
                   setCouponMinCartAmount(0);
                   setCouponActive(true);
                 }}
-                className="flex-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 text-gray-700 dark:text-gray-300 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="flex-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 text-gray-700 dark:text-gray-300 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -204,9 +215,11 @@ export default function CouponsTab({
             <button
               type="button"
               onClick={handleSaveCoupon}
-              className="flex-1 flex items-center justify-center gap-1.5 bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
+              disabled={isBusy}
+              aria-busy={checkPending('coupon-save') || undefined}
+              className="flex-1 flex items-center justify-center gap-1.5 bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Check className="h-4 w-4" />
+              {checkPending('coupon-save') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               <span>{editingCouponId ? 'Update Coupon' : 'Save Coupon'}</span>
             </button>
           </div>
@@ -251,16 +264,19 @@ export default function CouponsTab({
                   <button
                     type="button"
                     onClick={() => handleEditCoupon(coupon)}
-                    className="p-2 text-gray-500 hover:text-gray-750 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    className="p-2 text-gray-500 hover:text-gray-750 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Edit2 className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteCoupon(coupon.id)}
-                    className="p-2 text-red-500 hover:text-red-400 hover:bg-gray-150 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    aria-busy={checkPending(`coupon-delete:${coupon.id}`) || undefined}
+                    className="p-2 text-red-500 hover:text-red-400 hover:bg-gray-150 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {checkPending(`coupon-delete:${coupon.id}`) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </div>

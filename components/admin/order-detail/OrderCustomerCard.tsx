@@ -3,7 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Order, StoreSettings } from '@/lib/types';
-import { Edit } from '@/components/common/Icons';
+import { Edit, Loader2 } from '@/components/common/Icons';
 import { buildOrderEmailURL, buildOrderWhatsAppURL, extractStructuredNotesFields } from '@/lib/utils/whatsapp';
 import { getCustomerOrderCount } from '@/lib/services/orders/read';
 import { AdminCustomerInfoBody } from '@/components/admin/shared/AdminCustomerInfoBody';
@@ -32,6 +32,7 @@ interface OrderCustomerCardProps {
   setEditPayment: (val: string) => void;
   handleSaveCustomer: () => void;
   isUpdating: boolean;
+  isSaving?: boolean;
 }
 
 export function OrderCustomerCard({
@@ -56,7 +57,8 @@ export function OrderCustomerCard({
   editPayment,
   setEditPayment,
   handleSaveCustomer,
-  isUpdating
+  isUpdating,
+  isSaving = false
 }: OrderCustomerCardProps) {
   const router = useRouter();
   const [orderCount, setOrderCount] = React.useState<number | null>(null);
@@ -85,16 +87,27 @@ export function OrderCustomerCard({
         <div className="text-[13.5px] font-bold text-gray-900 dark:text-white">Customer</div>
         {!isEditingCustomer ? (
           <button
+            type="button"
             onClick={() => setIsEditingCustomer(true)}
-            className="w-7 h-7 rounded flex items-center justify-center text-gray-500 hover:bg-[#f1f1f1] dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors"
+            disabled={isUpdating}
+            className="w-7 h-7 rounded flex items-center justify-center text-gray-500 hover:bg-[#f1f1f1] dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
             title="Edit Customer"
           >
             <Edit className="h-4 w-4" />
           </button>
         ) : (
           <div className="flex gap-1.5">
-            <button onClick={() => setIsEditingCustomer(false)} className="text-[12px] font-medium text-gray-600 px-1.5 hover:underline">Cancel</button>
-            <button onClick={handleSaveCustomer} disabled={isUpdating} className="text-[12px] font-bold text-blue-600 px-1.5 hover:underline">Save</button>
+            <button type="button" onClick={() => setIsEditingCustomer(false)} disabled={isUpdating} className="text-[12px] font-medium text-gray-600 px-1.5 hover:underline cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
+            <button
+              type="button"
+              onClick={handleSaveCustomer}
+              disabled={isUpdating}
+              aria-busy={isSaving || undefined}
+              className="inline-flex items-center gap-1 text-[12px] font-bold text-blue-600 px-1.5 hover:underline cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSaving && <Loader2 className="h-3 w-3 animate-spin" />}
+              {isSaving ? 'Saving...' : 'Save'}
+            </button>
           </div>
         )}
       </div>

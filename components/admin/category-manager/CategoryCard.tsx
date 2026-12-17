@@ -3,7 +3,7 @@
 import React from 'react';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import Link from 'next/link';
-import { FolderOpen, Edit, Trash2 } from '@/components/common/Icons';
+import { FolderOpen, Edit, Trash2, Loader2 } from '@/components/common/Icons';
 import { Category } from '@/lib/types';
 
 interface CategoryCardProps {
@@ -12,6 +12,8 @@ interface CategoryCardProps {
   setSelectedCategoryIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   onEdit: (cat: Category) => void;
   onDelete: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function CategoryCard({
@@ -20,11 +22,18 @@ export default function CategoryCard({
   setSelectedCategoryIds,
   onEdit,
   onDelete,
+  pendingKey = null,
+  isBusy = false,
 }: CategoryCardProps) {
+  const isDeleting = pendingKey === `delete:${cat.id}`;
   return (
     <div className="bg-white dark:bg-[#16162a] p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm flex flex-col justify-between space-y-4 text-gray-900 dark:text-white transition-colors">
-      <div className="block flex-1 group cursor-pointer" onClick={() => {
+      <div
+        className={`block flex-1 group cursor-pointer ${isBusy ? 'pointer-events-none opacity-70' : ''}`}
+        aria-busy={isDeleting || undefined}
+        onClick={() => {
         if (typeof window !== 'undefined' && window.getSelection()?.toString().length) return;
+        if (isBusy) return;
         window.location.href = `/admin/categories/${cat.id}`;
       }}>
         <div className="flex justify-between items-start">
@@ -92,7 +101,8 @@ export default function CategoryCard({
             e.stopPropagation();
             onEdit(cat);
           }}
-          className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1a1a2e] dark:hover:text-white bg-gray-50 dark:bg-white/5 px-3 py-2 rounded-lg cursor-pointer"
+          disabled={isBusy}
+          className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1a1a2e] dark:hover:text-white bg-gray-50 dark:bg-white/5 px-3 py-2 rounded-lg cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Edit className="h-3.5 w-3.5" />
           <span>Edit</span>
@@ -104,10 +114,12 @@ export default function CategoryCard({
               e.stopPropagation();
               onDelete(cat.id);
             }}
-            className="flex items-center gap-1 text-xs font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-950/10 px-3 py-2 rounded-lg cursor-pointer"
+            disabled={isBusy}
+            aria-busy={isDeleting || undefined}
+            className="flex items-center gap-1 text-xs font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-950/10 px-3 py-2 rounded-lg cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Delete</span>
+            {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            <span>{isDeleting ? 'Moving...' : 'Delete'}</span>
           </button>
         )}
       </div>

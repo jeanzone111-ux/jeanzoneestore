@@ -7,6 +7,8 @@ import RichTextEditor from '../RichTextEditor';
 import CategoryAssignmentInput from './CategoryAssignmentInput';
 import { Modal } from '@/components/common/Modal';
 import { slugify } from '@/lib/utils/slugify';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface CollectionFormModalProps {
   editId: string | null;
@@ -34,8 +36,9 @@ export default function CollectionFormModal({
   const [assignedCategories, setAssignedCategories] = useState<Category[]>(initialData?.categories || []);
 
   const [isMediaModalOpen, setIsMediaModalOpen] = useState(false);
-  const [isAiGenerating, setIsAiGenerating] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const isAiGenerating = isPending('ai');
+  const isSubmitting = isPending('save');
   const [aiConfigured] = useState<boolean>(aiEnabled ?? false);
   const [isSlugTouched, setIsSlugTouched] = useState(false);
 
@@ -50,8 +53,8 @@ export default function CollectionFormModal({
     if (!name.trim()) {
       return toast.error('Please enter a Collection Name first before generating AI description.');
     }
+    await run('ai', async () => {
     try {
-      setIsAiGenerating(true);
       toast.info('AI is drafting professional collection copy...');
 
       const payload = {
@@ -84,9 +87,8 @@ export default function CollectionFormModal({
       }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'AI generation failed');
-    } finally {
-      setIsAiGenerating(false);
     }
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -94,7 +96,7 @@ export default function CollectionFormModal({
     if (!name.trim()) return toast.error('Collection Name is required');
     if (!slug.trim()) return toast.error('Collection Slug is required');
 
-    setIsSubmitting(true);
+    await run('save', async () => {
     try {
       const payload: Partial<Collection> = {
         name: name.trim(),
@@ -107,16 +109,15 @@ export default function CollectionFormModal({
       await onSubmitSuccess(payload as Collection, assignedCategories);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save collection');
-    } finally {
-      setIsSubmitting(false);
     }
+    });
   };
 
   return (
     <>
       <Modal
         open
-        onClose={onClose}
+        onClose={() => { if (!isBusy) onClose(); }}
         variant="sheet"
         size="md"
         showClose={false}
@@ -141,7 +142,8 @@ export default function CollectionFormModal({
                 <button
                   type="button"
                   onClick={aiConfigured ? handleAICopywrite : () => { toast.info('AI is not enabled. Go to Admin → Settings → AI Copywriter to enable it.', { duration: 5000 }); }}
-                  disabled={isAiGenerating}
+                  disabled={isBusy}
+                  aria-busy={isAiGenerating || undefined}
                   className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] ${
                     aiConfigured
                       ? 'bg-purple-600 bg-linear-to-r from-purple-600 to-indigo-600 hover:bg-purple-700 hover:from-purple-700 hover:to-indigo-700'
@@ -162,7 +164,8 @@ export default function CollectionFormModal({
             <button 
               type="button"
               onClick={onClose} 
-              className="text-gray-400 hover:text-gray-650 dark:hover:text-white cursor-pointer p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2"
+              disabled={isBusy}
+              className="text-gray-400 hover:text-gray-650 dark:hover:text-white cursor-pointer p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Close modal"
             >
               <X className="h-5 w-5" />
@@ -200,7 +203,8 @@ export default function CollectionFormModal({
                       setSlug(slugify(name));
                       setIsSlugTouched(false);
                     }}
-                    className="text-[11px] font-bold text-[var(--color-primary,#e94560)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    disabled={isBusy}
+                    className="text-[11px] font-bold text-[var(--color-primary,#e94560)] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     title="Generate slug from collection name"
                   >
                     <RefreshCw className="h-3 w-3" />
@@ -246,7 +250,8 @@ export default function CollectionFormModal({
                       <button
                         type="button"
                         onClick={() => setImageUrl('')}
-                        className="flex items-center gap-1 text-[10px] font-bold text-red-500 hover:text-red-600 transition-colors cursor-pointer"
+                        disabled={isBusy}
+                        className="flex items-center gap-1 text-[10px] font-bold text-red-500 hover:text-red-600 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Remove
                       </button>
@@ -261,7 +266,8 @@ export default function CollectionFormModal({
                     <button
                       type="button"
                       onClick={() => setIsMediaModalOpen(true)}
-                      className="relative self-start flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-lg cursor-pointer transition-colors"
+                      disabled={isBusy}
+                      className="relative self-start flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-lg cursor-pointer transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <ImageIcon className="h-4 w-4" />
                       Select Media
@@ -283,16 +289,15 @@ export default function CollectionFormModal({
                 </div>
 
                 <div className="flex items-center gap-3 pt-1">
-                  <input
-                    type="checkbox"
-                    id="col-active"
+                  <ToggleSwitch
                     checked={active}
-                    onChange={(e) => setActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] cursor-pointer"
+                    onChange={() => setActive(!active)}
+                    disabled={isBusy}
+                    ariaLabel="Active (Show to customers)"
                   />
-                  <label htmlFor="col-active" className="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 cursor-pointer select-none">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 select-none">
                     Active (Show to customers)
-                  </label>
+                  </span>
                 </div>
               </div>
             </div>
@@ -310,7 +315,8 @@ export default function CollectionFormModal({
                   <button
                     type="button"
                     onClick={aiConfigured ? handleAICopywrite : () => { toast.info('AI is not enabled. Go to Admin → Settings → AI Copywriter to enable it.', { duration: 5000 }); }}
-                    disabled={isAiGenerating}
+                    disabled={isBusy}
+                    aria-busy={isAiGenerating || undefined}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] ${
                       aiConfigured
                         ? 'bg-purple-600 bg-linear-to-r from-purple-600 to-indigo-600 hover:bg-purple-700 hover:from-purple-700 hover:to-indigo-700'
@@ -343,29 +349,25 @@ export default function CollectionFormModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 min-h-[44px] flex items-center justify-center text-center border border-gray-250 dark:border-gray-700 text-gray-700 dark:text-gray-350 bg-white dark:bg-transparent rounded-xl py-2.5 sm:py-3 text-sm font-bold cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 transition-colors active:scale-98"
+                  disabled={isBusy}
+                  className="flex-1 min-h-[44px] flex items-center justify-center text-center border border-gray-250 dark:border-gray-700 text-gray-700 dark:text-gray-350 bg-white dark:bg-transparent rounded-xl py-2.5 sm:py-3 text-sm font-bold cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 transition-colors active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className={`relative overflow-hidden flex-1 min-h-[44px] flex items-center justify-center text-center rounded-xl py-2.5 sm:py-3 text-sm font-bold shadow-md cursor-pointer transition-all active:scale-[0.98] ${
+                  disabled={isBusy}
+                  aria-busy={isSubmitting || undefined}
+                  className={`relative overflow-hidden flex-1 min-h-[44px] flex items-center justify-center gap-2 text-center rounded-xl py-2.5 sm:py-3 text-sm font-bold shadow-md cursor-pointer transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${
                     isSubmitting
-                      ? 'bg-gray-400 dark:bg-gray-600 cursor-not-allowed'
+                      ? 'bg-gray-400 dark:bg-gray-600'
                       : 'bg-[#1a1a2e] dark:bg-[#e94560] hover:opacity-90 text-white'
                   }`}
                 >
-                  {isSubmitting && (
-                    <div className="absolute inset-0 flex items-center justify-center rounded-[inherit] pointer-events-none z-10 bg-inherit">
-                      <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
-                      <div className="flex items-center gap-2 relative z-10">
-                        <div className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                        <span className="text-white">Saving...</span>
-                      </div>
-                    </div>
-                  )}
-                  <span>{editId ? 'Update Collection' : 'Save Collection'}</span>
+                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin text-white" />}
+                  <span className={isSubmitting ? 'text-white' : ''}>
+                    {isSubmitting ? 'Saving...' : editId ? 'Update Collection' : 'Save Collection'}
+                  </span>
                 </button>
               </div>
             </div>

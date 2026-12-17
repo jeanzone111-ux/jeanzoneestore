@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import { LeadsStatsGrid, WhatsAppLeadsTab, EmailSubscribersTab } from './components';
 
 type ActiveTab = 'whatsapp' | 'email';
@@ -24,6 +25,7 @@ function AdminLeadsPageInner() {
   const [searchQuery, setSearchQuery] = useState('');
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month'>('month');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'wheel' | 'exit_intent' | 'checkout' | 'order'>('all');
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
 
   const loadLeads = useCallback(async (silent = false) => {
     try {
@@ -116,40 +118,44 @@ function AdminLeadsPageInner() {
   };
 
   const handleDeleteWhatsAppLead = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move to Trash',
-      message: 'Are you sure you want to move this WhatsApp lead to Trash?',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run(`delete-wa:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move to Trash',
+        message: 'Are you sure you want to move this WhatsApp lead to Trash?',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      try {
+        const { deleteWhatsAppSubscriber } = await import('@/lib/services/sections');
+        await deleteWhatsAppSubscriber(id);
+        setLeads(prev => prev.filter(l => l.id !== id));
+        notifyAdminCountsChanged();
+        toast.success('WhatsApp lead moved to Trash');
+      } catch {
+        toast.error('Failed to move WhatsApp lead to Trash');
+      }
     });
-    if (!confirmed) return;
-    try {
-      const { deleteWhatsAppSubscriber } = await import('@/lib/services/sections');
-      await deleteWhatsAppSubscriber(id);
-      setLeads(prev => prev.filter(l => l.id !== id));
-      notifyAdminCountsChanged();
-      toast.success('WhatsApp lead moved to Trash');
-    } catch {
-      toast.error('Failed to move WhatsApp lead to Trash');
-    }
   };
 
   const handleDeleteEmailSub = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move to Trash',
-      message: 'Are you sure you want to move this email subscriber to Trash?',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
+    await run(`delete-email:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move to Trash',
+        message: 'Are you sure you want to move this email subscriber to Trash?',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
+      try {
+        const { deleteEmailSubscriber } = await import('@/lib/services/sections');
+        await deleteEmailSubscriber(id);
+        setEmailSubs(prev => prev.filter(s => s.id !== id));
+        toast.success('Email subscriber moved to Trash');
+      } catch {
+        toast.error('Failed to move email subscriber to Trash');
+      }
     });
-    if (!confirmed) return;
-    try {
-      const { deleteEmailSubscriber } = await import('@/lib/services/sections');
-      await deleteEmailSubscriber(id);
-      setEmailSubs(prev => prev.filter(s => s.id !== id));
-      toast.success('Email subscriber moved to Trash');
-    } catch {
-      toast.error('Failed to move email subscriber to Trash');
-    }
   };
 
   return (
@@ -221,6 +227,9 @@ function AdminLeadsPageInner() {
           handleDeleteWhatsAppLead={handleDeleteWhatsAppLead}
           handleCopyLead={handleCopyLead}
           getCleanPhone={getCleanPhone}
+          isBusy={isBusy}
+          pendingKey={pendingKey}
+          deletePendingPrefix="delete-wa:"
         />
       )}
 
@@ -232,6 +241,9 @@ function AdminLeadsPageInner() {
           searchQuery={searchQuery}
           handleDeleteEmailSub={handleDeleteEmailSub}
           handleCopyEmail={handleCopyEmail}
+          isBusy={isBusy}
+          pendingKey={pendingKey}
+          deletePendingPrefix="delete-email:"
         />
       )}
     </div>

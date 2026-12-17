@@ -13,6 +13,7 @@ import {
   Mail,
   Trash2,
   ExternalLink,
+  Loader2,
 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import TableThumbnail from '@/components/admin/TableThumbnail';
@@ -31,6 +32,7 @@ interface AbandonedCartDetailDrawerProps {
   copiedId: string | null;
   deleting: string | null;
   converting?: string | null;
+  isBusy?: boolean;
   handleCopyDetails: (cart: AbandonedCart) => void;
   handlePrevCart: () => void;
   handleNextCart: () => void;
@@ -47,6 +49,7 @@ export default function AbandonedCartDetailDrawer({
   filteredCarts,
   deleting,
   converting,
+  isBusy = false,
   handlePrevCart,
   handleNextCart,
   handleDelete,
@@ -312,18 +315,20 @@ export default function AbandonedCartDetailDrawer({
             <button
               type="button"
               onClick={() => setSelectedCartId(null)}
-              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 cursor-pointer"
+              disabled={isBusy}
+              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleDelete(activeCart.id)}
-              disabled={deleting === activeCart.id}
-              className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50 dark:bg-rose-950/20 text-rose-600 hover:bg-rose-100 cursor-pointer"
+              disabled={isBusy || deleting === activeCart.id}
+              aria-busy={deleting === activeCart.id || undefined}
+              className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50 dark:bg-rose-950/20 text-rose-600 hover:bg-rose-100 cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
               title="Delete cart"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              {deleting === activeCart.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             </button>
           </div>
 
@@ -351,16 +356,19 @@ export default function AbandonedCartDetailDrawer({
               <button
                 type="button"
                 onClick={() => handleConvertToOrder(activeCart.id)}
-                disabled={converting === activeCart.id}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                disabled={isBusy || converting === activeCart.id}
+                aria-busy={converting === activeCart.id || undefined}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {converting === activeCart.id && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>{converting === activeCart.id ? 'Creating...' : 'Convert to Order'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={handleOpenFullCart}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+              disabled={isBusy}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>Open Full Cart</span>
               <ExternalLink className="h-3 w-3" />

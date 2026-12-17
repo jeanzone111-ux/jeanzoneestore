@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Product, Category, Review, Order, WhatsAppSubscriber, EmailSubscriber, SizeGuide, VariantPreset } from '@/lib/types';
 import { restoreProduct, hardDeleteProduct } from '@/lib/services/products/trash';
@@ -99,7 +99,10 @@ export function useTrashConsoleState({
   const [confirmEmptyCompleteTrash, setConfirmEmptyCompleteTrash] = useState<boolean>(false);
 
   const {
+    pendingKey,
+    isBusy,
     isPending,
+    isPendingKey,
     handleRestore,
     handleHardDelete,
     handleBulkRestore,
@@ -152,7 +155,10 @@ export function useTrashConsoleState({
     setSearchTerm: filters.setSearchTerm,
     selectedIds: filters.selectedIds,
     setSelectedIds: filters.setSelectedIds,
+    pendingKey,
+    isBusy,
     isPending,
+    isPendingKey,
     confirmDelete,
     setConfirmDelete,
     confirmBulkDelete,

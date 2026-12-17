@@ -1,6 +1,5 @@
 'use client';
 
-import { useTransition } from 'react';
 import { toast } from 'sonner';
 import type { useTrashConsoleFilters } from './useTrashConsoleFilters';
 import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
@@ -24,6 +23,7 @@ import { restoreVariantPreset, hardDeleteVariantPreset } from '@/lib/services/va
 import { useTrashConsoleBulkActions } from './useTrashConsoleBulkActions';
 import { TabType } from '../TrashConsoleNavigation';
 import type { ConfirmDeleteState, ConfirmDeleteExtraInfo } from '../TrashConfirmModals';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface UseTrashConsoleActionsProps {
   products: Product[];
@@ -82,10 +82,10 @@ export function useTrashConsoleActions({
   setConfirmEmptyTab,
   setConfirmEmptyCompleteTrash,
 }: UseTrashConsoleActionsProps) {
-  const [isPending, startTransition] = useTransition();
+  const { pendingKey, isBusy, isPending: isPendingKey, run } = useSingleFlightAction();
 
   const handleRestore = async (id: string, type: TabType, extraInfo?: ConfirmDeleteExtraInfo) => {
-    startTransition(async () => {
+    await run(`restore:${type}:${id}`, async () => {
       try {
         if (type === 'products') {
           await restoreProduct(id);
@@ -144,7 +144,7 @@ export function useTrashConsoleActions({
     if (!confirmDelete) return;
     const { id, type, extraInfo } = confirmDelete;
 
-    startTransition(async () => {
+    await run('hard-delete', async () => {
       try {
         if (type === 'products') {
           await hardDeleteProduct(id);
@@ -230,11 +230,14 @@ export function useTrashConsoleActions({
     setConfirmBulkDelete,
     setConfirmEmptyTab,
     setConfirmEmptyCompleteTrash,
-    startTransition,
+    run,
   });
 
   return {
-    isPending,
+    pendingKey,
+    isBusy,
+    isPending: isBusy,
+    isPendingKey,
     handleRestore,
     handleHardDelete,
     handleBulkRestore,

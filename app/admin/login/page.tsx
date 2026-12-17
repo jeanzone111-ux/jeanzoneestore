@@ -3,15 +3,16 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Lock, Mail, Store, Eye, EyeOff } from '@/components/common/Icons';
+import { Lock, Mail, Store, Eye, EyeOff, Loader2 } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useSettings } from '@/lib/hooks/useSettings';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const { isBusy: loading, run } = useSingleFlightAction();
   const { settings } = useSettings();
 
   const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Your Store';
@@ -19,9 +20,8 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    await run('login', async () => {
     try {
-      setLoading(true);
-
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -42,9 +42,8 @@ export default function LoginPage() {
       window.location.href = '/admin/dashboard';
     } catch {
       toast.error('Network error or server unavailable');
-    } finally {
-      setLoading(false);
     }
+    });
   };
 
   return (
@@ -86,6 +85,7 @@ export default function LoginPage() {
                   placeholder="admin@yourstore.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  disabled={loading}
                   className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 py-2.5 pl-10 pr-4 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#1a1a2e] dark:focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
               </div>
@@ -103,12 +103,14 @@ export default function LoginPage() {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading}
                   className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 py-2.5 pl-10 pr-10 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#1a1a2e] dark:focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer"
+                  disabled={loading}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer disabled:opacity-50"
                   tabIndex={-1}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -129,9 +131,11 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed"
+              aria-busy={loading || undefined}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed"
             >
-              {loading ? 'Signing In...' : 'Sign In'}
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{loading ? 'Signing In...' : 'Sign In'}</span>
             </button>
           </div>
         </form>

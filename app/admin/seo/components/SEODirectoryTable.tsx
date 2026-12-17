@@ -62,6 +62,7 @@ export default function SEODirectoryTable({
   totalCount,
   setCurrentPage,
 }: SEODirectoryTableProps) {
+  const actionBusy = Boolean(optimizingId) || bulkOptimizing;
   const handleSearchKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       onSearchSubmit();
@@ -183,16 +184,18 @@ export default function SEODirectoryTable({
                             <>
                               <button
                                 type="button"
+                                disabled={actionBusy}
                                 onClick={() => onPreview(item)}
-                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl transition-all cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl transition-all cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px] min-w-[40px] flex items-center justify-center"
                                 title="Preview Social / Search Cards"
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
                               <button
                                 type="button"
+                                disabled={actionBusy}
                                 onClick={() => onEdit(item)}
-                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl transition-all cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl transition-all cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px] min-w-[40px] flex items-center justify-center"
                                 title="Edit Copy overrides"
                               >
                                 <Edit className="w-4 h-4" />
@@ -204,8 +207,9 @@ export default function SEODirectoryTable({
                             <button
                               type="button"
                               onClick={() => onOptimize(item.id)}
-                              disabled={optimizingId === item.id}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-semibold hover:bg-blue-50 dark:hover:bg-blue-900/10 disabled:bg-gray-50 dark:disabled:bg-gray-800 text-xs transition-all cursor-pointer min-h-[36px]"
+                              disabled={actionBusy}
+                              aria-busy={optimizingId === item.id || undefined}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-semibold hover:bg-blue-50 dark:hover:bg-blue-900/10 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all cursor-pointer active:scale-95 min-h-[36px]"
                             >
                               {optimizingId === item.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -296,16 +300,18 @@ export default function SEODirectoryTable({
                       <>
                         <button
                           type="button"
+                          disabled={actionBusy}
                           onClick={() => onPreview(item)}
-                          className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-gray-700 dark:text-gray-300 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-xl transition-all cursor-pointer text-xs font-bold min-h-[36px]"
+                          className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-gray-700 dark:text-gray-300 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-xl transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold min-h-[36px]"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Preview</span>
                         </button>
                         <button
                           type="button"
+                          disabled={actionBusy}
                           onClick={() => onEdit(item)}
-                          className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-gray-700 dark:text-gray-300 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-xl transition-all cursor-pointer text-xs font-bold min-h-[36px]"
+                          className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-gray-700 dark:text-gray-300 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-xl transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold min-h-[36px]"
                         >
                           <Edit className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -317,8 +323,9 @@ export default function SEODirectoryTable({
                       <button
                         type="button"
                         onClick={() => onOptimize(item.id)}
-                        disabled={optimizingId === item.id}
-                        className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-bold hover:bg-blue-50 dark:hover:bg-blue-900/10 disabled:bg-gray-50 dark:disabled:bg-gray-805 text-xs transition-all cursor-pointer min-h-[36px]"
+                        disabled={actionBusy}
+                        aria-busy={optimizingId === item.id || undefined}
+                        className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-bold hover:bg-blue-50 dark:hover:bg-blue-900/10 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all cursor-pointer active:scale-95 min-h-[36px]"
                       >
                         {optimizingId === item.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />

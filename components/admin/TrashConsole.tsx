@@ -72,6 +72,7 @@ export default function TrashConsole({
         setConfirmEmptyTab={t.setConfirmEmptyTab}
         setConfirmEmptyCompleteTrash={t.setConfirmEmptyCompleteTrash}
         isPending={t.isPending}
+        pendingKey={t.pendingKey}
       />
 
       {t.activeTab === 'products' && (
@@ -83,6 +84,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -95,6 +97,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -107,6 +110,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -119,6 +123,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -131,6 +136,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -143,6 +149,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -155,6 +162,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -167,6 +175,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -179,6 +188,7 @@ export default function TrashConsole({
           handleRestore={t.handleRestore}
           setConfirmDelete={t.setConfirmDelete}
           isPending={t.isPending}
+          pendingKey={t.pendingKey}
         />
       )}
 
@@ -199,6 +209,7 @@ export default function TrashConsole({
         handleEmptyTab={t.handleEmptyTab}
         handleEmptyCompleteTrash={t.handleEmptyCompleteTrash}
         isPending={t.isPending}
+        pendingKey={t.pendingKey}
       />
     </div>
   );

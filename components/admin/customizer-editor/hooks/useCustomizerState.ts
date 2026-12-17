@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Product, Category, StoreSettings, Review, HomepageSection, Collection } from '@/lib/types';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
@@ -16,6 +16,7 @@ import { resolveDefaultTitle, buildSectionDefaults } from '@/lib/theme-schema';
 import { validateSeasonalEffectsConfig } from '@/lib/effects/config';
 import { arrayMove, moveItemInArray } from '@/lib/utils/arrayMove';
 import { useCustomizerIframeSync } from './useCustomizerIframeSync';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import type { CustomizerPage } from '../types';
 
 interface UseCustomizerStateProps {
@@ -44,7 +45,7 @@ export function useCustomizerState({
   );
   const [viewportMode, setViewportMode] = useState<'desktop' | 'tablet' | 'mobile'>('mobile');
   const [mobileTab, setMobileTab] = useState<'preview' | 'sections' | 'settings'>('preview');
-  const [isPending, startTransition] = useTransition();
+  const { isBusy: isPending, run } = useSingleFlightAction();
 
   const [activePage, setActivePage] = useState<CustomizerPage>('home');
   const [activeSubTab, setActiveSubTab] = useState<string>('');
@@ -362,7 +363,7 @@ export function useCustomizerState({
   };
 
   const handleSaveLayout = () => {
-    startTransition(async () => {
+    void run('save-layout', async () => {
       try {
         // Client-side schedule/range validation before writing (the server
         // validates the same rules again in updateSettings).

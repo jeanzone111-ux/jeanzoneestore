@@ -12,7 +12,8 @@ import {
   MoreHorizontal,
   Trash2,
   X,
-  ExternalLink
+  ExternalLink,
+  Loader2
 } from '@/components/common/Icons';
 import { Order, StoreSettings } from '@/lib/types';
 import { formatPrice, buildOrderEmailURL } from '@/lib/utils/whatsapp';
@@ -41,6 +42,8 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     router,
     order, setOrder,
     isUpdating,
+    pendingKey,
+    isPending,
     isNavigatingOrder,
     navDirection,
     isDropdownOpen, setIsDropdownOpen,
@@ -650,34 +653,42 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   {order.payment_status !== 'paid' && (
                     <button
+                      type="button"
                       onClick={() => handleSetPayment('paid')}
                       disabled={isUpdating}
+                      aria-busy={isPending('payment:paid') || undefined}
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      {isUpdating ? (
-                        <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      {isPending('payment:paid') ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Check className="w-3.5 h-3.5" />
                       )}
-                      {isUpdating ? 'Updating...' : 'Mark as Paid'}
+                      {isPending('payment:paid') ? 'Updating...' : 'Mark as Paid'}
                     </button>
                   )}
                   {order.payment_status === 'paid' && (
                     <button
+                      type="button"
                       onClick={() => handleSetPayment('unpaid')}
                       disabled={isUpdating}
+                      aria-busy={isPending('payment:unpaid') || undefined}
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-[12px] font-bold cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-95 transition-all whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Mark Unpaid
+                      {isPending('payment:unpaid') && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {isPending('payment:unpaid') ? 'Updating...' : 'Mark Unpaid'}
                     </button>
                   )}
                   {order.payment_status !== 'refunded' && (
                     <button
+                      type="button"
                       onClick={() => handleSetPayment('refunded')}
                       disabled={isUpdating}
+                      aria-busy={isPending('payment:refunded') || undefined}
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 text-[12px] font-bold cursor-pointer hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-95 transition-all whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Refunded
+                      {isPending('payment:refunded') && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {isPending('payment:refunded') ? 'Updating...' : 'Refunded'}
                     </button>
                   )}
                 </div>
@@ -690,9 +701,9 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                   <div className="flex items-center gap-2">
                     <span className="text-[13.5px] font-bold text-gray-800 dark:text-gray-200">Fulfillment</span>
-                    {isUpdating ? (
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-800 text-white border-slate-700 inline-flex items-center gap-1.5 animate-pulse">
-                        <span className="w-2 h-2 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
+                    {pendingKey?.startsWith('fulfillment:') ? (
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-800 text-white border-slate-700 inline-flex items-center gap-1.5">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
                         UPDATING...
                       </span>
                     ) : (
@@ -716,19 +727,21 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                       Book at PostEx
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleSetFulfillment(order.fulfillment_status === 'fulfilled' ? 'unfulfilled' : 'fulfilled')}
                       disabled={isUpdating}
+                      aria-busy={pendingKey?.startsWith('fulfillment:') || undefined}
                       className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${order.fulfillment_status === 'fulfilled'
                           ? 'border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                           : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                         }`}
                     >
-                      {isUpdating ? (
-                        <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      {pendingKey?.startsWith('fulfillment:') ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Check className="w-3.5 h-3.5" />
                       )}
-                      {isUpdating
+                      {pendingKey?.startsWith('fulfillment:')
                         ? 'Updating...'
                         : order.fulfillment_status === 'fulfilled'
                           ? 'Mark Unfulfilled'
@@ -771,8 +784,10 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                     type="button"
                     onClick={handleSaveStaffNote}
                     disabled={isUpdating}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded cursor-pointer disabled:opacity-50"
+                    aria-busy={isPending('comment-add') || undefined}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
+                    {isPending('comment-add') && <Loader2 className="h-3 w-3 animate-spin" />}
                     Post
                   </button>
                 )}
@@ -809,18 +824,27 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                               {isComment && !isEditing && (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() => { setEditingCommentId(log.id); setEditingCommentText(log.notes || ''); }}
-                                    className="text-gray-400 hover:text-blue-600"
+                                    disabled={isUpdating}
+                                    className="text-gray-400 hover:text-blue-600 cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                     title="Edit comment"
                                   >
                                     <Edit className="h-3 w-3" />
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => handleDeleteTimelineComment(log.id)}
-                                    className="text-gray-400 hover:text-red-600"
+                                    disabled={isUpdating}
+                                    aria-busy={isPending(`comment-delete:${log.id}`) || undefined}
+                                    className="text-gray-400 hover:text-red-600 cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                     title="Delete comment"
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    {isPending(`comment-delete:${log.id}`) ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="h-3 w-3" />
+                                    )}
                                   </button>
                                 </>
                               )}
@@ -844,10 +868,26 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                                 className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white"
                               />
                               <div className="flex items-center gap-1.5">
-                                <button onClick={() => handleUpdateTimelineComment(log.id)} className="px-2.5 py-1 bg-blue-600 text-white text-[11px] font-bold rounded inline-flex items-center gap-1">
-                                  <Check className="h-3 w-3" /> Save
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateTimelineComment(log.id)}
+                                  disabled={isUpdating}
+                                  aria-busy={isPending(`comment-update:${log.id}`) || undefined}
+                                  className="px-2.5 py-1 bg-blue-600 text-white text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  {isPending(`comment-update:${log.id}`) ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Check className="h-3 w-3" />
+                                  )}{' '}
+                                  Save
                                 </button>
-                                <button onClick={() => setEditingCommentId(null)} className="px-2.5 py-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-[11px] font-bold rounded inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCommentId(null)}
+                                  disabled={isUpdating}
+                                  className="px-2.5 py-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-[11px] font-bold rounded inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
                                   <X className="h-3 w-3" /> Cancel
                                 </button>
                               </div>
@@ -875,8 +915,10 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               <div className="flex justify-between items-center mb-2.5">
                 <span className="text-[13.5px] font-bold text-gray-900 dark:text-white">Notes</span>
                 <button 
+                  type="button"
                   onClick={() => setIsEditingNotes(!isEditingNotes)}
-                  className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
+                  disabled={isUpdating}
+                  className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Edit customer note"
                 >
                   <Edit className="h-4 w-4" />
@@ -893,14 +935,20 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   />
                   <div className="flex items-center gap-2">
                     <button 
+                      type="button"
                       onClick={handleSaveNotes} 
-                      className="px-3.5 py-1.5 bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                      disabled={isUpdating}
+                      aria-busy={isPending('notes-save') || undefined}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer active:scale-95 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Save Note
+                      {isPending('notes-save') && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {isPending('notes-save') ? 'Saving...' : 'Save Note'}
                     </button>
                     <button 
+                      type="button"
                       onClick={() => setIsEditingNotes(false)} 
-                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      disabled={isUpdating}
+                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>
@@ -937,6 +985,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               setEditPayment={setEditPayment}
               handleSaveCustomer={handleSaveCustomer}
               isUpdating={isUpdating}
+              isSaving={isPending('customer-save')}
             />
           </div>
         </div>

@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner';
 import { processImageUrl } from '@/lib/services/storage';
 import { SizeGuideFormCard, SavedPresetsCard } from './components';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function SizeGuidesPage() {
   const { confirm } = useConfirm();
@@ -28,7 +29,8 @@ export default function SizeGuidesPage() {
     { 'Size': 'M', 'Chest': '40', 'Length': '27', 'Shoulder': '18' },
     { 'Size': 'L', 'Chest': '42', 'Length': '28', 'Shoulder': '19' }
   ]);
-  const [saving, setSaving] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isPending('save');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedGuideIds, setSelectedGuideIds] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -58,62 +60,63 @@ export default function SizeGuidesPage() {
       cols.forEach(col => { sanitized[col] = row[col] || ''; });
       return sanitized;
     });
-    try {
-      setSaving(true);
-      if (editingGuide) {
-        const updated = await updateSizeGuide(editingGuide.id, {
-          name: newName.trim(),
-          unit: newUnit.trim().toUpperCase(),
-          chart_data: sanitizedRows
-        });
-        setGuides(prev => prev.map(g => g.id === editingGuide.id ? updated : g));
-        setEditingGuide(null);
-        toast.success('Size guide updated successfully!');
-      } else {
-        const created = await createSizeGuide({
-          name: newName.trim(),
-          unit: newUnit.trim().toUpperCase(),
-          chart_data: sanitizedRows
-        });
-        setGuides(prev => [...prev, created]);
-        toast.success('Size guide saved!');
+    await run('save', async () => {
+      try {
+        if (editingGuide) {
+          const updated = await updateSizeGuide(editingGuide.id, {
+            name: newName.trim(),
+            unit: newUnit.trim().toUpperCase(),
+            chart_data: sanitizedRows
+          });
+          setGuides(prev => prev.map(g => g.id === editingGuide.id ? updated : g));
+          setEditingGuide(null);
+          toast.success('Size guide updated successfully!');
+        } else {
+          const created = await createSizeGuide({
+            name: newName.trim(),
+            unit: newUnit.trim().toUpperCase(),
+            chart_data: sanitizedRows
+          });
+          setGuides(prev => [...prev, created]);
+          toast.success('Size guide saved!');
+        }
+        setNewName('');
+        setNewUnit('INCHES');
+        setNewColumns('Size, Chest, Length, Shoulder');
+        setNewRows([
+          { 'Size': 'S', 'Chest': '38', 'Length': '26', 'Shoulder': '17' },
+          { 'Size': 'M', 'Chest': '40', 'Length': '27', 'Shoulder': '18' },
+          { 'Size': 'L', 'Chest': '42', 'Length': '28', 'Shoulder': '19' }
+        ]);
+      } catch {
+        toast.error(editingGuide ? 'Failed to update guide' : 'Failed to save guide');
       }
-      setNewName('');
-      setNewUnit('INCHES');
-      setNewColumns('Size, Chest, Length, Shoulder');
-      setNewRows([
-        { 'Size': 'S', 'Chest': '38', 'Length': '26', 'Shoulder': '17' },
-        { 'Size': 'M', 'Chest': '40', 'Length': '27', 'Shoulder': '18' },
-        { 'Size': 'L', 'Chest': '42', 'Length': '28', 'Shoulder': '19' }
-      ]);
-    } catch {
-      toast.error(editingGuide ? 'Failed to update guide' : 'Failed to save guide');
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleDelete = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Size Guide',
-      message: 'Delete this size guide preset?',
-      variant: 'danger',
-      confirmText: 'Delete'
-    });
-    if (!confirmed) return;
-    try {
-      await deleteSizeGuide(id);
-      setGuides(prev => prev.filter(g => g.id !== id));
-      if (editingGuide?.id === id) {
-        setEditingGuide(null);
-        setNewName('');
-        setNewColumns('Size, Chest, Length, Shoulder');
-        setNewRows([]);
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Size Guide',
+        message: 'Delete this size guide preset?',
+        variant: 'danger',
+        confirmText: 'Delete'
+      });
+      if (!confirmed) return;
+      try {
+        await deleteSizeGuide(id);
+        setGuides(prev => prev.filter(g => g.id !== id));
+        if (editingGuide?.id === id) {
+          setEditingGuide(null);
+          setNewName('');
+          setNewColumns('Size, Chest, Length, Shoulder');
+          setNewRows([]);
+        }
+        toast.success('Size guide deleted');
+      } catch {
+        toast.error('Failed to delete size guide');
       }
-      toast.success('Size guide deleted');
-    } catch {
-      toast.error('Failed to delete size guide');
-    }
+    });
   };
 
   const handleExportJSON = () => {
@@ -148,7 +151,7 @@ export default function SizeGuidesPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    const processImport = async (event: ProgressEvent<FileReader>) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         if (!Array.isArray(json)) return toast.error('Invalid format. Must be a JSON array.');
@@ -187,6 +190,10 @@ export default function SizeGuidesPage() {
       } catch {
         toast.error('Failed to parse and import JSON file.');
       }
+    };
+    reader.onload = (event) => {
+      if (!event) return;
+      void run('import', () => processImport(event));
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -239,6 +246,8 @@ export default function SizeGuidesPage() {
             setNewColumns={setNewColumns}
             setNewRows={setNewRows}
             handleDelete={handleDelete}
+            pendingKey={pendingKey}
+            isBusy={isBusy}
           />
         </div>
       </div>

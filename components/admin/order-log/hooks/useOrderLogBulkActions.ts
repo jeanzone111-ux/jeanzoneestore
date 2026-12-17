@@ -8,6 +8,7 @@ import { updateOrderStatusSafe, deleteOrderSafe } from '@/lib/services/orders';
 import { toast } from 'sonner';
 import { invalidateOrdersCache } from '../ordersCache';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export function useOrderLogBulkActions(
   selectedOrderIds: string[],
@@ -16,6 +17,7 @@ export function useOrderLogBulkActions(
   setIsRefreshing: (refreshing: boolean) => void
 ) {
   const { confirm } = useConfirm();
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
 
   // Optimistic status update: update local state immediately, then write to DB in background.
   const optimisticUpdateStatus = async (ids: string[], newStatus: string, successMsg: string) => {
@@ -59,75 +61,85 @@ export function useOrderLogBulkActions(
 
   const handleBulkFulfil = async () => {
     if (selectedOrderIds.length === 0) return;
-    await optimisticUpdateStatus(
-      selectedOrderIds,
-      'shipped',
-      `Marked ${selectedOrderIds.length} order(s) as fulfilled`
-    );
+    await run('bulk-fulfil', async () => {
+      await optimisticUpdateStatus(
+        selectedOrderIds,
+        'shipped',
+        `Marked ${selectedOrderIds.length} order(s) as fulfilled`
+      );
+    });
   };
 
   const handleBulkUnfulfil = async () => {
     if (selectedOrderIds.length === 0) return;
-    await optimisticUpdateStatus(
-      selectedOrderIds,
-      'pending',
-      `Marked ${selectedOrderIds.length} order(s) as unfulfilled`
-    );
+    await run('bulk-unfulfil', async () => {
+      await optimisticUpdateStatus(
+        selectedOrderIds,
+        'pending',
+        `Marked ${selectedOrderIds.length} order(s) as unfulfilled`
+      );
+    });
   };
 
   const handleBulkCancel = async () => {
     if (selectedOrderIds.length === 0) return;
-    const confirmed = await confirm({
-      title: 'Bulk Cancel Orders',
-      message: `Are you sure you want to cancel these ${selectedOrderIds.length} orders?`,
-      variant: 'warning',
-      confirmText: 'Cancel Orders',
+    await run('bulk-cancel', async () => {
+      const confirmed = await confirm({
+        title: 'Bulk Cancel Orders',
+        message: `Are you sure you want to cancel these ${selectedOrderIds.length} orders?`,
+        variant: 'warning',
+        confirmText: 'Cancel Orders',
+      });
+      if (!confirmed) return;
+
+      // Optimistic: update status locally
+      setOrders(prev => prev.map(o =>
+        selectedOrderIds.includes(o.id) ? { ...o, status: 'cancelled' as Order['status'] } : o
+      ));
+      setSelectedOrderIds([]);
+
+      try {
+        await Promise.all(selectedOrderIds.map(id => updateOrderStatusSafe(id, 'cancelled')));
+        toast.success(`Cancelled ${selectedOrderIds.length} order(s)`);
+        invalidateOrdersCache();
+        notifyAdminCountsChanged();
+      } catch (err) {
+        console.error(err);
+        toast.error('Some orders failed to cancel — please refresh');
+      }
     });
-    if (!confirmed) return;
-
-    // Optimistic: update status locally
-    setOrders(prev => prev.map(o =>
-      selectedOrderIds.includes(o.id) ? { ...o, status: 'cancelled' as Order['status'] } : o
-    ));
-    setSelectedOrderIds([]);
-
-    try {
-      await Promise.all(selectedOrderIds.map(id => updateOrderStatusSafe(id, 'cancelled')));
-      toast.success(`Cancelled ${selectedOrderIds.length} order(s)`);
-      invalidateOrdersCache();
-      notifyAdminCountsChanged();
-    } catch (err) {
-      console.error(err);
-      toast.error('Some orders failed to cancel — please refresh');
-    }
   };
 
   const handleBulkDelete = async () => {
     if (selectedOrderIds.length === 0) return;
-    const confirmed = await confirm({
-      title: 'Bulk Delete Orders',
-      message: `Are you sure you want to move ${selectedOrderIds.length} order(s) to trash?`,
-      variant: 'danger',
-      confirmText: 'Move to Trash',
+    await run('bulk-delete', async () => {
+      const confirmed = await confirm({
+        title: 'Bulk Delete Orders',
+        message: `Are you sure you want to move ${selectedOrderIds.length} order(s) to trash?`,
+        variant: 'danger',
+        confirmText: 'Move to Trash',
+      });
+      if (!confirmed) return;
+
+      // Optimistic: remove rows immediately — instant visual feedback
+      setOrders(prev => prev.filter(o => !selectedOrderIds.includes(o.id)));
+      setSelectedOrderIds([]);
+
+      try {
+        await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
+        toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
+        invalidateOrdersCache();
+        notifyAdminCountsChanged();
+      } catch (err) {
+        console.error(err);
+        toast.error('Some orders failed to trash — please refresh');
+      }
     });
-    if (!confirmed) return;
-
-    // Optimistic: remove rows immediately — instant visual feedback
-    setOrders(prev => prev.filter(o => !selectedOrderIds.includes(o.id)));
-    setSelectedOrderIds([]);
-
-    try {
-      await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
-      toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
-      invalidateOrdersCache();
-      notifyAdminCountsChanged();
-    } catch (err) {
-      console.error(err);
-      toast.error('Some orders failed to trash — please refresh');
-    }
   };
 
   return {
+    pendingKey,
+    isBusy,
     handleBulkFulfil,
     handleBulkUnfulfil,
     handleBulkCancel,

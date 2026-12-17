@@ -26,6 +26,8 @@ interface MediaCardProps {
   isLastActive?: boolean;
   lastActiveType?: 'viewed' | 'edited' | null;
   hasSelection?: boolean;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export function MediaCard({
@@ -50,6 +52,8 @@ export function MediaCard({
   isLastActive = false,
   lastActiveType = null,
   hasSelection = false,
+  pendingKey = null,
+  isBusy = false,
 }: MediaCardProps) {
   const [imageLoaded, setImageLoaded] = React.useState(false);
   const [imageError, setImageError] = React.useState(false);
@@ -62,6 +66,7 @@ export function MediaCard({
   }, [item.file_url]);
 
   const isGenerating = generatingId === item.id;
+  const isDeletePending = pendingKey === `delete:${item.id}`;
   const isVideo = item.mime_type?.startsWith('video/') || item.file_url.match(/\.(mp4|mov|webm)$/i);
   const isBulkDone = bulkCompletedIds.includes(item.id);
   const isBulkFailed = bulkFailedIds.includes(item.id);
@@ -92,11 +97,12 @@ export function MediaCard({
             e.stopPropagation();
             onToggle();
           }}
+          disabled={isBusy}
           aria-label={isSelected ? 'Deselect media' : 'Select media'}
           aria-checked={isSelected}
           role="checkbox"
           title={isSelected ? 'Deselect image' : 'Select image'}
-          className={`absolute top-2.5 left-2.5 z-30 p-1 -m-1 rounded-xl cursor-pointer focus:outline-none group/selector select-none transition-all duration-150 ${
+          className={`absolute top-2.5 left-2.5 z-30 p-1 -m-1 rounded-xl cursor-pointer focus:outline-none group/selector select-none transition-all duration-150 disabled:cursor-not-allowed ${
             mode === 'selector' && !isSelected ? 'opacity-85 hover:opacity-100' : 'opacity-100'
           }`}
         >
@@ -233,19 +239,19 @@ export function MediaCard({
       {showActions && (
         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 z-20 pointer-events-none">
           <div className="flex justify-end gap-1.5 pointer-events-auto">
-            <button type="button" onClick={e => { e.stopPropagation(); setPreviewItem(item); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px]" title="Preview & Edit Image">
+            <button type="button" disabled={isBusy} onClick={e => { e.stopPropagation(); setPreviewItem(item); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px] active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed" title="Preview & Edit Image">
               <Eye className="w-3.5 h-3.5" />
             </button>
-            <button type="button" onClick={e => { e.stopPropagation(); handleCopyUrl(item.file_url); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px]" title="Copy URL">
+            <button type="button" disabled={isBusy} onClick={e => { e.stopPropagation(); handleCopyUrl(item.file_url); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px] active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed" title="Copy URL">
               <Copy className="w-3.5 h-3.5" />
             </button>
             {mode === 'library' && (
               <>
-                <button type="button" onClick={e => { e.stopPropagation(); setEditingItem(item); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px]" title="Edit metadata">
+                <button type="button" disabled={isBusy} onClick={e => { e.stopPropagation(); setEditingItem(item); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer min-h-[32px] active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed" title="Edit metadata">
                   <Edit className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" onClick={e => { e.stopPropagation(); handleDelete(item.id, item.file_url); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-red-500/80 text-white transition-all cursor-pointer min-h-[32px]" title="Delete">
-                  <Trash2 className="w-3.5 h-3.5" />
+                <button type="button" disabled={isBusy} aria-busy={isDeletePending || undefined} onClick={e => { e.stopPropagation(); handleDelete(item.id, item.file_url); }} className="p-1.5 rounded-lg bg-white/10 hover:bg-red-500/80 text-white transition-all cursor-pointer min-h-[32px] active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed" title="Delete">
+                  {isDeletePending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                 </button>
               </>
             )}
@@ -256,8 +262,8 @@ export function MediaCard({
               <span className="flex-shrink-0 text-gray-300">{formatBytes(item.file_size)}</span>
             </div>
             {mode === 'library' && !isVideo && (
-              <button type="button" onClick={e => { e.stopPropagation(); handleSingleGenerate(item); }} disabled={isGenerating}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white/95 hover:bg-white text-gray-950 font-bold text-[10px] transition-all cursor-pointer shadow-xs disabled:bg-gray-700 disabled:text-gray-400">
+              <button type="button" onClick={e => { e.stopPropagation(); handleSingleGenerate(item); }} disabled={isBusy || isGenerating}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white/95 hover:bg-white text-gray-950 font-bold text-[10px] transition-all cursor-pointer shadow-xs active:scale-95 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed">
                 {isGenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-500" /> : <Sparkles className="w-3.5 h-3.5 text-amber-500" />}
                 <span>Auto-generate Tags</span>
               </button>

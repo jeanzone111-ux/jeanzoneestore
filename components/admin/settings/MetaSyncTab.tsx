@@ -1,3 +1,4 @@
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import React, { useEffect, useState } from 'react';
 import { getCategories } from '@/lib/services/categories';
 import { getMetaCategoryMappings, upsertMetaCategoryMapping } from '@/lib/services/metaCategory';
@@ -34,7 +35,8 @@ export default function MetaSyncTab() {
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isPending('save');
   const [copied, setCopied] = useState(false);
   const [feedUrl, setFeedUrl] = useState('');
 
@@ -81,7 +83,7 @@ export default function MetaSyncTab() {
   }, []);
 
   const handleCopyFeed = async () => {
-    if (!feedUrl) return;
+    if (!feedUrl || isBusy) return;
     try {
       await navigator.clipboard.writeText(feedUrl);
       setCopied(true);
@@ -101,24 +103,23 @@ export default function MetaSyncTab() {
   };
 
   const handleSave = async () => {
-    setSaving(true);
-    try {
-      const promises = Object.entries(mappings).map(([catId, val]) => {
-        const finalValue = val === 'custom' ? (customInputs[catId] || '').trim() : val;
-        if (val === 'custom' && !finalValue) {
-          throw new Error('Custom mapping value cannot be empty');
-        }
-        return upsertMetaCategoryMapping(catId, finalValue || 'Apparel & Accessories > Clothing');
-      });
+    await run('save', async () => {
+      try {
+        const promises = Object.entries(mappings).map(([catId, val]) => {
+          const finalValue = val === 'custom' ? (customInputs[catId] || '').trim() : val;
+          if (val === 'custom' && !finalValue) {
+            throw new Error('Custom mapping value cannot be empty');
+          }
+          return upsertMetaCategoryMapping(catId, finalValue || 'Apparel & Accessories > Clothing');
+        });
 
-      await Promise.all(promises);
-      toast.success('Meta category mappings saved successfully');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save mappings');
-      console.error(err);
-    } finally {
-      setSaving(false);
-    }
+        await Promise.all(promises);
+        toast.success('Meta category mappings saved successfully');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to save mappings');
+        console.error(err);
+      }
+    });
   };
 
   if (loading) {
@@ -184,7 +185,7 @@ export default function MetaSyncTab() {
               <button
                 type="button"
                 onClick={handleCopyFeed}
-                disabled={copied}
+                disabled={copied || isBusy}
                 className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-70 disabled:cursor-default"
               >
                 {copied ? (
@@ -338,8 +339,9 @@ export default function MetaSyncTab() {
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saving}
-                className="flex items-center gap-1.5 justify-center rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:bg-[#1a1a2e]/50 text-white px-5 py-2.5 text-xs font-bold shadow-sm transition-all cursor-pointer"
+                disabled={isBusy}
+                aria-busy={saving || undefined}
+                className="flex items-center gap-1.5 justify-center rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:bg-[#1a1a2e]/50 disabled:cursor-not-allowed text-white px-5 py-2.5 text-xs font-bold shadow-sm transition-all cursor-pointer active:scale-95"
               >
                 {saving ? (
                   <>

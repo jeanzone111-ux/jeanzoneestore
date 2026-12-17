@@ -5,9 +5,11 @@ import { Coupon } from '@/lib/types';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { createCoupon, updateCoupon, deleteCoupon } from '@/lib/services/coupons';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export function useSettingsCoupons() {
   const { confirm } = useConfirm();
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loadingCoupons, setLoadingCoupons] = useState(true);
@@ -23,37 +25,39 @@ export function useSettingsCoupons() {
     if (!couponCode.trim()) return toast.error('Coupon Code is required');
     if (couponValue <= 0) return toast.error('Coupon Value must be greater than 0');
 
-    try {
-      if (editingCouponId) {
-        const updated = await updateCoupon(editingCouponId, {
-          code: couponCode,
-          discount_type: couponDiscountType,
-          value: couponValue,
-          min_cart_amount: couponMinCartAmount,
-          active: couponActive,
-        });
-        setCoupons((prev) => prev.map((c) => (c.id === editingCouponId ? updated : c)));
-        toast.success('Coupon updated successfully!');
-      } else {
-        const created = await createCoupon({
-          code: couponCode,
-          discount_type: couponDiscountType,
-          value: couponValue,
-          min_cart_amount: couponMinCartAmount,
-          active: couponActive,
-        });
-        setCoupons((prev) => [created, ...prev]);
-        toast.success('Coupon created successfully!');
+    await run('coupon-save', async () => {
+      try {
+        if (editingCouponId) {
+          const updated = await updateCoupon(editingCouponId, {
+            code: couponCode,
+            discount_type: couponDiscountType,
+            value: couponValue,
+            min_cart_amount: couponMinCartAmount,
+            active: couponActive,
+          });
+          setCoupons((prev) => prev.map((c) => (c.id === editingCouponId ? updated : c)));
+          toast.success('Coupon updated successfully!');
+        } else {
+          const created = await createCoupon({
+            code: couponCode,
+            discount_type: couponDiscountType,
+            value: couponValue,
+            min_cart_amount: couponMinCartAmount,
+            active: couponActive,
+          });
+          setCoupons((prev) => [created, ...prev]);
+          toast.success('Coupon created successfully!');
+        }
+        setCouponCode('');
+        setCouponDiscountType('percentage');
+        setCouponValue(0);
+        setCouponMinCartAmount(0);
+        setCouponActive(true);
+        setEditingCouponId(null);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to save coupon');
       }
-      setCouponCode('');
-      setCouponDiscountType('percentage');
-      setCouponValue(0);
-      setCouponMinCartAmount(0);
-      setCouponActive(true);
-      setEditingCouponId(null);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save coupon');
-    }
+    });
   };
 
   const handleEditCoupon = (coupon: Coupon) => {
@@ -66,23 +70,28 @@ export function useSettingsCoupons() {
   };
 
   const handleDeleteCoupon = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Coupon',
-      message: 'Are you sure you want to delete this coupon?',
-      variant: 'danger',
-      confirmText: 'Delete',
+    await run(`coupon-delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Coupon',
+        message: 'Are you sure you want to delete this coupon?',
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!confirmed) return;
+      try {
+        await deleteCoupon(id);
+        setCoupons((prev) => prev.filter((c) => c.id !== id));
+        toast.success('Coupon deleted successfully!');
+      } catch {
+        toast.error('Failed to delete coupon');
+      }
     });
-    if (!confirmed) return;
-    try {
-      await deleteCoupon(id);
-      setCoupons((prev) => prev.filter((c) => c.id !== id));
-      toast.success('Coupon deleted successfully!');
-    } catch {
-      toast.error('Failed to delete coupon');
-    }
   };
 
   return {
+    pendingKey,
+    isBusy,
+    isPending,
     coupons,
     setCoupons,
     loadingCoupons,

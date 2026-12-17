@@ -6,7 +6,7 @@ import { Modal } from '@/components/common/Modal';
 import { Review, Product } from '@/lib/types';
 import StarRating from '@/components/store/StarRating';
 import { formatDistanceToNow, parseISO } from 'date-fns';
-import { X, Check, EyeOff, Trash2, ExternalLink, Edit, Package, Phone, Mail, Search } from '@/components/common/Icons';
+import { X, Check, EyeOff, Trash2, ExternalLink, Edit, Package, Phone, Mail, Search, Loader2 } from '@/components/common/Icons';
 import Link from 'next/link';
 import { getClientSiteUrl } from '@/lib/site-url';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
@@ -15,31 +15,34 @@ import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import { assignReviewProduct } from '@/lib/services/reviews';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 const FALLBACK_IMAGE = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23f3f4f6'/%3E%3C/svg%3E";
 
 interface ReviewDetailSheetProps {
   review: Review & { productName?: string; productImage?: string };
   onClose: () => void;
-  onApprove: (id: string, approved: boolean) => void;
-  onHide: (id: string, hidden: boolean) => void;
-  onDelete: (id: string) => void;
+  onApprove: (id: string, approved: boolean) => void | Promise<void>;
+  onHide: (id: string, hidden: boolean) => void | Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
   onAssignProduct?: (reviewId: string, productId: string | null, productName?: string, productImage?: string) => void;
   storeUrl?: string;
   storeName?: string;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
-export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, onDelete, onAssignProduct, storeUrl, storeName }: ReviewDetailSheetProps) {
+export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, onDelete, onAssignProduct, storeUrl, storeName, pendingKey: parentPendingKey = null, isBusy: parentBusy = false }: ReviewDetailSheetProps) {
   const { confirm } = useConfirm();
+  const { pendingKey, isPending, isBusy: localBusy, run } = useSingleFlightAction();
+  const anyBusy = localBusy || parentBusy;
 
   // Orphan-review product assignment
   const [products, setProducts] = useState<Product[]>([]);
   const [showAssign, setShowAssign] = useState(false);
   const [productSearch, setProductSearch] = useState('');
-  const [assigning, setAssigning] = useState(false);
   // Store reply
   const [replyText, setReplyText] = useState(review.store_reply || '');
-  const [savingReply, setSavingReply] = useState(false);
 
   useEffect(() => {
     if (!showAssign || products.length > 0) return;
@@ -47,21 +50,20 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
   }, [showAssign, products.length]);
 
   const handleAssign = useCallback(async (productId: string | null) => {
-    try {
-      setAssigning(true);
-      await assignReviewProduct(review.id, productId);
-      const matched = productId ? products.find(p => p.id === productId) : undefined;
-      const primaryImage = matched?.images?.find(i => i.is_primary)?.url || matched?.images?.[0]?.url;
-      onAssignProduct?.(review.id, productId, matched?.name, primaryImage);
-      toast.success(productId ? 'Review assigned to product' : 'Review detached (General / Store)');
-      setShowAssign(false);
-      onClose();
-    } catch {
-      toast.error('Failed to assign product');
-    } finally {
-      setAssigning(false);
-    }
-  }, [review.id, products, onAssignProduct, onClose]);
+    await run(`assign:${productId ?? 'detach'}`, async () => {
+      try {
+        await assignReviewProduct(review.id, productId);
+        const matched = productId ? products.find(p => p.id === productId) : undefined;
+        const primaryImage = matched?.images?.find(i => i.is_primary)?.url || matched?.images?.[0]?.url;
+        onAssignProduct?.(review.id, productId, matched?.name, primaryImage);
+        toast.success(productId ? 'Review assigned to product' : 'Review detached (General / Store)');
+        setShowAssign(false);
+        onClose();
+      } catch {
+        toast.error('Failed to assign product');
+      }
+    });
+  }, [review.id, products, onAssignProduct, onClose, run]);
 
   const formatDate = (dateStr: string) => {
     try { return formatDistanceToNow(parseISO(dateStr), { addSuffix: true }); }
@@ -210,10 +212,12 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
                     {review.product_id && (
                       <button
                         type="button"
-                        disabled={assigning}
+                        disabled={localBusy}
+                        aria-busy={isPending('assign:detach') || undefined}
                         onClick={() => handleAssign(null)}
-                        className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-all cursor-pointer disabled:opacity-50"
+                        className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-all cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
                       >
+                        {isPending('assign:detach') && <Loader2 className="w-3 h-3 animate-spin" />}
                         Detach → General / Store Review
                       </button>
                     )}
@@ -232,9 +236,10 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
                           <button
                             key={p.id}
                             type="button"
-                            disabled={assigning || isCurrent}
+                            disabled={localBusy || isCurrent}
+                            aria-busy={isPending(`assign:${p.id}`) || undefined}
                             onClick={() => handleAssign(p.id)}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-all text-sm font-medium disabled:cursor-default ${
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-all text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
                               isCurrent
                                 ? 'bg-[#e94560]/10 text-[#e94560]'
                                 : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 cursor-pointer'
@@ -248,6 +253,7 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
                               </div>
                             )}
                             <span className="flex-1 min-w-0 truncate">{p.name}</span>
+                            {isPending(`assign:${p.id}`) && <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />}
                             {isCurrent && <span className="text-[10px] font-bold flex-shrink-0">Current</span>}
                           </button>
                         );
@@ -368,42 +374,40 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                disabled={savingReply}
-                onClick={async () => {
+                disabled={localBusy}
+                aria-busy={isPending('reply-save') || undefined}
+                onClick={() => run('reply-save', async () => {
                   try {
-                    setSavingReply(true);
                     const { replyToReview } = await import('@/lib/services/reviews');
                     await replyToReview(review.id, replyText);
                     toast.success('Reply saved');
                   } catch {
                     toast.error('Failed to save reply');
-                  } finally {
-                    setSavingReply(false);
                   }
-                }}
-                className="px-3.5 py-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                })}
+                className="px-3.5 py-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold transition-all cursor-pointer active:scale-95 inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed min-w-[92px] justify-center"
               >
-                {savingReply ? 'Saving…' : 'Save Reply'}
+                {isPending('reply-save') && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isPending('reply-save') ? 'Saving…' : 'Save Reply'}</span>
               </button>
               {review.store_reply && (
                 <button
                   type="button"
-                  disabled={savingReply}
-                  onClick={async () => {
+                  disabled={localBusy}
+                  aria-busy={isPending('reply-remove') || undefined}
+                  onClick={() => run('reply-remove', async () => {
                     try {
-                      setSavingReply(true);
                       const { replyToReview } = await import('@/lib/services/reviews');
                       await replyToReview(review.id, '');
                       setReplyText('');
                       toast.success('Reply removed');
                     } catch {
                       toast.error('Failed to remove reply');
-                    } finally {
-                      setSavingReply(false);
                     }
-                  }}
-                  className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 text-xs font-bold hover:text-red-500 transition-all cursor-pointer disabled:opacity-50"
+                  })}
+                  className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 text-xs font-bold hover:text-red-500 transition-all cursor-pointer active:scale-95 inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {isPending('reply-remove') && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Remove
                 </button>
               )}
@@ -415,42 +419,57 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
         <div className="flex flex-wrap items-center justify-end gap-2 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-[#16162a] flex-shrink-0">
           <button
             type="button"
-            onClick={() => { onApprove(review.id, !review.approved); onClose(); }}
-            className={`min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+            disabled={anyBusy}
+            aria-busy={parentPendingKey === `approve:${review.id}` || undefined}
+            onClick={async () => {
+              await onApprove(review.id, !review.approved);
+              onClose();
+            }}
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
               review.approved
                 ? 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-500'
                 : 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-600 hover:text-white dark:hover:bg-green-500'
             }`}
           >
-            <Check className="w-3.5 h-3.5" />
+            {parentPendingKey === `approve:${review.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
             <span>{review.approved ? 'Unapprove Entry' : 'Approve Entry'}</span>
           </button>
           <button
             type="button"
-            onClick={() => { onHide(review.id, !(review.hidden ?? false)); onClose(); }}
-            className={`min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+            disabled={anyBusy}
+            aria-busy={parentPendingKey === `hide:${review.id}` || undefined}
+            onClick={async () => {
+              await onHide(review.id, !(review.hidden ?? false));
+              onClose();
+            }}
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
               review.hidden
                 ? 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-600 hover:text-white dark:hover:bg-green-500'
                 : 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-600 hover:text-white dark:hover:bg-amber-500'
             }`}
           >
-            <EyeOff className="w-3.5 h-3.5" />
+            {parentPendingKey === `hide:${review.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <EyeOff className="w-3.5 h-3.5" />}
             <span>{review.hidden ? 'Show Feed' : 'Hide Feed'}</span>
           </button>
           <button
             type="button"
-            onClick={async () => { 
+            disabled={anyBusy}
+            aria-busy={isPending('confirm-delete') || parentPendingKey === `delete:${review.id}` || undefined}
+            onClick={() => run('confirm-delete', async () => {
               const confirmed = await confirm({
                 title: 'Move to Trash',
                 message: 'Are you sure you want to move this review to Trash?',
                 variant: 'danger',
                 confirmText: 'Move to Trash'
               });
-              if (confirmed) { onDelete(review.id); onClose(); } 
-            }}
-            className="min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-500 text-xs font-bold transition-all cursor-pointer active:scale-95"
+              if (confirmed) {
+                await onDelete(review.id);
+                onClose();
+              }
+            })}
+            className="min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-500 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            {(isPending('confirm-delete') || parentPendingKey === `delete:${review.id}`) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
             <span>Dump to Trash</span>
           </button>
         </div>

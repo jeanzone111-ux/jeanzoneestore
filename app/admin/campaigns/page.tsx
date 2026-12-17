@@ -15,7 +15,10 @@ import {
   Trash2,
   Settings,
   X,
+  Loader2,
 } from '@/components/common/Icons';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
+import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { CampaignProductPicker, PickerProduct } from './components/CampaignProductPicker';
 import {
   CampaignProgressRunner,
@@ -32,6 +35,7 @@ type AudienceKey =
 
 function CampaignsStudioInner() {
   const searchParams = useSearchParams();
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(true);
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [audienceCounts, setAudienceCounts] = useState<Record<AudienceKey, number>>({
@@ -76,7 +80,9 @@ function CampaignsStudioInner() {
   const [activeCampaign, setActiveCampaign] = useState<CampaignRecord | null>(null);
   const [recipientLogs, setRecipientLogs] = useState<CampaignRecipientLog[]>([]);
   const [isDispatching, setIsDispatching] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const submitting = isBusy;
   const stopLoopRef = useRef(false);
 
   // Read initial deep-link context (?audience=abandoned_carts | orders | customers | leads)
@@ -147,11 +153,15 @@ function CampaignsStudioInner() {
   }, []);
 
   const loadSingleCampaign = async (id: string) => {
-    const res = await fetch(`/api/admin/campaigns/${id}`, { cache: 'no-store' });
-    if (res.ok) {
-      const d = await res.json();
-      setActiveCampaign(d.campaign);
-      setRecipientLogs(d.recipients || []);
+    try {
+      const res = await fetch(`/api/admin/campaigns/${id}`, { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        setActiveCampaign(d.campaign);
+        setRecipientLogs(d.recipients || []);
+      }
+    } catch {
+      toast.error('Failed to load campaign details');
     }
   };
 
@@ -194,32 +204,31 @@ function CampaignsStudioInner() {
       toast.error('Enter a valid Test Email address');
       return;
     }
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/admin/campaigns/preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...buildComposerPayload(),
-          ...(sendTest ? { send_test_to: testEmail.trim() } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        toast.error(data.error || 'Preview failed');
-        return;
+    await run(sendTest ? 'preview-test' : 'preview', async () => {
+      try {
+        const res = await fetch('/api/admin/campaigns/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...buildComposerPayload(),
+            ...(sendTest ? { send_test_to: testEmail.trim() } : {}),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.success === false) {
+          toast.error(data.error || 'Preview failed');
+          return;
+        }
+        setResolvedRecipientCount(data.resolvedCount ?? null);
+        if (sendTest) {
+          toast.success(`Test preview sent via ${(data.providerUsed || '').toUpperCase()} to ${testEmail}`);
+        } else {
+          setPreviewHtml(data.html);
+        }
+      } catch {
+        toast.error('Preview request failed');
       }
-      setResolvedRecipientCount(data.resolvedCount ?? null);
-      if (sendTest) {
-        toast.success(`Test preview sent via ${(data.providerUsed || '').toUpperCase()} to ${testEmail}`);
-      } else {
-        setPreviewHtml(data.html);
-      }
-    } catch {
-      toast.error('Preview request failed');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const runBatchLoop = async (campaignId: string) => {
@@ -276,80 +285,132 @@ function CampaignsStudioInner() {
       return;
     }
 
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/admin/campaigns', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...buildComposerPayload(),
-          start_immediately: true,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to create campaign');
-        return;
+    await run('launch', async () => {
+      try {
+        const res = await fetch('/api/admin/campaigns', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...buildComposerPayload(),
+            start_immediately: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toast.error(data.error || 'Failed to create campaign');
+          return;
+        }
+        toast.success(`Queued ${data.recipientsQueued} unique recipients — sending started!`);
+        setActiveCampaign(data.campaign);
+        setCampaigns((prev) => [data.campaign, ...prev]);
+        setPreselectedIds({});
+        await runBatchLoop(data.campaign.id);
+      } catch {
+        toast.error('Failed to launch campaign');
       }
-      toast.success(`Queued ${data.recipientsQueued} unique recipients — sending started!`);
-      setActiveCampaign(data.campaign);
-      setCampaigns((prev) => [data.campaign, ...prev]);
-      setPreselectedIds({});
-      await runBatchLoop(data.campaign.id);
-    } catch {
-      toast.error('Failed to launch campaign');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const handlePause = async () => {
+    if (pausing) return;
     stopLoopRef.current = true;
     if (!activeCampaign) return;
-    const res = await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'pause' }),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      setActiveCampaign(d.campaign);
-      toast.info('Campaign paused');
+    setPausing(true);
+    try {
+      const res = await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pause' }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setActiveCampaign(d.campaign);
+        toast.info('Campaign paused');
+      } else {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.error || 'Failed to pause campaign');
+      }
+    } catch {
+      toast.error('Failed to pause campaign');
+    } finally {
+      setPausing(false);
     }
   };
 
   const handleResume = async () => {
     if (!activeCampaign) return;
-    await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'resume' }),
+    await run('resume', async () => {
+      try {
+        const res = await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'resume' }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          toast.error(d.error || 'Failed to resume campaign');
+          return;
+        }
+        await runBatchLoop(activeCampaign.id);
+      } catch {
+        toast.error('Failed to resume campaign');
+      }
     });
-    await runBatchLoop(activeCampaign.id);
   };
 
   const handleRetryFailed = async () => {
     if (!activeCampaign) return;
-    const res = await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'retry_failed' }),
+    await run('retry-failed', async () => {
+      try {
+        const res = await fetch(`/api/admin/campaigns/${activeCampaign.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'retry_failed' }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          toast.error(d.error || 'Failed to retry failed recipients');
+          return;
+        }
+        await runBatchLoop(activeCampaign.id);
+      } catch {
+        toast.error('Failed to retry failed recipients');
+      }
     });
-    if (res.ok) {
-      await runBatchLoop(activeCampaign.id);
-    }
   };
 
   const handleDeleteCampaign = async (id: string) => {
-    const res = await fetch(`/api/admin/campaigns/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      setCampaigns((prev) => prev.filter((c) => c.id !== id));
-      if (activeCampaign?.id === id) {
-        setActiveCampaign(null);
-        setRecipientLogs([]);
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Campaign',
+        message: 'Delete this campaign and its delivery log? This cannot be undone.',
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!confirmed) return;
+      try {
+        const res = await fetch(`/api/admin/campaigns/${id}`, { method: 'DELETE' });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          toast.error(d.error || 'Failed to delete campaign');
+          return;
+        }
+        setCampaigns((prev) => prev.filter((c) => c.id !== id));
+        if (activeCampaign?.id === id) {
+          setActiveCampaign(null);
+          setRecipientLogs([]);
+        }
+        toast.success('Campaign deleted');
+      } catch {
+        toast.error('Failed to delete campaign');
       }
-      toast.success('Campaign deleted');
-    }
+    });
+  };
+
+  const handleSelectCampaign = async (id: string) => {
+    await run(`load:${id}`, async () => {
+      await loadSingleCampaign(id);
+    });
   };
 
   const AUDIENCE_CARDS: Array<{
@@ -424,6 +485,8 @@ function CampaignsStudioInner() {
         campaign={activeCampaign}
         recipients={recipientLogs}
         isDispatching={isDispatching}
+        pausing={pausing}
+        pendingKey={isPending('resume') ? 'resume' : isPending('retry-failed') ? 'retry-failed' : pausing ? 'pause' : null}
         onStartOrResume={handleResume}
         onPause={handlePause}
         onRetryFailed={handleRetryFailed}
@@ -623,9 +686,11 @@ function CampaignsStudioInner() {
               <button
                 type="button"
                 disabled={submitting}
+                aria-busy={isPending('preview-test') || undefined}
                 onClick={() => handlePreview(true)}
-                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold hover:bg-gray-50 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold hover:bg-gray-50 cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {isPending('preview-test') && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Send Test
               </button>
             </div>
@@ -633,21 +698,23 @@ function CampaignsStudioInner() {
             <button
               type="button"
               disabled={submitting}
+              aria-busy={isPending('preview') || undefined}
               onClick={() => handlePreview(false)}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-200 text-xs font-bold cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-200 text-xs font-bold cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Eye className="h-3.5 w-3.5" />
+              {isPending('preview') ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
               <span>Preview Offer</span>
             </button>
 
             <button
               type="button"
               disabled={submitting || isDispatching}
+              aria-busy={isPending('launch') || undefined}
               onClick={handleLaunchCampaign}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>{submitting ? 'Starting...' : 'Run Bulk Campaign'}</span>
+              {isPending('launch') ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              <span>{isPending('launch') ? 'Starting...' : 'Run Bulk Campaign'}</span>
             </button>
           </div>
         </div>
@@ -666,25 +733,38 @@ function CampaignsStudioInner() {
                 return (
                   <div
                     key={c.id}
-                    onClick={() => loadSingleCampaign(c.id)}
+                    onClick={() => {
+                      if (isBusy) return;
+                      handleSelectCampaign(c.id);
+                    }}
+                    aria-busy={isPending(`load:${c.id}`) || undefined}
                     className={`p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
                       isSelected
                         ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30'
                         : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
-                    }`}
+                    } ${isBusy ? 'opacity-70' : ''}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="font-bold text-xs text-gray-900 dark:text-white line-clamp-1">{c.title}</div>
+                      <div className="font-bold text-xs text-gray-900 dark:text-white line-clamp-1 flex items-center gap-1.5">
+                        {isPending(`load:${c.id}`) && <Loader2 className="h-3 w-3 animate-spin shrink-0 text-indigo-500" />}
+                        {c.title}
+                      </div>
                       <button
                         type="button"
+                        disabled={isBusy}
+                        aria-busy={isPending(`delete:${c.id}`) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteCampaign(c.id);
                         }}
-                        className="text-gray-400 hover:text-rose-500 p-0.5 cursor-pointer"
+                        className="text-gray-400 hover:text-rose-500 p-0.5 cursor-pointer active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                         title="Delete campaign"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {isPending(`delete:${c.id}`) ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
                       </button>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
@@ -710,7 +790,7 @@ function CampaignsStudioInner() {
               <button
                 type="button"
                 onClick={() => setPreviewHtml(null)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer active:scale-90"
               >
                 <X className="h-4 w-4" />
               </button>

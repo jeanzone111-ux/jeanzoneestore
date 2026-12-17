@@ -1,5 +1,6 @@
 'use client';
 
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, CartItem, ProductVariant, StoreSettings, Order, StatusLogItem } from '@/lib/types';
 import { Package, Check, ArrowLeft } from '@/components/common/Icons';
@@ -27,7 +28,7 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
   const [discountPercent, setDiscountPercent] = useState<number>(0);
   
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const { isBusy: isSaving, run: runOrderSave } = useSingleFlightAction();
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // Free shipping threshold & standard shipping cost auto-calculation
@@ -196,8 +197,8 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
   };
 
   const handleSave = async () => {
+    await runOrderSave('save-order', async () => {
     try {
-      setIsSaving(true);
 
       const newLogs: StatusLogItem[] = [];
       const now = new Date().toISOString();
@@ -280,9 +281,8 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
     } catch (error) {
       console.error(error);
       toast.error('Failed to update order');
-    } finally {
-      setIsSaving(false);
     }
+    });
   };
 
   return (

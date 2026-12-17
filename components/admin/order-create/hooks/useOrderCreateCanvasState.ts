@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { useOrderCreateProducts } from './useOrderCreateProducts';
 import { useOrderCreateCustomer } from './useOrderCreateCustomer';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface UseOrderCreateCanvasStateProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
   const productsState = useOrderCreateProducts(isOpen);
   const customerState = useOrderCreateCustomer();
 
-  const [isSaving, setIsSaving] = useState(false);
+  const { isBusy: isSaving, run } = useSingleFlightAction();
 
   // Custom Item states
   const [isAddingCustom, setIsAddingCustom] = useState(false);
@@ -183,7 +184,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
       return;
     }
 
-    setIsSaving(true);
+    await run('create-order', async () => {
     try {
       const supabase = createClient();
 
@@ -302,9 +303,8 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
     } catch (err: unknown) {
       console.error(err);
       toast.error(err instanceof Error ? err.message : 'Failed to create order');
-    } finally {
-      setIsSaving(false);
     }
+    });
   };
 
   return {
@@ -350,6 +350,7 @@ export function useOrderCreateCanvasState({ isOpen, onClose, onOrderCreated, set
     isCustomerDropdownOpen: customerState.isCustomerDropdownOpen,
     setIsCustomerDropdownOpen: customerState.setIsCustomerDropdownOpen,
     isSearchingCustomer: customerState.isSearchingCustomer,
+    isSelectingCustomer: customerState.isSelectingCustomer,
     paymentMethod,
     setPaymentMethod,
     paymentMethods,

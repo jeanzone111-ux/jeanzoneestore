@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { EmailTemplate } from './types';
+import { Loader2 } from '@/components/common/Icons';
 
 interface TemplateEditorFormProps {
   subject: string;
@@ -13,6 +14,9 @@ interface TemplateEditorFormProps {
   template: EmailTemplate;
   handleReset: () => void;
   handleLoadDefaultHtml?: () => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
+  isPending?: (key: string) => boolean;
 }
 
 export default function TemplateEditorForm({
@@ -25,7 +29,11 @@ export default function TemplateEditorForm({
   template,
   handleReset,
   handleLoadDefaultHtml,
+  pendingKey = null,
+  isBusy = false,
+  isPending,
 }: TemplateEditorFormProps) {
+  const checkPending = isPending ?? ((key: string) => pendingKey === key);
   return (
     <div className="lg:col-span-2 space-y-6">
       {/* Theme Link Banner */}
@@ -131,18 +139,22 @@ export default function TemplateEditorForm({
                   <button
                     type="button"
                     onClick={handleLoadDefaultHtml}
-                    className="text-xs font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:underline cursor-pointer flex items-center gap-1"
+                    disabled={isBusy}
+                    aria-busy={checkPending('load-default') || undefined}
+                    className="text-xs font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:underline cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    📋 Load Default HTML Template
+                    {checkPending('load-default') ? <Loader2 className="h-3 w-3 animate-spin" /> : '📋'} Load Default HTML Template
                   </button>
                 )}
                 <span className="text-gray-300 dark:text-gray-700">|</span>
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="text-xs font-bold text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:underline cursor-pointer flex items-center gap-1"
+                  disabled={isBusy}
+                  aria-busy={checkPending('reset') || undefined}
+                  className="text-xs font-bold text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:underline cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  🔄 Reset to Default Layout
+                  {checkPending('reset') ? <Loader2 className="h-3 w-3 animate-spin" /> : '🔄'} Reset to Default Layout
                 </button>
               </div>
             </div>
@@ -165,9 +177,11 @@ export default function TemplateEditorForm({
             <button
               type="button"
               onClick={handleReset}
-              className="text-xs font-bold text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:underline cursor-pointer flex items-center gap-1"
+              disabled={isBusy}
+              aria-busy={checkPending('reset') || undefined}
+              className="text-xs font-bold text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:underline cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              🔄 Reset Subject & Defaults
+              {checkPending('reset') ? <Loader2 className="h-3 w-3 animate-spin" /> : '🔄'} Reset Subject & Defaults
             </button>
           </div>
         )}

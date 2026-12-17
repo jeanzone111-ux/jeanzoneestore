@@ -15,6 +15,7 @@ import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { CollectionTable, CollectionFormModal } from './collection-manager';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface CollectionManagerProps {
   initialCollections: Collection[];
@@ -25,6 +26,7 @@ interface CollectionManagerProps {
 
 export default function CollectionManager({ initialCollections, categories, aiEnabled }: CollectionManagerProps) {
   const { confirm } = useConfirm();
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
   const [collections, setCollections] = useState<Collection[]>(initialCollections);
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -47,26 +49,30 @@ export default function CollectionManager({ initialCollections, categories, aiEn
   };
 
   const handleDelete = async (id: string, colName: string) => {
-    const isConfirmed = await confirm({
-      title: 'Delete Collection',
-      message: `Are you sure you want to delete the collection "${colName}"? This will not delete the categories inside it.`,
-      confirmText: 'Delete',
-      cancelText: 'Cancel'
+    await run(`delete:${id}`, async () => {
+      const isConfirmed = await confirm({
+        title: 'Delete Collection',
+        message: `Are you sure you want to delete the collection "${colName}"? This will not delete the categories inside it.`,
+        confirmText: 'Delete',
+        cancelText: 'Cancel'
+      });
+
+      if (!isConfirmed) return;
+
+      try {
+        const result = await deleteCollectionSafe(id);
+        if (!result.success) throw new Error(result.error);
+        setCollections(prev => prev.filter(c => c.id !== id));
+        toast.success('Collection moved to Trash');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to delete collection');
+      }
     });
-
-    if (!isConfirmed) return;
-
-    try {
-      const result = await deleteCollectionSafe(id);
-      if (!result.success) throw new Error(result.error);
-      setCollections(prev => prev.filter(c => c.id !== id));
-      toast.success('Collection moved to Trash');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete collection');
-    }
   };
 
   const handleSaveCollection = async (payload: Collection, assignedCategories: Category[]) => {
+    await run('save', async () => {
+
     let savedCollection: Collection;
 
     if (editId) {
@@ -111,6 +117,8 @@ export default function CollectionManager({ initialCollections, categories, aiEn
       toast.success('Collection created successfully');
     }
     setIsOpen(false);
+  
+    });
   };
 
   return (
@@ -150,6 +158,8 @@ export default function CollectionManager({ initialCollections, categories, aiEn
           onEdit={handleEdit}
           onDelete={handleDelete}
           onPreviewImage={setPreviewImageUrl}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
         />
       </div>
 

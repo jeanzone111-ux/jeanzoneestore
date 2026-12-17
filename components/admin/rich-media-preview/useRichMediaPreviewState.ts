@@ -103,22 +103,30 @@ export function useRichMediaPreviewState({ url, item: initialItem }: Pick<RichMe
   };
 
   const handleDownloadMedia = async (urlToDownload: string, filename: string) => {
+    const toastId = toast.loading('Downloading media...', { id: 'downloading' });
+    let objectUrl: string | null = null;
     try {
-      toast.loading('Downloading media...', { id: 'downloading' });
       const safeFilename = filename || urlToDownload.split('/').pop() || 'image.webp';
       const downloadUrl = `/api/media/download?url=${encodeURIComponent(urlToDownload)}&filename=${encodeURIComponent(safeFilename)}`;
 
+      const res = await fetch(downloadUrl);
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const blob = await res.blob();
+      objectUrl = URL.createObjectURL(blob);
+
       const a = document.createElement('a');
-      a.href = downloadUrl;
+      a.href = objectUrl;
       a.download = safeFilename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      
-      toast.success('Media download started', { id: 'downloading' });
+
+      toast.success('Media downloaded', { id: toastId });
     } catch (error) {
       console.error('Download failed', error);
-      toast.error('Failed to download media.', { id: 'downloading' });
+      toast.error('Failed to download media.', { id: toastId });
+    } finally {
+      if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl as string), 1000);
     }
   };
 

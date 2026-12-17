@@ -12,6 +12,7 @@ import { extractColorsFromName } from '@/lib/utils/swatch';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { VariantPresetFormCard, SavedPresetsCard } from './components';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function VariantPresetsPage() {
   const { confirm } = useConfirm();
@@ -24,7 +25,8 @@ export default function VariantPresetsPage() {
   const [newAttr, setNewAttr] = useState<VariantPreset['attribute']>('size');
   const [newInput, setNewInput] = useState('');
   const [newValues, setNewValues] = useState<VariantPresetValue[]>([]);
-  const [saving, setSaving] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isPending('save');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedPresetIds, setSelectedPresetIds] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -61,53 +63,54 @@ export default function VariantPresetsPage() {
   const handleSave = async () => {
     if (!newName.trim()) return toast.error('Preset name required');
     if (newValues.length === 0) return toast.error('Add at least one value');
-    try {
-      setSaving(true);
-      if (editingPreset) {
-        const updated = await updateVariantPreset(editingPreset.id, {
-          name: newName.trim(),
-          attribute: newAttr,
-          values: newValues
-        });
-        setPresets(prev => prev.map(p => p.id === editingPreset.id ? updated : p));
-        setEditingPreset(null);
-        toast.success('Preset updated successfully!');
-      } else {
-        const created = await createVariantPreset({ name: newName.trim(), attribute: newAttr, values: newValues });
-        setPresets(prev => [...prev, created]);
-        toast.success('Preset saved!');
-      }
-      setNewName('');
-      setNewValues([]);
-      setNewInput('');
-    } catch {
-      toast.error(editingPreset ? 'Failed to update preset' : 'Failed to save preset');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Preset',
-      message: 'Delete this preset?',
-      variant: 'danger',
-      confirmText: 'Delete'
-    });
-    if (!confirmed) return;
-    try {
-      await deleteVariantPreset(id);
-      setPresets(prev => prev.filter(p => p.id !== id));
-      if (editingPreset?.id === id) {
-        setEditingPreset(null);
+    await run('save', async () => {
+      try {
+        if (editingPreset) {
+          const updated = await updateVariantPreset(editingPreset.id, {
+            name: newName.trim(),
+            attribute: newAttr,
+            values: newValues
+          });
+          setPresets(prev => prev.map(p => p.id === editingPreset.id ? updated : p));
+          setEditingPreset(null);
+          toast.success('Preset updated successfully!');
+        } else {
+          const created = await createVariantPreset({ name: newName.trim(), attribute: newAttr, values: newValues });
+          setPresets(prev => [...prev, created]);
+          toast.success('Preset saved!');
+        }
         setNewName('');
         setNewValues([]);
         setNewInput('');
+      } catch {
+        toast.error(editingPreset ? 'Failed to update preset' : 'Failed to save preset');
       }
-      toast.success('Preset deleted');
-    } catch {
-      toast.error('Failed to delete preset');
-    }
+    });
+  };
+
+  const handleDelete = async (id: string) => {
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Preset',
+        message: 'Delete this preset?',
+        variant: 'danger',
+        confirmText: 'Delete'
+      });
+      if (!confirmed) return;
+      try {
+        await deleteVariantPreset(id);
+        setPresets(prev => prev.filter(p => p.id !== id));
+        if (editingPreset?.id === id) {
+          setEditingPreset(null);
+          setNewName('');
+          setNewValues([]);
+          setNewInput('');
+        }
+        toast.success('Preset deleted');
+      } catch {
+        toast.error('Failed to delete preset');
+      }
+    });
   };
 
   const handleExportJSON = () => {
@@ -145,7 +148,7 @@ export default function VariantPresetsPage() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    const processImport = async (event: ProgressEvent<FileReader>) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         if (!Array.isArray(json)) {
@@ -192,6 +195,10 @@ export default function VariantPresetsPage() {
       } catch {
         toast.error('Failed to parse and import JSON file.');
       }
+    };
+    reader.onload = (event) => {
+      if (!event) return;
+      void run('import', () => processImport(event));
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -261,6 +268,8 @@ export default function VariantPresetsPage() {
             handleImportJSON={handleImportJSON}
             onEditPreset={handleEditPreset}
             onDeletePreset={handleDelete}
+            pendingKey={pendingKey}
+            isBusy={isBusy}
           />
         </div>
       </div>

@@ -20,6 +20,7 @@ import {
 import { CategoryBulkActionFooter } from './category-detail/CategoryBulkActionFooter';
 import { useCategoryDetailState } from './category-detail/useCategoryDetailState';
 import CategoryFormModal from './category-manager/CategoryFormModal';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface CategoryDetailManagerProps {
   category: Category;
@@ -38,9 +39,10 @@ export default function CategoryDetailManager({ category, initialProducts }: Cat
   const [catImage, setCatImage] = useState(category.image_url || '');
   const [catSortOrder, setCatSortOrder] = useState(category.sort_order != null ? category.sort_order.toString() : '0');
   const [catActive, setCatActive] = useState(category.active);
-  const [isSubmittingCat, setIsSubmittingCat] = useState(false);
+  const { isPending: isCatPending, run: runCatAction } = useSingleFlightAction();
   const [isMediaModalOpen, setIsMediaModalOpen] = useState(false);
-  const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const isSubmittingCat = isCatPending('cat-save');
+  const isAiGenerating = isCatPending('cat-ai');
   const state = useCategoryDetailState(category, initialProducts);
   const {
     products, setProducts,
@@ -222,38 +224,37 @@ export default function CategoryDetailManager({ category, initialProducts }: Cat
       toast.error('Please enter a Category Name first');
       return;
     }
-    try {
-      setIsAiGenerating(true);
-      toast.info('AI is drafting professional category copy...');
-      const response = await fetch('/api/seo/optimize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entity_type: 'category',
-          entity_id: currentCategory.id,
-          entity_data: {
-            name: catName.trim(),
-            description: catDesc.trim() || undefined,
-            slug: catSlug.trim(),
-          },
-        }),
-      });
-      const resData = await response.json();
-      if (!response.ok || !resData.success) {
-        throw new Error(resData.error || 'AI generation failed');
+    await runCatAction('cat-ai', async () => {
+      try {
+        toast.info('AI is drafting professional category copy...');
+        const response = await fetch('/api/seo/optimize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            entity_type: 'category',
+            entity_id: currentCategory.id,
+            entity_data: {
+              name: catName.trim(),
+              description: catDesc.trim() || undefined,
+              slug: catSlug.trim(),
+            },
+          }),
+        });
+        const resData = await response.json();
+        if (!response.ok || !resData.success) {
+          throw new Error(resData.error || 'AI generation failed');
+        }
+        if (resData.skipped) {
+          toast.warning(resData.message || 'AI keys not configured');
+        } else if (resData.data?.long_description) {
+          setCatDesc(resData.data.long_description);
+          toast.success('AI description generated successfully!');
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'AI generation failed';
+        toast.error(msg);
       }
-      if (resData.skipped) {
-        toast.warning(resData.message || 'AI keys not configured');
-      } else if (resData.data?.long_description) {
-        setCatDesc(resData.data.long_description);
-        toast.success('AI description generated successfully!');
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI generation failed';
-      toast.error(msg);
-    } finally {
-      setIsAiGenerating(false);
-    }
+    });
   };
 
   const handleSubmitEditCategory = async (e: React.FormEvent) => {
@@ -267,29 +268,28 @@ export default function CategoryDetailManager({ category, initialProducts }: Cat
       return;
     }
 
-    setIsSubmittingCat(true);
-    try {
-      const payload = {
-        name: catName.trim(),
-        slug: catSlug.trim(),
-        description: catDesc.trim() ? catDesc.trim() : null,
-        image_url: catImage.trim() ? catImage.trim() : null,
-        sort_order: parseInt(catSortOrder, 10) || 0,
-        active: catActive,
-      };
-      const res = await updateCategorySafe(currentCategory.id, payload);
-      if (!res.success) {
-        throw new Error(res.error);
+    await runCatAction('cat-save', async () => {
+      try {
+        const payload = {
+          name: catName.trim(),
+          slug: catSlug.trim(),
+          description: catDesc.trim() ? catDesc.trim() : null,
+          image_url: catImage.trim() ? catImage.trim() : null,
+          sort_order: parseInt(catSortOrder, 10) || 0,
+          active: catActive,
+        };
+        const res = await updateCategorySafe(currentCategory.id, payload);
+        if (!res.success) {
+          throw new Error(res.error);
+        }
+        setCurrentCategory(res.data);
+        setIsEditCategoryModalOpen(false);
+        toast.success('Category updated successfully');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to update category';
+        toast.error(msg);
       }
-      setCurrentCategory(res.data);
-      setIsEditCategoryModalOpen(false);
-      toast.success('Category updated successfully');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update category';
-      toast.error(msg);
-    } finally {
-      setIsSubmittingCat(false);
-    }
+    });
   };
 
   return (

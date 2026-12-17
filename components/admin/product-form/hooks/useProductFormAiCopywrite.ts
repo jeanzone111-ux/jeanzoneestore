@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { Category, Product } from '@/lib/types';
 import { toast } from 'sonner';
 import { slugify } from '@/lib/utils/slugify';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface UseProductFormAiCopywriteProps {
   name: string;
@@ -36,14 +36,14 @@ export function useProductFormAiCopywrite({
   editorRef,
   setImages,
 }: UseProductFormAiCopywriteProps) {
-  const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const { isBusy: isAiGenerating, run } = useSingleFlightAction();
 
   const handleAICopywrite = async () => {
     if (!name.trim()) {
       return toast.error('Please enter a Product Name first before generating AI description.');
     }
+    await run('ai-copywrite', async () => {
     try {
-      setIsAiGenerating(true);
       toast.info('AI is drafting professional SEO product copy...');
 
       const generatedSlug = slugify(name);
@@ -130,9 +130,8 @@ export function useProductFormAiCopywrite({
       } else {
         toast.error(message || 'AI generation failed');
       }
-    } finally {
-      setIsAiGenerating(false);
     }
+    });
   };
 
   return {

@@ -43,6 +43,7 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
         activeTab={activeTab}
         isSubmitting={s.isSubmitting}
         isPurging={s.isPurging}
+        isBusy={s.isBusy}
         onPurgeCache={s.handlePurgeCache}
       />
     </form>

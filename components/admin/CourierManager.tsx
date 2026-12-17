@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { StoreSettings } from '@/lib/types';
 import { updateSettings } from '@/lib/services/settings/mutations';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import { Loader2, Save, Truck } from '@/components/common/Icons';
 import { SettingsTabBar } from './settings-form/SettingsTabBar';
 import {
@@ -46,46 +47,46 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
   const [whatsappNote, setWhatsappNote] = useState(initialSettings.postex_whatsapp_note || 'Thank you for shopping with us!');
   const [autoDownloadLabel, setAutoDownloadLabel] = useState(initialSettings.postex_auto_download_label ?? false);
 
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isPending('save');
+  const testing = isPending('test-load');
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [addresses, setAddresses] = useState<MerchantAddress[]>([]);
   const [orderTypes, setOrderTypes] = useState<string[]>([]);
 
   const handleSave = async () => {
-    setSaving(true);
-    try {
-      await updateSettings({
-        postex_enabled: enabled,
-        postex_api_token: apiToken,
-        postex_mode: mode,
-        postex_pickup_address: pickupCode,
-        postex_return_address: returnCode,
-        postex_pickup_display: pickupDisplay,
-        postex_return_display: returnDisplay,
-        postex_return_city: returnCity,
-        postex_order_type: orderType,
-        postex_handling_type: handlingType,
-        postex_default_remarks: defaultRemarks,
-        postex_product_check: productCheck,
-        postex_sku_check: skuCheck,
-        postex_weight_check: weightCheck,
-        postex_pieces_check: piecesCheck,
-        postex_cod_check: codCheck,
-        postex_notes_check: notesCheck,
-        postex_default_weight: defaultWeight,
-        postex_default_items: defaultItems,
-        postex_default_product: defaultProduct,
-        postex_whatsapp_template: whatsappTemplate,
-        postex_whatsapp_note: whatsappNote,
-        postex_auto_download_label: autoDownloadLabel,
-      });
-      toast.success('Courier settings saved successfully');
-    } catch {
-      toast.error('Failed to save courier settings');
-    } finally {
-      setSaving(false);
-    }
+    await run('save', async () => {
+      try {
+        await updateSettings({
+          postex_enabled: enabled,
+          postex_api_token: apiToken,
+          postex_mode: mode,
+          postex_pickup_address: pickupCode,
+          postex_return_address: returnCode,
+          postex_pickup_display: pickupDisplay,
+          postex_return_display: returnDisplay,
+          postex_return_city: returnCity,
+          postex_order_type: orderType,
+          postex_handling_type: handlingType,
+          postex_default_remarks: defaultRemarks,
+          postex_product_check: productCheck,
+          postex_sku_check: skuCheck,
+          postex_weight_check: weightCheck,
+          postex_pieces_check: piecesCheck,
+          postex_cod_check: codCheck,
+          postex_notes_check: notesCheck,
+          postex_default_weight: defaultWeight,
+          postex_default_items: defaultItems,
+          postex_default_product: defaultProduct,
+          postex_whatsapp_template: whatsappTemplate,
+          postex_whatsapp_note: whatsappNote,
+          postex_auto_download_label: autoDownloadLabel,
+        });
+        toast.success('Courier settings saved successfully');
+      } catch {
+        toast.error('Failed to save courier settings');
+      }
+    });
   };
 
   const handleTestLoad = async () => {
@@ -93,34 +94,33 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
       setTestResult({ ok: false, message: 'Please enter a PostEx token first.' });
       return;
     }
-    setTesting(true);
-    setTestResult(null);
-    try {
-      const res = await fetch('/api/courier/postex/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiToken, token: apiToken, mode }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setTestResult({ ok: false, message: data.error || 'Connection failed.' });
-        return;
+    await run('test-load', async () => {
+      setTestResult(null);
+      try {
+        const res = await fetch('/api/courier/postex/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiToken, token: apiToken, mode }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setTestResult({ ok: false, message: data.error || 'Connection failed.' });
+          return;
+        }
+        setTestResult({
+          ok: true,
+          message: `Connected! Merchant: ${data.merchantName || 'Verified'} | ${data.addressCount ?? 0} addresses found.`,
+        });
+        if (Array.isArray(data.addresses)) {
+          setAddresses(data.addresses);
+        }
+        if (Array.isArray(data.orderTypes)) {
+          setOrderTypes(data.orderTypes);
+        }
+      } catch (e: unknown) {
+        setTestResult({ ok: false, message: e instanceof Error ? e.message : 'Network error.' });
       }
-      setTestResult({
-        ok: true,
-        message: `Connected! Merchant: ${data.merchantName || 'Verified'} | ${data.addressCount ?? 0} addresses found.`,
-      });
-      if (Array.isArray(data.addresses)) {
-        setAddresses(data.addresses);
-      }
-      if (Array.isArray(data.orderTypes)) {
-        setOrderTypes(data.orderTypes);
-      }
-    } catch (e: unknown) {
-      setTestResult({ ok: false, message: e instanceof Error ? e.message : 'Network error.' });
-    } finally {
-      setTesting(false);
-    }
+    });
   };
 
   const pickupAddresses = addresses.filter(a => a.addressType !== 'Return Address');
@@ -190,6 +190,7 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
               testing={testing}
               testResult={testResult}
               onTestLoad={handleTestLoad}
+              busy={isBusy}
             />
           </div>
 
@@ -234,6 +235,7 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
               setNotesCheck={setNotesCheck}
               autoDownloadLabel={autoDownloadLabel}
               setAutoDownloadLabel={setAutoDownloadLabel}
+              disabled={isBusy}
             />
           </div>
 
@@ -273,12 +275,13 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
+            disabled={isBusy}
+            aria-busy={saving || undefined}
             style={{ backgroundColor: 'var(--color-primary, #C2185B)' }}
-            className="w-full sm:w-auto ml-auto flex items-center justify-center gap-2 rounded-xl text-white px-6 min-h-[44px] sm:min-h-0 py-2.5 text-xs sm:text-sm font-bold shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto ml-auto flex items-center justify-center gap-2 rounded-xl text-white px-6 min-h-[44px] sm:min-h-0 py-2.5 text-xs sm:text-sm font-bold shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <Save className="h-4 w-4 text-white" />}
-            <span>Save Courier Settings</span>
+            <span>{saving ? 'Saving...' : 'Save Courier Settings'}</span>
           </button>
         </div>
       </div>

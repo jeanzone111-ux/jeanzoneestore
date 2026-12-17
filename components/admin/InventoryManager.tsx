@@ -1,5 +1,6 @@
 'use client';
 
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Product, Category } from '@/lib/types';
@@ -76,7 +77,7 @@ export default function InventoryManager({ products: initialProducts, categories
   const [pendingProductThreshold, setPendingProductThreshold] = useState<Record<string, number | string>>({});
   const [pendingVariantStock, setPendingVariantStock] = useState<Record<string, number | string>>({});
   const [pendingVariantThreshold, setPendingVariantThreshold] = useState<Record<string, number | string>>({});
-  const [isSavingAll, setIsSavingAll] = useState(false);
+  const { isBusy: isSavingAll, run: runInventorySave } = useSingleFlightAction();
 
   /** Save inventory nav context then open product edit page */
   const handleEditProduct = (productId: string) => {
@@ -251,7 +252,7 @@ export default function InventoryManager({ products: initialProducts, categories
   // Save all staged changes in 1 single network request
   const handleSaveAllChanges = async () => {
     if (!hasUnsavedChanges) return;
-    setIsSavingAll(true);
+    await runInventorySave('save-all', async () => {
     try {
       // 1. Build products payload
       const changedProdIds = new Set<string>([
@@ -345,9 +346,8 @@ export default function InventoryManager({ products: initialProducts, categories
     } catch (err) {
       console.error('Failed to save bulk inventory:', err);
       toast.error('Failed to save inventory changes. Please try again.');
-    } finally {
-      setIsSavingAll(false);
     }
+    });
   };
 
   // Filtering Logic

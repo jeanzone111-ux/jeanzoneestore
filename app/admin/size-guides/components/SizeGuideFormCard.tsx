@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import { SizeGuide } from '@/lib/types';
-import { Plus, Edit2, Trash2, Save } from '@/components/common/Icons';
+import { Plus, Edit2, Trash2, Save, Loader2 } from '@/components/common/Icons';
 import PromptDialog from '@/components/common/PromptDialog';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface SizeGuideFormCardProps {
   editingGuide: SizeGuide | null;
@@ -37,6 +38,8 @@ export default function SizeGuideFormCard({
   confirm,
 }: SizeGuideFormCardProps) {
   const [promptState, setPromptState] = useState<{ title: string; defaultValue: string; target: 'add' | 'rename'; col?: string } | null>(null);
+  const { isBusy, run } = useSingleFlightAction();
+  const locked = saving || isBusy;
 
   const applyColumnPrompt = (value: string) => {
     if (!promptState) return;
@@ -156,7 +159,8 @@ export default function SizeGuideFormCard({
           <button
             type="button"
             onClick={() => setPromptState({ title: 'Add Column', defaultValue: '', target: 'add' })}
-            className="flex items-center gap-1.5 text-[#e94560] hover:text-[#d8344e] text-xs font-bold py-1.5 px-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer border border-[#e94560]/20 hover:border-[#e94560]/40"
+            disabled={locked}
+            className="flex items-center gap-1.5 text-[#e94560] hover:text-[#d8344e] text-xs font-bold py-1.5 px-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed border border-[#e94560]/20 hover:border-[#e94560]/40"
           >
             <Plus className="h-3.5 w-3.5" /> Add Column
           </button>
@@ -181,34 +185,38 @@ export default function SizeGuideFormCard({
                             <button
                               type="button"
                               onClick={() => setPromptState({ title: 'Edit Column Name', defaultValue: col, target: 'rename', col })}
-                              className="text-gray-400 hover:text-blue-500 transition-colors p-0.5"
+                              disabled={locked}
+                              className="text-gray-400 hover:text-blue-500 transition-colors p-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Edit column name"
                             >
                               <Edit2 className="h-3 w-3" />
                             </button>
                             <button
                               type="button"
-                              onClick={async () => {
-                                const confirmed = await confirm({
-                                  title: 'Remove Column',
-                                  message: `Remove column "${col}"?`,
-                                  variant: 'danger',
-                                  confirmText: 'Remove',
+                              disabled={locked}
+                              onClick={() => {
+                                void run(`remove-column:${col}`, async () => {
+                                  const confirmed = await confirm({
+                                    title: 'Remove Column',
+                                    message: `Remove column "${col}"?`,
+                                    variant: 'danger',
+                                    confirmText: 'Remove',
+                                  });
+                                  if (confirmed) {
+                                    const cols = newColumns.split(',').map((s) => s.trim()).filter(Boolean);
+                                    const updatedCols = cols.filter((c) => c !== col);
+                                    setNewColumns(updatedCols.join(', '));
+                                    setNewRows((prev) =>
+                                      prev.map((row) => {
+                                        const updated = { ...row };
+                                        delete updated[col];
+                                        return updated;
+                                      })
+                                    );
+                                  }
                                 });
-                                if (confirmed) {
-                                  const cols = newColumns.split(',').map((s) => s.trim()).filter(Boolean);
-                                  const updatedCols = cols.filter((c) => c !== col);
-                                  setNewColumns(updatedCols.join(', '));
-                                  setNewRows((prev) =>
-                                    prev.map((row) => {
-                                      const updated = { ...row };
-                                      delete updated[col];
-                                      return updated;
-                                    })
-                                  );
-                                }
                               }}
-                              className="text-gray-400 hover:text-red-500 transition-colors p-0.5"
+                              className="text-gray-400 hover:text-red-500 transition-colors p-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Remove column"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -237,6 +245,7 @@ export default function SizeGuideFormCard({
                               updated[ri] = { ...updated[ri], [col]: e.target.value };
                               setNewRows(updated);
                             }}
+                            disabled={locked}
                             placeholder="-"
                             className="w-full min-h-[44px] px-2 py-1.5 text-xs border border-transparent hover:border-gray-200 focus:border-[#e94560] dark:focus:border-[#e94560] bg-transparent rounded-lg font-semibold focus:outline-none transition-colors"
                           />
@@ -248,7 +257,8 @@ export default function SizeGuideFormCard({
                           onClick={() => {
                             setNewRows((prev) => prev.filter((_, idx) => idx !== ri));
                           }}
-                          className="p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer mx-auto"
+                          disabled={locked}
+                          className="p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer mx-auto disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete Row"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -281,7 +291,8 @@ export default function SizeGuideFormCard({
                 });
                 setNewRows((prev) => [...prev, newRow]);
               }}
-              className="flex items-center gap-1.5 text-[#e94560] hover:text-[#d8344e] text-xs font-bold py-1.5 px-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer border border-[#e94560]/20 hover:border-[#e94560]/40"
+              disabled={locked}
+              className="flex items-center gap-1.5 text-[#e94560] hover:text-[#d8344e] text-xs font-bold py-1.5 px-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed border border-[#e94560]/20 hover:border-[#e94560]/40"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Sizing Row</span>
@@ -294,10 +305,11 @@ export default function SizeGuideFormCard({
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#e94560] text-white text-sm font-bold hover:bg-[#d8344e] transition-colors cursor-pointer disabled:opacity-60"
+          disabled={locked}
+          aria-busy={saving || undefined}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#e94560] text-white text-sm font-bold hover:bg-[#d8344e] transition-colors cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <Save className="h-4 w-4" />
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           {saving ? 'Saving…' : editingGuide ? 'Update Guide' : 'Save Guide'}
         </button>
         {editingGuide && (
@@ -313,7 +325,8 @@ export default function SizeGuideFormCard({
                 { Size: 'L', Chest: '42', Length: '28', Shoulder: '19' },
               ]);
             }}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+            disabled={locked}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel Edit
           </button>

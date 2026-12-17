@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Images, RefreshCw, Trash2 } from '@/components/common/Icons';
+import { Images, RefreshCw, Trash2, Loader2 } from '@/components/common/Icons';
 import { TrashedMedia } from '@/lib/services/media';
 import EmptyState from '@/components/common/EmptyState';
 import type { ConfirmDeleteState } from './TrashConfirmModals';
@@ -14,6 +14,7 @@ interface TrashMediaTableProps {
   handleRestore: (id: string, type: 'media') => void;
   setConfirmDelete: (val: ConfirmDeleteState | null) => void;
   isPending: boolean;
+  pendingKey?: string | null;
 }
 
 export const TrashMediaTable: React.FC<TrashMediaTableProps> = ({
@@ -24,6 +25,7 @@ export const TrashMediaTable: React.FC<TrashMediaTableProps> = ({
   handleRestore,
   setConfirmDelete,
   isPending,
+  pendingKey = null,
 }) => {
   if (media.length === 0) {
     return (
@@ -40,6 +42,7 @@ export const TrashMediaTable: React.FC<TrashMediaTableProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {media.map(item => {
           const isSelected = selectedIds.includes(item.id);
+          const restorePending = pendingKey === `restore:media:${item.id}`;
           const name = item.title || item.original_filename || 'Untitled Media';
           return (
             <div
@@ -71,7 +74,7 @@ export const TrashMediaTable: React.FC<TrashMediaTableProps> = ({
                     disabled={isPending}
                     className="flex-1 py-1 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 flex items-center justify-center gap-1 hover:bg-gray-200 cursor-pointer"
                   >
-                    <RefreshCw className="h-3 w-3" /> Restore
+                    {restorePending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Restore
                   </button>
                   <button
                     onClick={() => setConfirmDelete({ id: item.id, type: 'media', name, extraInfo: { fileUrl: item.file_url } })}

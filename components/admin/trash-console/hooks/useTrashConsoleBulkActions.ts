@@ -53,7 +53,7 @@ interface UseTrashConsoleBulkActionsProps {
   setConfirmBulkDelete: (val: boolean) => void;
   setConfirmEmptyTab: (val: boolean) => void;
   setConfirmEmptyCompleteTrash: (val: boolean) => void;
-  startTransition: (callback: () => Promise<void>) => void;
+  run: <T>(key: string, task: () => Promise<T>) => Promise<T | undefined>;
 }
 
 export function useTrashConsoleBulkActions({
@@ -81,11 +81,11 @@ export function useTrashConsoleBulkActions({
   setConfirmBulkDelete,
   setConfirmEmptyTab,
   setConfirmEmptyCompleteTrash,
-  startTransition,
+  run,
 }: UseTrashConsoleBulkActionsProps) {
   const handleBulkRestore = async () => {
     if (filters.selectedIds.length === 0) return;
-    startTransition(async () => {
+    await run('bulk-restore', async () => {
       try {
         const idsToRestore = [...filters.selectedIds];
         if (filters.activeTab === 'products') {
@@ -134,7 +134,7 @@ export function useTrashConsoleBulkActions({
 
   const handleBulkHardDelete = async () => {
     if (filters.selectedIds.length === 0) return;
-    startTransition(async () => {
+    await run('bulk-hard-delete', async () => {
       try {
         const idsToDelete = [...filters.selectedIds];
         if (filters.activeTab === 'products') {
@@ -189,7 +189,7 @@ export function useTrashConsoleBulkActions({
   const handleEmptyTab = async () => {
     const items = filters.getActiveTabItems();
     if (items.length === 0) return;
-    startTransition(async () => {
+    await run('empty-tab', async () => {
       try {
         const idsToDelete = items.map((x) => x.id);
         if (filters.activeTab === 'products') {
@@ -243,7 +243,7 @@ export function useTrashConsoleBulkActions({
 
   const handleEmptyCompleteTrash = async () => {
     if (filters.totalTrashCount === 0) return;
-    startTransition(async () => {
+    await run('empty-complete', async () => {
       try {
         if (products.length > 0) await bulkHardDeleteProducts(products.map(x => x.id));
         if (categories.length > 0) await bulkHardDeleteCategories(categories.map(x => x.id));

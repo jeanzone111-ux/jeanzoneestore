@@ -11,6 +11,7 @@ interface UseCategoryImportExportProps {
   setCategories: React.Dispatch<React.SetStateAction<Category[]>>;
   selectedCategoryIds: Set<string>;
   setSelectedCategoryIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+  run?: <T>(key: string, task: () => Promise<T>) => Promise<T | undefined>;
 }
 
 export function useCategoryImportExport({
@@ -18,6 +19,7 @@ export function useCategoryImportExport({
   setCategories,
   selectedCategoryIds,
   setSelectedCategoryIds,
+  run,
 }: UseCategoryImportExportProps) {
 
   const handleExportJSON = () => {
@@ -59,7 +61,7 @@ export function useCategoryImportExport({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    const processImport = async (event: ProgressEvent<FileReader>) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         if (!Array.isArray(json)) return toast.error('Invalid format. Must be a JSON array.');
@@ -100,6 +102,14 @@ export function useCategoryImportExport({
         toast.success(`Import complete: ${imported} created, ${updated} updated.`);
       } catch {
         toast.error('Failed to parse and import JSON file.');
+      }
+    };
+    reader.onload = (event) => {
+      if (!event) return;
+      if (run) {
+        void run('import', () => processImport(event));
+      } else {
+        void processImport(event);
       }
     };
     reader.readAsText(file);

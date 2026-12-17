@@ -59,6 +59,9 @@ export function SettingsTabRendererAdvanced({ activeTab, s }: SettingsTabRendere
           handleDeleteShipping={s.handleDeleteShipping}
           startEditShipping={s.startEditShipping}
           handleSaveShippingEdit={s.handleSaveShippingEdit}
+          pendingKey={s.shippingPendingKey}
+          isBusy={s.shippingIsBusy}
+          isPending={s.shippingIsPending}
           handleAddPayment={s.handleAddPayment}
           handleTogglePaymentActive={s.handleTogglePaymentActive}
           handleDeletePayment={s.handleDeletePayment}
@@ -230,6 +233,9 @@ export function SettingsTabRendererAdvanced({ activeTab, s }: SettingsTabRendere
           handleSaveCoupon={s.handleSaveCoupon}
           handleEditCoupon={s.handleEditCoupon}
           handleDeleteCoupon={s.handleDeleteCoupon}
+          pendingKey={s.couponPendingKey}
+          isBusy={s.couponIsBusy}
+          isPending={s.couponIsPending}
         />
       );
     case 'pixels':

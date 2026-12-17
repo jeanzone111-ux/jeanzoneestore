@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Lock, Store, Eye, EyeOff, CheckCircle, AlertCircle } from '@/components/common/Icons';
+import { Lock, Store, Eye, EyeOff, CheckCircle, AlertCircle, Loader2 } from '@/components/common/Icons';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 type Step = 'exchanging' | 'expired' | 'ready' | 'done';
 
@@ -14,7 +15,7 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const { isBusy: loading, run } = useSingleFlightAction();
   const [step, setStep] = useState<Step>('exchanging');
   const [errorMessage, setErrorMessage] = useState('');
   const router = useRouter();
@@ -70,8 +71,8 @@ export default function ResetPasswordPage() {
       return;
     }
 
+    await run('password-reset', async () => {
     try {
-      setLoading(true);
       const { error } = await supabase.auth.updateUser({
         password: password
       });
@@ -90,16 +91,15 @@ export default function ResetPasswordPage() {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : 'Failed to update password';
       toast.error(errMsg);
-    } finally {
-      setLoading(false);
     }
+    });
   };
 
   if (step === 'exchanging') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-[#0f0f1b] px-4 py-12 sm:px-6 lg:px-8 transition-colors">
         <div className="w-full max-w-md text-center space-y-4">
-          <div className="animate-spin mx-auto h-8 w-8 border-4 border-gray-300 dark:border-gray-600 border-t-[#e94560] rounded-full" />
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#e94560]" />
           <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">
             Verifying reset link...
           </p>
@@ -196,7 +196,8 @@ export default function ResetPasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer"
+                  disabled={loading}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer disabled:opacity-50"
                   tabIndex={-1}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -221,7 +222,8 @@ export default function ResetPasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer"
+                  disabled={loading}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer disabled:opacity-50"
                   tabIndex={-1}
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -234,9 +236,11 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700"
+              aria-busy={loading || undefined}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed"
             >
-              {loading ? 'Updating Password...' : 'Reset Password'}
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{loading ? 'Updating Password...' : 'Reset Password'}</span>
             </button>
           </div>
         </form>

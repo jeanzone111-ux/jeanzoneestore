@@ -2,13 +2,15 @@
 
 import React from 'react';
 import { SocialProof } from '@/lib/types';
-import { Image, Edit, Trash2 } from '@/components/common/Icons';
+import { Image, Edit, Trash2, Loader2 } from '@/components/common/Icons';
 
 interface CustomPostsTabProps {
   socialProofs: SocialProof[];
   formatDate: (dateStr: string) => string;
   onEdit: (proof: SocialProof) => void;
   onDelete: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function CustomPostsTab({
@@ -16,6 +18,8 @@ export default function CustomPostsTab({
   formatDate,
   onEdit,
   onDelete,
+  pendingKey = null,
+  isBusy = false,
 }: CustomPostsTabProps) {
   if (socialProofs.length === 0) {
     return (
@@ -61,16 +65,19 @@ export default function CustomPostsTab({
             <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
               <button
                 onClick={() => onEdit(proof)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 transition-all cursor-pointer"
+                disabled={isBusy}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Edit className="w-3 h-3" />
                 Edit
               </button>
               <button
                 onClick={() => onDelete(proof.id)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer"
+                disabled={isBusy}
+                aria-busy={pendingKey === `delete-proof:${proof.id}` || undefined}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Trash2 className="w-3 h-3" />
+                {pendingKey === `delete-proof:${proof.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
                 Delete
               </button>
             </div>

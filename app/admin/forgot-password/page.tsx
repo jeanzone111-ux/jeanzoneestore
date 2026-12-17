@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Mail, Store, ChevronLeft } from '@/components/common/Icons';
+import { Mail, Store, ChevronLeft, Loader2 } from '@/components/common/Icons';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { isBusy: loading, run } = useSingleFlightAction();
   const supabase = createClient();
 
   const handleResetRequest = async (e: React.FormEvent) => {
@@ -25,8 +26,8 @@ export default function ForgotPasswordPage() {
       return;
     }
 
+    await run('reset-request', async () => {
     try {
-      setLoading(true);
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/auth/callback?next=/admin/reset-password`,
       });
@@ -39,9 +40,8 @@ export default function ForgotPasswordPage() {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : 'Failed to send reset link';
       toast.error(errMsg);
-    } finally {
-      setLoading(false);
     }
+    });
   };
 
   return (
@@ -72,6 +72,7 @@ export default function ForgotPasswordPage() {
                 placeholder="admin@yourstore.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={loading}
                 className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 py-2.5 pl-10 pr-4 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#1a1a2e] dark:focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
               />
             </div>
@@ -81,9 +82,11 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700"
+              aria-busy={loading || undefined}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] dark:hover:bg-[#e94560]/80 active:scale-98 text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed"
             >
-              {loading ? 'Sending link...' : 'Send Reset Link'}
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{loading ? 'Sending link...' : 'Send Reset Link'}</span>
             </button>
 
             <Link

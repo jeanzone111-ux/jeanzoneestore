@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Product, ProductImage, ProductVariant, ProductModifier } from '@/lib/types';
 import { createProductSafe, updateProductSafe } from '@/lib/services/products/actions';
@@ -9,6 +8,7 @@ import { buildVariantCombinations } from './useProductVariantsState';
 import type { VariantAxis } from '../variants-section';
 import { slugify } from '@/lib/utils/slugify';
 import { sanitizeVariantImages } from '@/lib/utils/formatVariant';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface ProductSubmitPayloadParams {
   name: string;
@@ -54,7 +54,7 @@ interface ProductSubmitPayloadParams {
 
 export function useProductFormSubmit() {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isBusy: isSubmitting, run } = useSingleFlightAction();
 
   const handleSubmit = async (
     e: React.FormEvent,
@@ -67,8 +67,7 @@ export function useProductFormSubmit() {
     if (params.selectedCategoryIds.length === 0)
       return toast.error('Please select at least one Category.');
 
-    setIsSubmitting(true);
-
+    await run('product-save', async () => {
     try {
       const parsedTags = params.tagInput
         .split(',')
@@ -96,7 +95,6 @@ export function useProductFormSubmit() {
         // Safeguard: If hasVariants is turned on but no variation values exist at all
         if (finalVariants.length === 0 && validAxes.length === 0) {
           toast.error('Please add variation values (e.g. Sizes or Colors) before saving, or uncheck "This product has multiple options".');
-          setIsSubmitting(false);
           return;
         }
       }
@@ -166,7 +164,6 @@ export function useProductFormSubmit() {
             ? result.error.trim()
             : 'Failed to update product. Please check the product details and try again.';
           toast.error(msg);
-          setIsSubmitting(false);
           return;
         }
         toast.success('Product updated successfully!');
@@ -183,7 +180,6 @@ export function useProductFormSubmit() {
             ? result.error.trim()
             : 'Failed to create product. Please check the product details and try again.';
           toast.error(msg);
-          setIsSubmitting(false);
           return;
         }
         const newProduct = result.data;
@@ -200,9 +196,8 @@ export function useProductFormSubmit() {
         errMsg = err.message.trim();
       }
       toast.error(errMsg);
-    } finally {
-      setIsSubmitting(false);
     }
+    });
   };
 
   return {

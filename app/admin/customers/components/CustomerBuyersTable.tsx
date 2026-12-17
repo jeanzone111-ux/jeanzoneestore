@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, ShoppingBag, Trash2, MessageSquare, Phone, Mail, Users } from '@/components/common/Icons';
+import { Calendar, ShoppingBag, Trash2, MessageSquare, Phone, Mail, Users, Loader2 } from '@/components/common/Icons';
 import EmptyState from '@/components/common/EmptyState';
 import { formatPrice, buildAdminCustomerDirectWhatsAppURL, buildAdminCustomerDirectEmailURL } from '@/lib/utils/whatsapp';
 import { CustomerRecord } from './types';
@@ -9,6 +9,8 @@ interface CustomerBuyersTableProps {
   searchQuery: string;
   onViewOrders: (customer: CustomerRecord) => void;
   onDeleteCustomer: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function CustomerBuyersTable({
@@ -16,6 +18,8 @@ export default function CustomerBuyersTable({
   searchQuery,
   onViewOrders,
   onDeleteCustomer,
+  pendingKey = null,
+  isBusy = false,
 }: CustomerBuyersTableProps) {
   const getCleanPhone = (phone: string | null) => {
     if (!phone) return '';
@@ -75,18 +79,30 @@ export default function CustomerBuyersTable({
                       <button
                         type="button"
                         onClick={() => onViewOrders(customer)}
-                        className="h-8 w-8 rounded-lg bg-[#e94560]/10 text-[#e94560] hover:bg-[#e94560] hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `orders:${customer.id}` || undefined}
+                        className="h-8 w-8 rounded-lg bg-[#e94560]/10 text-[#e94560] hover:bg-[#e94560] hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="View Orders"
                       >
-                        <ShoppingBag className="h-4 w-4" />
+                        {pendingKey === `orders:${customer.id}` ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ShoppingBag className="h-4 w-4" />
+                        )}
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteCustomer(customer.id)}
-                        className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `delete-customer:${customer.id}` || undefined}
+                        className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Move Customer to Trash"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {pendingKey === `delete-customer:${customer.id}` ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                       {customer.phone ? (
                         <a href={buildAdminCustomerDirectWhatsAppURL(customer)} target="_blank" rel="noopener noreferrer"
@@ -157,17 +173,30 @@ export default function CustomerBuyersTable({
                 <button
                   type="button"
                   onClick={() => onViewOrders(customer)}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#e94560]/10 text-[#e94560] hover:bg-[#e94560] hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={pendingKey === `orders:${customer.id}` || undefined}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#e94560]/10 text-[#e94560] hover:bg-[#e94560] hover:text-white text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ShoppingBag className="h-3.5 w-3.5" /> Orders
+                  {pendingKey === `orders:${customer.id}` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                  )}{' '}
+                  {pendingKey === `orders:${customer.id}` ? 'Loading...' : 'Orders'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteCustomer(customer.id)}
-                  className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={pendingKey === `delete-customer:${customer.id}` || undefined}
+                  className="px-3 py-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white text-[10px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Move to Trash"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  {pendingKey === `delete-customer:${customer.id}` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
                 </button>
                 {customer.phone ? (
                   <a href={buildAdminCustomerDirectWhatsAppURL(customer)} target="_blank" rel="noopener noreferrer"

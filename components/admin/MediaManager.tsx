@@ -69,6 +69,10 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
     cleanerTypeFilter, setCleanerTypeFilter,
     isDownloadingZip,
     isBulkDeleting,
+    pendingKey,
+    isBusy,
+    isPending,
+    run,
     uploadTasks, setUploadTasks,
     uploading,
     fileInputRef,
@@ -150,30 +154,33 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
   const handleUpdateItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.from('media_library').update({
-        alt_text: editingItem.alt_text,
-        title: editingItem.title,
-        description: editingItem.description,
-        caption: editingItem.caption,
-        ai_enabled: editingItem.ai_enabled
-      }).eq('id', editingItem.id);
+    const item = editingItem;
+    await run('edit-save', async () => {
+      try {
+        const supabase = createClient();
+        const { error } = await supabase.from('media_library').update({
+          alt_text: item.alt_text,
+          title: item.title,
+          description: item.description,
+          caption: item.caption,
+          ai_enabled: item.ai_enabled
+        }).eq('id', item.id);
 
-      if (error) throw error;
-      toast.success('Image details updated successfully');
-      recordActiveItem(editingItem.id, 'edited');
-      setEditingItem(null);
-      fetchMedia();
-    } catch (err: unknown) {
-      logDbError({
-        file: 'components/admin/MediaManager.tsx',
-        functionName: 'handleUpdateItem',
-        table: 'media_library',
-        action: 'UPDATE'
-      }, err);
-      toast.error(`Failed to update image details: ${err instanceof Error ? err.message : 'Unknown error'}`);
-    }
+        if (error) throw error;
+        toast.success('Image details updated successfully');
+        recordActiveItem(item.id, 'edited');
+        setEditingItem(null);
+        fetchMedia();
+      } catch (err: unknown) {
+        logDbError({
+          file: 'components/admin/MediaManager.tsx',
+          functionName: 'handleUpdateItem',
+          table: 'media_library',
+          action: 'UPDATE'
+        }, err);
+        toast.error(`Failed to update image details: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      }
+    });
   };
 
   return (
@@ -211,6 +218,7 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           bulkTotal={bulkTotal}
           bulkCompletedIdsLength={bulkCompletedIds.length}
           bulkFailedIdsLength={bulkFailedIds.length}
+          isBusy={isBusy}
         />
       )}
 
@@ -269,6 +277,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
             sortBy={sortBy}
             setSortBy={setSortBy}
             uploading={uploading}
+            isBusy={isBusy}
+            isAiPending={isPending('ai-toggle')}
             handleFileUpload={handleFileUpload}
           />
 
@@ -307,6 +317,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
                   handleDelete={handleDelete}
                   handleSingleGenerate={handleSingleGenerate}
                   formatBytes={formatBytes}
+                  pendingKey={pendingKey}
+                  isBusy={isBusy}
                 />
               ))}
             </div>
@@ -394,15 +406,16 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              disabled={isBusy}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleConfirmSelection}
-              disabled={!selectedLibraryUrls || selectedLibraryUrls.size === 0}
-              className="px-5 py-2 rounded-xl text-xs font-bold min-w-[130px] bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#2e2e4e] dark:hover:bg-[#d8344e] text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 cursor-pointer"
+              disabled={isBusy || !selectedLibraryUrls || selectedLibraryUrls.size === 0}
+              className="px-5 py-2 rounded-xl text-xs font-bold min-w-[130px] bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#2e2e4e] dark:hover:bg-[#d8344e] text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 cursor-pointer active:scale-95"
             >
               Add Selected ({selectedLibraryUrls?.size || 0})
             </button>
@@ -438,6 +451,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           formatBytes={formatBytes}
           lastActiveId={lastActiveId}
           lastActiveType={lastActiveType}
+          isBusy={isBusy}
+          pendingKey={pendingKey}
         />
       )}
 
@@ -456,6 +471,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           editingItem={editingItem}
           setEditingItem={setEditingItem}
           onSave={handleUpdateItem}
+          saving={isPending('edit-save')}
+          disabled={isBusy}
         />
       )}
       {/* Floating Sticky Bulk Actions Bar */}
@@ -468,7 +485,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           <button
             type="button"
             onClick={handleBulkDelete}
-            disabled={isBulkDeleting}
+            disabled={isBusy || isBulkDeleting}
+            aria-busy={isBulkDeleting || undefined}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-xs"
           >
             {isBulkDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
@@ -477,7 +495,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           <button
             type="button"
             onClick={handleBulkGenerate}
-            disabled={bulkGenerating}
+            disabled={isBusy || bulkGenerating}
+            aria-busy={bulkGenerating || undefined}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-xs"
           >
             {bulkGenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-400" />}
@@ -486,7 +505,8 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
           <button
             type="button"
             onClick={() => setSelectedIds([])}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-gray-400 hover:text-white text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
+            disabled={isBusy}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-gray-400 hover:text-white text-xs font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             title="Clear selection"
           >
             <X className="w-3.5 h-3.5" />

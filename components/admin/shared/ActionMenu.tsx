@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useEffect, useMemo, useReducer } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2 } from '@/components/common/Icons';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 /**
  * ActionMenu — ONE shared "More actions / ⋯" dropdown menu for the admin app
@@ -118,14 +119,14 @@ export default function ActionMenu({
     () => items.filter((i): i is ActionMenuItem => !!i && !i.hidden),
     [items]
   );
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
   // Re-render on viewport changes so the menu stays glued to its trigger.
   const [, bumpViewport] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isBusy) {
         onClose();
         anchorEl?.focus?.();
       }
@@ -141,7 +142,7 @@ export default function ActionMenu({
       window.removeEventListener('scroll', onReposition, true);
       window.visualViewport?.removeEventListener('resize', onReposition);
     };
-  }, [open, onClose, anchorEl]);
+  }, [open, onClose, anchorEl, isBusy]);
 
   const estimatedHeight = 10 + rows.reduce(
     (h, r) => h + (r.sectionLabel ? 24 : 0) + (r.divider ? 9 : 0) + 40,
@@ -149,33 +150,34 @@ export default function ActionMenu({
   );
 
   const closeAndReset = () => {
-    setPendingKey(null);
+    if (isBusy) return;
     onClose();
   };
 
   const handleRowClick = async (row: ActionMenuItem, key: string) => {
-    if (pendingKey !== null || row.disabled) return;
-    let result: void | Promise<unknown>;
-    try {
-      result = row.onClick();
-    } catch (err) {
-      console.error(err);
-      closeAndReset();
-      return;
-    }
-    if (result && typeof (result as Promise<unknown>).then === 'function') {
-      setPendingKey(key);
+    if (isBusy || row.disabled) return;
+    let wasAsync = false;
+    await run(key, async () => {
+      let result: void | Promise<unknown>;
       try {
-        await result;
+        result = row.onClick();
       } catch (err) {
         console.error(err);
-      } finally {
-        setPendingKey(null);
+        onClose();
+        return;
+      }
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        wasAsync = true;
+        try {
+          await result;
+        } catch (err) {
+          console.error(err);
+        }
+      } else {
         onClose();
       }
-    } else {
-      closeAndReset();
-    }
+    });
+    if (wasAsync) onClose();
   };
 
   // Can only be open after a client-side tap → `window` is always available here.

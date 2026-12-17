@@ -12,6 +12,7 @@ import {
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import CityDatalist, { PK_CITY_LIST_ID } from '@/components/common/CityDatalist';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 /**
  * Self-contained admin manager for city-based shipping zones (Checkout-B shipping engine).
@@ -22,7 +23,8 @@ export default function ShippingZonesCard({ currencySymbol = 'Rs.' }: { currency
   const { confirm } = useConfirm();
   const [zones, setZones] = useState<ShippingZone[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const saving = isPending('add');
 
   // New-zone form
   const [name, setName] = useState('');
@@ -53,50 +55,53 @@ export default function ShippingZonesCard({ currencySymbol = 'Rs.' }: { currency
     if (!name.trim()) { toast.error('Zone name is required'); return; }
     const costNum = parseFloat(cost);
     if (Number.isNaN(costNum) || costNum < 0) { toast.error('Enter a valid cost'); return; }
-    try {
-      setSaving(true);
-      const created = await createShippingZone({
-        name: name.trim(),
-        cities: parseCities(citiesText),
-        cost: costNum,
-        freeThreshold: freeThreshold.trim() ? parseFloat(freeThreshold) : null,
-        estimatedDays: estimatedDays.trim() || undefined,
-        isDefault,
-      });
-      setZones(prev => [...prev, created]);
-      setName(''); setCitiesText(''); setCost(''); setFreeThreshold(''); setEstimatedDays(''); setIsDefault(false);
-      toast.success('Shipping zone added');
-    } catch {
-      toast.error('Failed to add zone');
-    } finally {
-      setSaving(false);
-    }
+    await run('add', async () => {
+      try {
+        const created = await createShippingZone({
+          name: name.trim(),
+          cities: parseCities(citiesText),
+          cost: costNum,
+          freeThreshold: freeThreshold.trim() ? parseFloat(freeThreshold) : null,
+          estimatedDays: estimatedDays.trim() || undefined,
+          isDefault,
+        });
+        setZones(prev => [...prev, created]);
+        setName(''); setCitiesText(''); setCost(''); setFreeThreshold(''); setEstimatedDays(''); setIsDefault(false);
+        toast.success('Shipping zone added');
+      } catch {
+        toast.error('Failed to add zone');
+      }
+    });
   };
 
   const handleToggleActive = async (zone: ShippingZone) => {
-    try {
-      const updated = await updateShippingZone(zone.id, { active: !zone.active });
-      setZones(prev => prev.map(z => z.id === zone.id ? updated : z));
-    } catch {
-      toast.error('Failed to update zone');
-    }
+    await run(`toggle:${zone.id}`, async () => {
+      try {
+        const updated = await updateShippingZone(zone.id, { active: !zone.active });
+        setZones(prev => prev.map(z => z.id === zone.id ? updated : z));
+      } catch {
+        toast.error('Failed to update zone');
+      }
+    });
   };
 
   const handleDelete = async (zone: ShippingZone) => {
-    const ok = await confirm({
-      title: 'Delete Shipping Zone',
-      message: `Delete "${zone.name}"? Cities in this zone will fall back to the default zone or flat shipping cost.`,
-      variant: 'danger',
-      confirmText: 'Delete',
+    await run(`delete:${zone.id}`, async () => {
+      const ok = await confirm({
+        title: 'Delete Shipping Zone',
+        message: `Delete "${zone.name}"? Cities in this zone will fall back to the default zone or flat shipping cost.`,
+        variant: 'danger',
+        confirmText: 'Delete',
+      });
+      if (!ok) return;
+      try {
+        await deleteShippingZone(zone.id);
+        setZones(prev => prev.filter(z => z.id !== zone.id));
+        toast.success('Zone deleted');
+      } catch {
+        toast.error('Failed to delete zone');
+      }
     });
-    if (!ok) return;
-    try {
-      await deleteShippingZone(zone.id);
-      setZones(prev => prev.filter(z => z.id !== zone.id));
-      toast.success('Zone deleted');
-    } catch {
-      toast.error('Failed to delete zone');
-    }
   };
 
   return (
@@ -140,18 +145,22 @@ export default function ShippingZonesCard({ currencySymbol = 'Rs.' }: { currency
                   <button
                     type="button"
                     onClick={() => handleToggleActive(zone)}
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${zone.active ? 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400' : 'text-gray-400 hover:text-green-600'}`}
+                    disabled={isBusy}
+                    aria-busy={isPending(`toggle:${zone.id}`) || undefined}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed ${zone.active ? 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400' : 'text-gray-400 hover:text-green-600'}`}
                     title={zone.active ? 'Active (click to disable)' : 'Disabled (click to enable)'}
                   >
-                    {zone.active ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
+                    {isPending(`toggle:${zone.id}`) ? <Loader2 className="h-4 w-4 animate-spin" /> : zone.active ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(zone)}
-                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                    disabled={isBusy}
+                    aria-busy={isPending(`delete:${zone.id}`) || undefined}
+                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                     title="Delete zone"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {isPending(`delete:${zone.id}`) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
@@ -190,12 +199,13 @@ export default function ShippingZonesCard({ currencySymbol = 'Rs.' }: { currency
         </div>
         <div className="flex items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-400 cursor-pointer select-none">
-            <input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} className="h-4 w-4 rounded border-gray-300 accent-[#e94560]" />
+            <input type="checkbox" checked={isDefault} disabled={isBusy} onChange={e => setIsDefault(e.target.checked)} className="h-4 w-4 rounded border-gray-300 accent-[#e94560] disabled:opacity-50" />
             Default (catch-all) zone
           </label>
           <button
-            type="submit" disabled={saving}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:bg-gray-300 text-white text-xs font-bold transition-all cursor-pointer"
+            type="submit" disabled={isBusy}
+            aria-busy={saving || undefined}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-bold transition-all cursor-pointer active:scale-95 min-w-[108px] justify-center"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Add Zone

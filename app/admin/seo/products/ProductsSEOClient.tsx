@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { SEOPreviewModal } from '@/components/admin/SEOPreviewModal';
 import { EditSEOModal } from '@/components/admin/EditSEOModal';
 import { SEOEntityItem, SEODirectoryTable } from '../components';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function ProductsSEOClient() {
   const [products, setProducts] = useState<SEOEntityItem[]>([]);
@@ -20,8 +21,9 @@ export default function ProductsSEOClient() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'optimized' | 'pending'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [optimizingId, setOptimizingId] = useState<string | null>(null);
-  const [bulkOptimizing, setBulkOptimizing] = useState(false);
+  const { pendingKey, run } = useSingleFlightAction();
+  const optimizingId = pendingKey?.startsWith('opt:') ? pendingKey.slice(4) : null;
+  const bulkOptimizing = pendingKey === 'bulk';
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -159,53 +161,51 @@ export default function ProductsSEOClient() {
   };
 
   const handleOptimize = async (id: string) => {
-    try {
-      setOptimizingId(id);
-      const response = await fetch('/api/seo/optimize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entity_type: 'product', entity_id: id })
-      });
+    await run(`opt:${id}`, async () => {
+      try {
+        const response = await fetch('/api/seo/optimize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity_type: 'product', entity_id: id })
+        });
 
-      const resData = await response.json();
-      if (!response.ok || !resData.success) throw new Error(resData.error || 'Failed to optimize product');
+        const resData = await response.json();
+        if (!response.ok || !resData.success) throw new Error(resData.error || 'Failed to optimize product');
 
-      if (resData.skipped) {
-        toast.warning(resData.message || 'AI keys not configured');
-      } else {
-        toast.success('Product SEO copywriting generated!');
-        fetchProducts();
+        if (resData.skipped) {
+          toast.warning(resData.message || 'AI keys not configured');
+        } else {
+          toast.success('Product SEO overrides generated!');
+          fetchProducts();
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Optimization failed');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Optimization failed');
-    } finally {
-      setOptimizingId(null);
-    }
+    });
   };
 
   const handleBulkOptimize = async () => {
     if (selectedIds.length === 0) return;
-    try {
-      setBulkOptimizing(true);
-      const items = selectedIds.map(id => ({ entity_type: 'product', entity_id: id }));
+    await run('bulk', async () => {
+      try {
+        const items = selectedIds.map(id => ({ entity_type: 'product', entity_id: id }));
 
-      const response = await fetch('/api/seo/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items })
-      });
+        const response = await fetch('/api/seo/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items })
+        });
 
-      const resData = await response.json();
-      if (!response.ok) throw new Error(resData.error || 'Bulk process failed');
+        const resData = await response.json();
+        if (!response.ok) throw new Error(resData.error || 'Bulk process failed');
 
-      toast.success(`Bulk optimize finished! Success: ${resData.success}, Failed: ${resData.failed}`);
-      setSelectedIds([]);
-      fetchProducts();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Bulk optimize failed');
-    } finally {
-      setBulkOptimizing(false);
-    }
+        toast.success(`Bulk optimize finished! Success: ${resData.success}, Failed: ${resData.failed}`);
+        setSelectedIds([]);
+        fetchProducts();
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Bulk optimize failed');
+      }
+    });
   };
 
   const toggleSelectAll = () => {

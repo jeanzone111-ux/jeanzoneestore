@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
-import { Plus, Download, Upload } from '@/components/common/Icons';
+import { Plus, Download, Upload, Loader2 } from '@/components/common/Icons';
 import { Category } from '@/lib/types';
 import MediaSelectorModal from './MediaSelectorModal';
 import { CategoryCard, CategoryFormModal, useCategoryManagerState } from './category-manager';
@@ -38,6 +38,8 @@ export default function CategoryManager({ initialCategories, aiEnabled, storeUrl
     setIsMediaModalOpen,
     isAiGenerating,
     isSubmitting,
+    pendingKey,
+    isBusy,
     selectedCategoryIds,
     setSelectedCategoryIds,
     fileInputRef,
@@ -88,7 +90,8 @@ export default function CategoryManager({ initialCategories, aiEnabled, storeUrl
           <button
             type="button"
             onClick={handleExportJSON}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-4 py-2.5 bg-white dark:bg-[#1a1a30] border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer min-h-[44px]"
+            disabled={isBusy}
+            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-4 py-2.5 bg-white dark:bg-[#1a1a30] border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" />
             Export
@@ -96,10 +99,12 @@ export default function CategoryManager({ initialCategories, aiEnabled, storeUrl
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-4 py-2.5 bg-white dark:bg-[#1a1a30] border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer min-h-[44px]"
+            disabled={isBusy}
+            aria-busy={pendingKey === 'import' || undefined}
+            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-4 py-2.5 bg-white dark:bg-[#1a1a30] border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Import
+            {pendingKey === 'import' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            {pendingKey === 'import' ? 'Importing...' : 'Import'}
           </button>
           <input
             type="file"
@@ -109,8 +114,10 @@ export default function CategoryManager({ initialCategories, aiEnabled, storeUrl
             className="hidden"
           />
           <button
+            type="button"
             onClick={handleOpenNew}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white px-5 py-2.5 text-xs font-bold shadow-sm transition-all cursor-pointer min-h-[44px]"
+            disabled={isBusy}
+            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white px-5 py-2.5 text-xs font-bold shadow-sm transition-all cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="h-4 w-4" />
             <span>Add Category</span>
@@ -152,6 +159,8 @@ export default function CategoryManager({ initialCategories, aiEnabled, storeUrl
             setSelectedCategoryIds={setSelectedCategoryIds}
             onEdit={handleOpenEdit}
             onDelete={handleDelete}
+            pendingKey={pendingKey}
+            isBusy={isBusy}
           />
         ))}
       </div>

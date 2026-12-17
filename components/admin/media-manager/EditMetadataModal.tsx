@@ -5,11 +5,14 @@ import { toast } from 'sonner';
 import { X, Sparkles, Loader2 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import type { MediaItem } from './hooks/useMediaManagerData';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface EditMetadataModalProps {
   editingItem: MediaItem;
   setEditingItem: React.Dispatch<React.SetStateAction<MediaItem | null>>;
   onSave: (e: React.FormEvent) => Promise<void>;
+  saving?: boolean;
+  disabled?: boolean;
 }
 
 type GenTarget = 'alt' | 'title' | 'both';
@@ -32,8 +35,12 @@ export default function EditMetadataModal({
   editingItem,
   setEditingItem,
   onSave,
+  saving = false,
+  disabled = false,
 }: EditMetadataModalProps) {
-  const [generating, setGenerating] = useState<GenTarget | null>(null);
+  const { pendingKey, run } = useSingleFlightAction();
+  const generating = pendingKey?.startsWith('gen:') ? (pendingKey.slice(4) as GenTarget) : null;
+  const locked = disabled || saving || !!generating;
 
   const isImage = !editingItem.mime_type || editingItem.mime_type.startsWith('image/');
   const altLength = (editingItem.alt_text || '').length;
@@ -53,7 +60,7 @@ Rules:
       toast.error('No image URL available for this media item.');
       return;
     }
-    setGenerating(target);
+    await run(`gen:${target}`, async () => {
     try {
       const res = await fetch('/api/ai/vision', {
         method: 'POST',
@@ -82,20 +89,20 @@ Rules:
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Generation failed';
       toast.error(msg);
-    } finally {
-      setGenerating(null);
     }
+    });
   };
 
   return (
-    <Modal open onClose={() => setEditingItem(null)} showClose={false} size="sm" variant="sheet" className="max-h-[92dvh] sm:max-h-[90vh] flex flex-col">
+    <Modal open onClose={() => { if (!locked) setEditingItem(null); }} showClose={false} size="sm" variant="sheet" className="max-h-[92dvh] sm:max-h-[90vh] flex flex-col">
       <div className="flex justify-between items-center p-4 border-b border-gray-100 dark:border-gray-800">
           <h3 className="font-bold text-gray-900 dark:text-white">Edit Image Metadata</h3>
           <button
             type="button"
             onClick={() => setEditingItem(null)}
+            disabled={locked}
             aria-label="Close"
-            className="p-1 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+            className="p-1 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-5 h-5" />
           </button>
@@ -105,7 +112,7 @@ Rules:
             <button
               type="button"
               onClick={() => handleGenerate('both')}
-              disabled={!!generating}
+              disabled={!!generating || disabled}
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gray-950 hover:bg-black dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100 disabled:opacity-60 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs min-h-[44px] active:scale-[0.99]"
             >
               {generating === 'both' ? (
@@ -124,7 +131,7 @@ Rules:
                 <button
                   type="button"
                   onClick={() => handleGenerate('alt')}
-                  disabled={!!generating}
+                  disabled={!!generating || disabled}
                   className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-700 hover:text-black dark:text-gray-300 dark:hover:text-white bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 px-2.5 py-1 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer min-h-[36px]"
                 >
                   {generating === 'alt' ? <Loader2 className="w-3 h-3 animate-spin text-gray-500" /> : <Sparkles className="w-3 h-3 text-amber-500" />}
@@ -152,7 +159,7 @@ Rules:
                 <button
                   type="button"
                   onClick={() => handleGenerate('title')}
-                  disabled={!!generating}
+                  disabled={!!generating || disabled}
                   className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-700 hover:text-black dark:text-gray-300 dark:hover:text-white bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 px-2.5 py-1 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer min-h-[36px]"
                 >
                   {generating === 'title' ? <Loader2 className="w-3 h-3 animate-spin text-gray-500" /> : <Sparkles className="w-3 h-3 text-amber-500" />}
@@ -174,15 +181,19 @@ Rules:
             <button
               type="button"
               onClick={() => setEditingItem(null)}
-              className="flex-1 sm:flex-initial px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-semibold text-xs cursor-pointer min-h-[44px] sm:min-h-[38px] transition-colors flex items-center justify-center"
+              disabled={locked}
+              className="flex-1 sm:flex-initial px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-semibold text-xs cursor-pointer min-h-[44px] sm:min-h-[38px] transition-colors flex items-center justify-center active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-initial px-5 py-2 text-white rounded-xl font-bold text-xs bg-gray-950 hover:bg-black dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100 transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] sm:min-h-[38px] shadow-xs active:scale-95"
+              disabled={disabled || !!generating}
+              aria-busy={saving || undefined}
+              className="flex-1 sm:flex-initial px-5 py-2 text-white rounded-xl font-bold text-xs bg-gray-950 hover:bg-black dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100 transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] sm:min-h-[38px] shadow-xs active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Save Details
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {saving ? 'Saving...' : 'Save Details'}
             </button>
           </div>
         </form>

@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ChevronLeft, Edit, Eye, Check, X, Mail, RotateCcw } from '@/components/common/Icons';
+import { ChevronLeft, Edit, Eye, Check, X, Mail, RotateCcw, Loader2 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface EmailTemplate {
   id: string;
@@ -31,7 +33,8 @@ export default function EmailTemplatesPage() {
   const [previewTemplate, setPreviewTemplate] = useState<EmailTemplate | null>(null);
   const [previewContent, setPreviewContent] = useState<{ subject: string; html: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [sendingTest, setSendingTest] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const sendingTest = isPending('send-test');
 
   useEffect(() => {
     fetchTemplates();
@@ -55,127 +58,134 @@ export default function EmailTemplatesPage() {
   };
 
   const handleToggleEnable = async (type: string, currentStatus: boolean) => {
-    // Optimistic UI update
-    const prevTemplates = { ...templates };
-    const updated = { ...templates };
-    for (const cat in updated) {
-      updated[cat] = updated[cat].map(t => 
-        (t.email_type === type || t.emailType === type) ? { ...t, enabled: !currentStatus } : t
-      );
-    }
-    setTemplates(updated);
-
-    try {
-      const res = await fetch(`/api/email-templates/${type}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !currentStatus })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        // Rollback
-        setTemplates(prevTemplates);
-        toast.error(data.error || 'Failed to update status');
-      } else {
-        toast.success(`Template ${!currentStatus ? 'enabled' : 'disabled'} successfully`);
+    await run(`toggle:${type}`, async () => {
+      // Optimistic UI update
+      const prevTemplates = { ...templates };
+      const updated = { ...templates };
+      for (const cat in updated) {
+        updated[cat] = updated[cat].map(t =>
+          (t.email_type === type || t.emailType === type) ? { ...t, enabled: !currentStatus } : t
+        );
       }
-    } catch (err: unknown) {
-      setTemplates(prevTemplates);
-      toast.error(err instanceof Error ? err.message : 'Failed to update status');
-    }
+      setTemplates(updated);
+
+      try {
+        const res = await fetch(`/api/email-templates/${type}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !currentStatus })
+        });
+        const data = await res.json();
+        if (!data.success) {
+          // Rollback
+          setTemplates(prevTemplates);
+          toast.error(data.error || 'Failed to update status');
+        } else {
+          toast.success(`Template ${!currentStatus ? 'enabled' : 'disabled'} successfully`);
+        }
+      } catch (err: unknown) {
+        setTemplates(prevTemplates);
+        toast.error(err instanceof Error ? err.message : 'Failed to update status');
+      }
+    });
   };
 
   const handleBulkToggleCategory = async (category: string, enable: boolean) => {
     const list = templates[category] || [];
     if (list.length === 0) return;
+    await run(`bulk-toggle:${category}:${enable}`, async () => {
+      // Optimistic UI update
+      const prevTemplates = { ...templates };
+      const updated = {
+        ...templates,
+        [category]: list.map(t => ({ ...t, enabled: enable }))
+      };
+      setTemplates(updated);
 
-    // Optimistic UI update
-    const prevTemplates = { ...templates };
-    const updated = {
-      ...templates,
-      [category]: list.map(t => ({ ...t, enabled: enable }))
-    };
-    setTemplates(updated);
-
-    try {
-      const promises = list.map(t => {
-        const type = t.email_type || t.emailType;
-        if (!type) return Promise.resolve();
-        return fetch(`/api/email-templates/${type}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: enable })
+      try {
+        const promises = list.map(t => {
+          const type = t.email_type || t.emailType;
+          if (!type) return Promise.resolve();
+          return fetch(`/api/email-templates/${type}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: enable })
+          });
         });
-      });
-      await Promise.all(promises);
-      toast.success(`All ${category === 'customer' ? 'Customer' : 'Admin'} templates ${enable ? 'enabled' : 'disabled'}`);
-    } catch (err: unknown) {
-      setTemplates(prevTemplates);
-      toast.error('Failed to update templates');
-    }
+        await Promise.all(promises);
+        toast.success(`All ${category === 'customer' ? 'Customer' : 'Admin'} templates ${enable ? 'enabled' : 'disabled'}`);
+      } catch (err: unknown) {
+        setTemplates(prevTemplates);
+        toast.error('Failed to update templates');
+      }
+    });
   };
 
   const handleResetSingleTemplate = async (type: string, label: string) => {
-    const confirmed = await confirm({
-      title: `Reset ${label}?`,
-      message: 'This will discard your custom HTML template and restore the built-in theme-linked default layout and subject. Continue?',
-      variant: 'warning',
-      confirmText: 'Reset to Default'
-    });
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch(`/api/email-templates/${type}?action=reset`, {
-        method: 'POST'
+    await run(`reset:${type}`, async () => {
+      const confirmed = await confirm({
+        title: `Reset ${label}?`,
+        message: 'This will discard your custom HTML template and restore the built-in theme-linked default layout and subject. Continue?',
+        variant: 'warning',
+        confirmText: 'Reset to Default'
       });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(`${label} reset to default successfully`);
-        setTemplates(prev => {
-          const updated = { ...prev };
-          for (const cat in updated) {
-            updated[cat] = updated[cat].map(t =>
-              (t.email_type === type || t.emailType === type)
-                ? { ...t, custom_html: undefined, customHtml: undefined, subject: data.template?.subject || t.subject }
-                : t
-            );
-          }
-          return updated;
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/email-templates/${type}?action=reset`, {
+          method: 'POST'
         });
-      } else {
-        toast.error(data.error || 'Failed to reset template');
+        const data = await res.json();
+        if (data.success) {
+          toast.success(`${label} reset to default successfully`);
+          setTemplates(prev => {
+            const updated = { ...prev };
+            for (const cat in updated) {
+              updated[cat] = updated[cat].map(t =>
+                (t.email_type === type || t.emailType === type)
+                  ? { ...t, custom_html: undefined, customHtml: undefined, subject: data.template?.subject || t.subject }
+                  : t
+              );
+            }
+            return updated;
+          });
+        } else {
+          toast.error(data.error || 'Failed to reset template');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Error resetting template');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error resetting template');
-    }
+    });
   };
 
   const handleResetCategoryToDefault = async (category: string) => {
-    const catLabel = category === 'customer' ? 'Customer Templates' : 'Admin Alerts';
-    const confirmed = await confirm({
-      title: `Reset All ${catLabel}?`,
-      message: `This will reset all ${catLabel} back to their built-in default layouts and subjects. Continue?`,
-      variant: 'warning',
-      confirmText: 'Reset All'
-    });
-    if (!confirmed) return;
-
-    try {
-      const res = await fetch('/api/email-templates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset-all', category })
+    await run(`reset-cat:${category}`, async () => {
+      const catLabel = category === 'customer' ? 'Customer Templates' : 'Admin Alerts';
+      const confirmed = await confirm({
+        title: `Reset All ${catLabel}?`,
+        message: `This will reset all ${catLabel} back to their built-in default layouts and subjects. Continue?`,
+        variant: 'warning',
+        confirmText: 'Reset All'
       });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || `All ${catLabel} reset to default`);
-        await fetchTemplates();
-      } else {
-        toast.error(data.error || 'Failed to reset templates');
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch('/api/email-templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset-all', category })
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(data.message || `All ${catLabel} reset to default`);
+          await fetchTemplates();
+        } else {
+          toast.error(data.error || 'Failed to reset templates');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Error resetting templates');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error resetting templates');
-    }
+    });
   };
 
   const handleOpenPreview = async (template: EmailTemplate) => {
@@ -184,29 +194,31 @@ export default function EmailTemplatesPage() {
       toast.error('Invalid template type');
       return;
     }
-    setPreviewTemplate(template);
-    setPreviewContent(null);
-    setPreviewLoading(true);
-    try {
-      const isCustom = Boolean(template.custom_html || template.customHtml);
-      const res = await fetch(`/api/email-templates/${type}/preview`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isDefaultMode: !isCustom })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setPreviewContent({ subject: data.subject, html: data.html });
-      } else {
-        toast.error(data.error || 'Failed to generate preview');
+    await run(`preview:${type}`, async () => {
+      setPreviewTemplate(template);
+      setPreviewContent(null);
+      setPreviewLoading(true);
+      try {
+        const isCustom = Boolean(template.custom_html || template.customHtml);
+        const res = await fetch(`/api/email-templates/${type}/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isDefaultMode: !isCustom })
+        });
+        const data = await res.json();
+        if (data.success) {
+          setPreviewContent({ subject: data.subject, html: data.html });
+        } else {
+          toast.error(data.error || 'Failed to generate preview');
+          setPreviewTemplate(null);
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to generate preview');
         setPreviewTemplate(null);
+      } finally {
+        setPreviewLoading(false);
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to generate preview');
-      setPreviewTemplate(null);
-    } finally {
-      setPreviewLoading(false);
-    }
+    });
   };
 
   const handleSendTest = async () => {
@@ -216,22 +228,21 @@ export default function EmailTemplatesPage() {
       toast.error('Invalid template type');
       return;
     }
-    try {
-      setSendingTest(true);
-      const res = await fetch(`/api/email-templates/${type}/send-test`, {
-        method: 'POST',
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || 'Test email dispatched successfully!');
-      } else {
-        toast.error(data.error || 'Failed to send test email');
+    await run('send-test', async () => {
+      try {
+        const res = await fetch(`/api/email-templates/${type}/send-test`, {
+          method: 'POST',
+        });
+        const data = await res.json();
+        if (data.success) {
+          toast.success(data.message || 'Test email dispatched successfully!');
+        } else {
+          toast.error(data.error || 'Failed to send test email');
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to send test email');
       }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send test email');
-    } finally {
-      setSendingTest(false);
-    }
+    });
   };
 
   if (loading) {
@@ -318,24 +329,35 @@ export default function EmailTemplatesPage() {
               </div>
               <div className="flex items-center gap-3">
                 <button
+                  type="button"
                   onClick={() => handleBulkToggleCategory(category, true)}
-                  className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={isPending(`bulk-toggle:${category}:true`) || undefined}
+                  className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer inline-flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {isPending(`bulk-toggle:${category}:true`) && <Loader2 className="h-3 w-3 animate-spin" />}
                   Enable All
                 </button>
                 <span className="text-gray-300 dark:text-gray-700">|</span>
                 <button
+                  type="button"
                   onClick={() => handleBulkToggleCategory(category, false)}
-                  className="text-xs font-semibold text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  disabled={isBusy}
+                  aria-busy={isPending(`bulk-toggle:${category}:false`) || undefined}
+                  className="text-xs font-semibold text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:underline cursor-pointer inline-flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {isPending(`bulk-toggle:${category}:false`) && <Loader2 className="h-3 w-3 animate-spin" />}
                   Disable All
                 </button>
                 <span className="text-gray-300 dark:text-gray-700">|</span>
                 <button
+                  type="button"
                   onClick={() => handleResetCategoryToDefault(category)}
-                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white hover:underline cursor-pointer flex items-center gap-1"
+                  disabled={isBusy}
+                  aria-busy={isPending(`reset-cat:${category}`) || undefined}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white hover:underline cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  {isPending(`reset-cat:${category}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
                   Reset All
                 </button>
               </div>
@@ -369,39 +391,42 @@ export default function EmailTemplatesPage() {
 
                     <div className="flex items-center gap-4 self-end sm:self-center">
                       {/* Toggle Switch */}
-                      <button
-                        onClick={() => handleToggleEnable(type, template.enabled)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          template.enabled ? 'bg-[#10b981]' : 'bg-gray-200 dark:bg-gray-800'
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            template.enabled ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
+                      <ToggleSwitch
+                        checked={template.enabled}
+                        onChange={() => handleToggleEnable(type, template.enabled)}
+                        isLoading={isPending(`toggle:${type}`)}
+                        disabled={isBusy}
+                        ariaLabel={template.enabled ? `${template.label} enabled` : `${template.label} disabled`}
+                        activeClassName="bg-[#10b981]"
+                      />
 
                       <div className="flex gap-2">
                         {isCustom && (
                           <button
+                            type="button"
                             onClick={() => handleResetSingleTemplate(type, template.label)}
-                            className="flex items-center justify-center p-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-all cursor-pointer"
+                            disabled={isBusy}
+                            aria-busy={isPending(`reset:${type}`) || undefined}
+                            className="flex items-center justify-center p-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Reset to default theme-linked template"
                           >
-                            <RotateCcw className="h-4 w-4" />
+                            {isPending(`reset:${type}`) ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => handleOpenPreview(template)}
-                          className="flex items-center justify-center p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 transition-all cursor-pointer"
+                          disabled={isBusy}
+                          aria-busy={isPending(`preview:${type}`) || undefined}
+                          className="flex items-center justify-center p-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 transition-all cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Preview template"
                         >
-                          <Eye className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                          {isPending(`preview:${type}`) ? <Loader2 className="h-4 w-4 animate-spin text-gray-600 dark:text-gray-400" /> : <Eye className="h-4 w-4 text-gray-600 dark:text-gray-400" />}
                         </button>
                         <a
                           href={`/admin/settings/email/templates/${type}`}
-                          className="flex items-center justify-center p-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 transition-all cursor-pointer"
+                          aria-disabled={isBusy}
+                          className={`flex items-center justify-center p-2 rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 transition-all cursor-pointer active:scale-90 ${isBusy ? 'pointer-events-none opacity-50' : ''}`}
                           title="Edit template"
                         >
                           <Edit className="h-4 w-4" />
@@ -440,10 +465,12 @@ export default function EmailTemplatesPage() {
                   </p>
                 )}
               </div>
-              <button 
+              <button
+                type="button"
                 onClick={() => setPreviewTemplate(null)}
+                disabled={sendingTest}
                 aria-label="Close preview"
-                className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-500 dark:text-gray-400 transition-colors cursor-pointer"
+                className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-500 dark:text-gray-400 transition-colors cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -472,16 +499,20 @@ export default function EmailTemplatesPage() {
             {/* Modal Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#111122] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
               <button
+                type="button"
                 onClick={handleSendTest}
-                disabled={sendingTest || !previewContent}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-gray-250 dark:border-gray-850 bg-white dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-5 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                disabled={sendingTest || isBusy || !previewContent}
+                aria-busy={sendingTest || undefined}
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-gray-250 dark:border-gray-850 bg-white dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 px-5 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
               >
-                <Mail className="h-3.5 w-3.5" />
+                {sendingTest ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
                 <span>{sendingTest ? 'Sending Test...' : 'Send Test to My Email'}</span>
               </button>
               <button
+                type="button"
                 onClick={() => setPreviewTemplate(null)}
-                className="flex-1 sm:flex-initial flex items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-6 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all cursor-pointer"
+                disabled={sendingTest}
+                className="flex-1 sm:flex-initial flex items-center justify-center rounded-xl bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 px-6 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Close Preview
               </button>

@@ -8,6 +8,7 @@ import { VariantTableRow } from './VariantTableRow';
 import { VariantMobileCard } from './VariantMobileCard';
 import { VariantAxisCard, VariantAxis, AxisValue } from './VariantAxisCard';
 import type { ConfirmOptions } from '@/components/admin/shared/AdminConfirmProvider';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export type { AxisValue, VariantAxis };
 
@@ -102,6 +103,8 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
     handleBulkUpdateActive,
     confirm,
   } = props;
+
+  const { isBusy, run } = useSingleFlightAction();
 
   return (
     <div className="bg-white dark:bg-[#16162a] p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs space-y-3.5 text-gray-900 dark:text-white transition-colors">
@@ -242,16 +245,19 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                 {variants.length > 0 && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      const confirmed = await confirm({
-                        title: 'Clear Variants',
-                        message: 'Clear all variants?',
-                        variant: 'danger',
-                        confirmText: 'Clear All'
+                    disabled={isBusy}
+                    onClick={() => {
+                      void run('clear-variants', async () => {
+                        const confirmed = await confirm({
+                          title: 'Clear Variants',
+                          message: 'Clear all variants?',
+                          variant: 'danger',
+                          confirmText: 'Clear All'
+                        });
+                        if (confirmed) { setVariants([]); setSelectedVariantIndices([]); }
                       });
-                      if (confirmed) { setVariants([]); setSelectedVariantIndices([]); }
                     }}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-200 text-red-500 text-xs font-bold cursor-pointer hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-200 text-red-500 text-xs font-bold cursor-pointer hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Clear All

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Globe, TrendingUp, ShoppingBag, MapPin, Download } from '@/components/common/Icons';
+import { Globe, TrendingUp, ShoppingBag, MapPin, Download, Loader2 } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { KNOWN_CITIES } from '@/lib/traffic/cities';
 import dynamic from 'next/dynamic';
@@ -202,7 +202,7 @@ export default function TrafficPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => exportCSV(data)}
-            disabled={!data}
+            disabled={!data || loading}
             className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-[#16162a] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
             title="Export CSV"
           >
@@ -212,13 +212,16 @@ export default function TrafficPage() {
           {ranges.map(r => (
             <button
               key={r.key}
-              onClick={() => { setRange(r.key); setLoading(true); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              onClick={() => { if (loading) return; setRange(r.key); setLoading(true); }}
+              disabled={loading}
+              aria-busy={(loading && range === r.key) || undefined}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                 range === r.key
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'bg-white dark:bg-[#16162a] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800'
               }`}
             >
+              {loading && range === r.key && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {r.label}
             </button>
           ))}
@@ -228,7 +231,9 @@ export default function TrafficPage() {
               value={customStart}
               min={floorIso}
               max={customEnd || todayIso}
+              disabled={loading}
               onChange={(e) => {
+                if (loading) return;
                 setCustomStart(e.target.value);
                 if (customEnd) { setRange('custom'); setLoading(true); }
               }}
@@ -241,7 +246,9 @@ export default function TrafficPage() {
               value={customEnd}
               min={customStart || floorIso}
               max={todayIso}
+              disabled={loading}
               onChange={(e) => {
+                if (loading) return;
                 setCustomEnd(e.target.value);
                 if (customStart) { setRange('custom'); setLoading(true); }
               }}

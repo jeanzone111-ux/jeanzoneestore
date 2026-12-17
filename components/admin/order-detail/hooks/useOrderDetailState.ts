@@ -7,6 +7,7 @@ import { Order, Product } from '@/lib/types';
 import { useOrderCustomerEditing } from './useOrderCustomerEditing';
 import { useOrderActions } from './useOrderActions';
 import { extractPaymentMethodFromNotes, isPrepaidPaymentMethod } from '@/lib/utils/paymentMethodLabel';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 /** Hard ceiling for the "loading next order" state (see watchdog below). */
 const NAV_WATCHDOG_MS = 10_000;
@@ -17,7 +18,8 @@ export function useOrderDetailState(initialOrder: Order) {
   const router = useRouter();
 
   const [order, setOrder] = useState<Order>(initialOrder);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const isUpdating = isBusy;
   const [isNavigatingOrder, setIsNavigatingOrder] = useState(false);
   const [navDirection, setNavDirection] = useState<'prev' | 'next' | null>(null);
   const navReqIdRef = useRef(0);
@@ -462,13 +464,15 @@ export function useOrderDetailState(initialOrder: Order) {
     }
   }, [isEditingOrder, allProducts.length]);
 
-  const customerEditing = useOrderCustomerEditing(order, setOrder, setIsUpdating);
-  const actions = useOrderActions(order, setOrder, setIsUpdating);
+  const customerEditing = useOrderCustomerEditing(order, setOrder, run);
+  const actions = useOrderActions(order, setOrder, run);
 
   return {
     router,
     order, setOrder,
     isUpdating,
+    pendingKey,
+    isPending,
     isNavigatingOrder,
     navDirection,
     isDropdownOpen, setIsDropdownOpen,

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { X, Save, Loader2 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import type { SEOMetaData } from '@/app/admin/seo/components/types';
 
 interface EditSEOModalProps {
@@ -16,7 +17,7 @@ interface EditSEOModalProps {
 }
 
 export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData }: EditSEOModalProps) {
-  const [loading, setLoading] = useState(false);
+  const { isBusy: loading, run } = useSingleFlightAction();
   const [form, setForm] = useState({
     seo_title: seoData?.seo_title || '',
     meta_description: seoData?.meta_description || '',
@@ -40,8 +41,8 @@ export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData 
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    await run('seo-save', async () => {
     try {
-      setLoading(true);
       const supabase = createClient();
 
       const { error } = await supabase
@@ -103,15 +104,14 @@ export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData 
     } catch (err: unknown) {
       console.error('[Edit SEO Modal] Save failed:', err);
       toast.error(err instanceof Error ? err.message : 'Failed to save overrides');
-    } finally {
-      setLoading(false);
     }
+    });
   };
 
   return (
     <Modal
       open={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!loading) onClose(); }}
       variant="sheet"
       size="md"
       showClose={false}
@@ -129,8 +129,9 @@ export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData 
           <button 
             type="button"
             onClick={onClose} 
+            disabled={loading}
             aria-label="Close"
-            className="p-1 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2"
+            className="p-1 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-5 h-5" />
           </button>
@@ -318,21 +319,23 @@ export function EditSEOModal({ isOpen, onClose, entity_type, entity_id, seoData 
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-semibold text-sm cursor-pointer min-h-[44px]"
+              disabled={loading}
+              className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-semibold text-sm cursor-pointer min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex items-center justify-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm text-sm cursor-pointer min-h-[44px] active:scale-95"
+              aria-busy={loading || undefined}
+              className="flex items-center justify-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm text-sm cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Save className="w-4 h-4" />
               )}
-              <span>Save Changes</span>
+              <span>{loading ? 'Saving...' : 'Save Changes'}</span>
             </button>
           </div>
         </form>

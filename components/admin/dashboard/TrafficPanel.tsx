@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { Globe, ChevronRight } from '@/components/common/Icons';
+import { Globe, ChevronRight, Loader2 } from '@/components/common/Icons';
 import TrafficGlobe from './TrafficGlobe';
 import { KNOWN_CITIES } from '@/lib/traffic/cities';
 
@@ -140,7 +140,7 @@ export default function TrafficPanel() {
 
   const topCountry = data?.countries?.[0];
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs p-5">
         <div className="animate-pulse space-y-4">
@@ -182,13 +182,16 @@ export default function TrafficPanel() {
               <button
                 key={r}
                 type="button"
-                onClick={() => { setRange(r); setLoading(true); }}
-                className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer ${
+                onClick={() => { if (loading) return; setRange(r); setLoading(true); }}
+                disabled={loading}
+                aria-busy={(loading && range === r) || undefined}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                   range === r
                     ? 'bg-white dark:bg-[#16162a] text-gray-900 dark:text-white shadow-xs'
                     : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
+                {loading && range === r && <Loader2 className="h-3 w-3 animate-spin" />}
                 {r}
               </button>
             ))}

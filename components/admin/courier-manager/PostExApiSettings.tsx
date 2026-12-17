@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Loader2, RefreshCw, Check } from '@/components/common/Icons';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface PostExApiSettingsProps {
   enabled: boolean;
@@ -11,6 +12,7 @@ interface PostExApiSettingsProps {
   testing: boolean;
   testResult: { ok: boolean; message: string } | null;
   onTestLoad: () => void;
+  busy?: boolean;
 }
 
 export default function PostExApiSettings({
@@ -23,6 +25,7 @@ export default function PostExApiSettings({
   testing,
   testResult,
   onTestLoad,
+  busy = false,
 }: PostExApiSettingsProps) {
   const [showToken, setShowToken] = useState(false);
 
@@ -30,18 +33,18 @@ export default function PostExApiSettings({
     <div className="p-4 sm:p-6 space-y-6">
       {/* Enable Toggle */}
       <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-        <label className="flex items-center gap-3 cursor-pointer select-none">
-          <input
-            type="checkbox"
+        <div className="flex items-center gap-3 select-none">
+          <ToggleSwitch
             checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            onChange={() => setEnabled(!enabled)}
+            disabled={busy}
+            ariaLabel="Enable PostEx Courier Integration"
           />
           <div>
             <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">Enable PostEx Courier Integration</span>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Toggle to activate automated dispatch via PostEx</p>
           </div>
-        </label>
+        </div>
       </div>
 
       {/* Token Validation Deck */}
@@ -67,8 +70,9 @@ export default function PostExApiSettings({
           <button
             type="button"
             onClick={onTestLoad}
-            disabled={testing || !apiToken}
-            className="px-5 py-3 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer"
+            disabled={busy || !apiToken}
+            aria-busy={testing || undefined}
+            className="px-5 py-3 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer active:scale-95"
           >
             {testing ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Testing...</>

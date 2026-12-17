@@ -2,7 +2,7 @@
 
 import React, { RefObject } from 'react';
 import {
-  Trash2, Tag, Palette, Ruler, Package, ChevronDown, Edit2, Download, Upload
+  Trash2, Tag, Palette, Ruler, Package, ChevronDown, Edit2, Download, Upload, Loader2
 } from '@/components/common/Icons';
 import { VariantPreset } from '@/lib/types';
 import { getSwatchStyle } from '@/lib/utils/swatch';
@@ -22,6 +22,8 @@ interface SavedPresetsCardProps {
   handleImportJSON: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onEditPreset: (preset: VariantPreset) => void;
   onDeletePreset: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function SavedPresetsCard({
@@ -36,7 +38,10 @@ export default function SavedPresetsCard({
   handleImportJSON,
   onEditPreset,
   onDeletePreset,
+  pendingKey = null,
+  isBusy = false,
 }: SavedPresetsCardProps) {
+  const isImporting = pendingKey === 'import';
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 p-6 shadow-sm space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
@@ -69,7 +74,8 @@ export default function SavedPresetsCard({
           <button
             type="button"
             onClick={handleExportJSON}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer"
+            disabled={isBusy}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" />
             Export JSON
@@ -77,10 +83,12 @@ export default function SavedPresetsCard({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer"
+            disabled={isBusy}
+            aria-busy={isImporting || undefined}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-transparent border border-gray-200 dark:border-gray-800 hover:border-gray-350 dark:hover:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-bold uppercase rounded-xl transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Import JSON
+            {isImporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            {isImporting ? 'Importing...' : 'Import JSON'}
           </button>
           <input
             type="file"
@@ -109,7 +117,7 @@ export default function SavedPresetsCard({
               <div key={preset.id} className="border border-gray-100 dark:border-gray-800 rounded-xl overflow-hidden">
                 <div
                   className="flex items-center gap-3 p-3.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-[#0f0f1b] transition-colors"
-                  onClick={() => setExpandedId(isExpanded ? null : preset.id)}
+                  onClick={() => { if (!isBusy) setExpandedId(isExpanded ? null : preset.id); }}
                 >
                   <input
                     type="checkbox"
@@ -136,22 +144,29 @@ export default function SavedPresetsCard({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={e => {
                         e.stopPropagation();
                         onEditPreset(preset);
                       }}
-                      className="p-1.5 text-blue-400 hover:text-blue-600 cursor-pointer"
+                      className="p-1.5 text-blue-400 hover:text-blue-600 cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       title="Edit preset"
                     >
                       <Edit2 className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
+                      disabled={isBusy}
+                      aria-busy={pendingKey === `delete:${preset.id}` || undefined}
                       onClick={e => { e.stopPropagation(); onDeletePreset(preset.id); }}
-                      className="p-1.5 text-red-400 hover:text-red-600 cursor-pointer"
+                      className="p-1.5 text-red-400 hover:text-red-600 cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
                       title="Delete preset"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {pendingKey === `delete:${preset.id}` ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </button>
                     <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>

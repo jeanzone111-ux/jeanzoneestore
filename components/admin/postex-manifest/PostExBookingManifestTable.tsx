@@ -9,12 +9,13 @@ import { EditableRow, PostExBookingManifestTableProps } from './types';
 import PostExRowDetailsModal from './PostExRowDetailsModal';
 import { PostExDesktopTable } from './PostExDesktopTable';
 import { PostExMobileCards } from './PostExMobileCards';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export default function PostExBookingManifestTable({ orders, settings, onGoBack }: PostExBookingManifestTableProps) {
   const router = useRouter();
   const { cities, loading: citiesLoading } = usePostExCityFetcher(settings);
   const [rows, setRows] = useState<Record<string, EditableRow>>({});
-  const [uploading, setUploading] = useState(false);
+  const { isBusy: uploading, run } = useSingleFlightAction();
   const [results, setResults] = useState<Record<string, { success: boolean; tracking?: string; error?: string }>>({});
   const [selectAll, setSelectAll] = useState(true);
   const [detailRowId, setDetailRowId] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
     const selected = Object.entries(rows).filter(([, r]) => r.selected);
     if (selected.length === 0) return;
 
-    setUploading(true);
+    await run('postex-upload', async () => {
     const cns: string[] = [];
     for (const [id, row] of selected) {
       try {
@@ -111,7 +112,6 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
         }));
       }
     }
-    setUploading(false);
 
     if (settings.postex_auto_download_label && cns.length > 0) {
       window.open(`/api/courier/postex/labels?cns=${cns.join(',')}`, '_blank');
@@ -122,6 +122,7 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
         onGoBack();
       }, 1000);
     }
+    });
   };
 
   const activeDetail = detailRowId ? rows[detailRowId] : null;
@@ -147,8 +148,10 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
             </div>
           </div>
           <button
+            type="button"
             onClick={onGoBack}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+            disabled={uploading}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             title={orders.length === 1 ? `Return to order ${orders[0].orderNumber}` : "Go back"}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
@@ -211,9 +214,11 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
           <div className="flex items-center gap-3">
             {!allDone ? (
               <button
+                type="button"
                 onClick={handleUpload}
                 disabled={uploading || Object.values(rows).filter(r => r.selected).length === 0}
-                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto"
+                aria-busy={uploading || undefined}
+                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto"
               >
                 {uploading ? (
                   <><Loader2 className="h-4 w-4 animate-spin" /> Uploading Bookings...</>
@@ -225,15 +230,18 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
               <button
                 type="button"
                 onClick={onGoBack}
-                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-all shadow-md cursor-pointer w-full sm:w-auto"
+                disabled={uploading}
+                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-all shadow-md cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto"
               >
                 <Check className="h-4 w-4 stroke-[3]" />
                 <span>{orders.length === 1 ? `Return to Order ${orders[0].orderNumber}` : 'Return to Orders'}</span>
               </button>
             )}
             <button
+              type="button"
               onClick={onGoBack}
-              className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              disabled={uploading}
+              className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{orders.length === 1 ? `Back to Order ${orders[0].orderNumber}` : 'Go Back'}</span>

@@ -15,6 +15,7 @@ import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
 import ReviewDetailSheet from '@/components/admin/ReviewDetailSheet';
 import PostReviewModal from '@/components/admin/PostReviewModal';
 import ReviewImageZoomModal from '@/components/store/ReviewImageZoomModal';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 import {
   ReviewWithProduct,
@@ -33,6 +34,7 @@ function AdminReviewsPageInner() {
   const [showPostModal, setShowPostModal] = useState(false);
   const [editProof, setEditProof] = useState<SocialProof | null>(null);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const { pendingKey, isBusy, run } = useSingleFlightAction();
 
   const allReviewPhotos = reviews.flatMap(review => {
     const list = Array.isArray(review.images) && review.images.length > 0 
@@ -76,62 +78,70 @@ function AdminReviewsPageInner() {
   useAdminPullRefresh(() => loadData(true));
 
   const handleToggleApprove = async (id: string, currentApproved: boolean) => {
-    try {
-      await approveReview(id, !currentApproved);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, approved: !currentApproved } : r))
-      );
-      toast.success(currentApproved ? 'Review unapproved' : 'Review approved');
-    } catch {
-      toast.error('Failed to update review status');
-    }
+    await run(`approve:${id}`, async () => {
+      try {
+        await approveReview(id, !currentApproved);
+        setReviews((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, approved: !currentApproved } : r))
+        );
+        toast.success(currentApproved ? 'Review unapproved' : 'Review approved');
+      } catch {
+        toast.error('Failed to update review status');
+      }
+    });
   };
 
   const handleToggleHide = async (id: string, currentHidden: boolean) => {
-    try {
-      await hideShowReview(id, !currentHidden);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, hidden: !currentHidden } : r))
-      );
-      toast.success(currentHidden ? 'Review is now visible' : 'Review hidden');
-    } catch {
-      toast.error('Failed to update visibility');
-    }
+    await run(`hide:${id}`, async () => {
+      try {
+        await hideShowReview(id, !currentHidden);
+        setReviews((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, hidden: !currentHidden } : r))
+        );
+        toast.success(currentHidden ? 'Review is now visible' : 'Review hidden');
+      } catch {
+        toast.error('Failed to update visibility');
+      }
+    });
   };
 
   const handleDelete = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Move Review to Trash',
-      message: 'Are you sure you want to move this review to Trash? It can be restored later from the Trash Bin.',
-      variant: 'danger',
-      confirmText: 'Move to Trash'
-    });
-    if (!confirmed) return;
+    await run(`delete:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move Review to Trash',
+        message: 'Are you sure you want to move this review to Trash? It can be restored later from the Trash Bin.',
+        variant: 'danger',
+        confirmText: 'Move to Trash'
+      });
+      if (!confirmed) return;
 
-    try {
-      await deleteReview(id);
-      setReviews((prev) => prev.filter((r) => r.id !== id));
-      toast.success('Review moved to Trash');
-    } catch {
-      toast.error('Failed to delete review');
-    }
+      try {
+        await deleteReview(id);
+        setReviews((prev) => prev.filter((r) => r.id !== id));
+        toast.success('Review moved to Trash');
+      } catch {
+        toast.error('Failed to delete review');
+      }
+    });
   };
 
   const handleDeleteProof = async (id: string) => {
-    const confirmed = await confirm({
-      title: 'Delete Social Proof',
-      message: 'Delete this social proof entry?',
-      variant: 'danger',
-      confirmText: 'Delete'
+    await run(`delete-proof:${id}`, async () => {
+      const confirmed = await confirm({
+        title: 'Delete Social Proof',
+        message: 'Delete this social proof entry?',
+        variant: 'danger',
+        confirmText: 'Delete'
+      });
+      if (!confirmed) return;
+      try {
+        await deleteSocialProof(id);
+        setSocialProofs((prev) => prev.filter((p) => p.id !== id));
+        toast.success('Custom post deleted');
+      } catch {
+        toast.error('Failed to delete custom post');
+      }
     });
-    if (!confirmed) return;
-    try {
-      await deleteSocialProof(id);
-      setSocialProofs((prev) => prev.filter((p) => p.id !== id));
-      toast.success('Custom post deleted');
-    } catch {
-      toast.error('Failed to delete custom post');
-    }
   };
 
   const handleOpenReview = (review: ReviewWithProduct) => {
@@ -139,32 +149,34 @@ function AdminReviewsPageInner() {
   };
 
   const handleDeleteSinglePhoto = async (reviewId: string, photoUrl: string) => {
-    const confirmed = await confirm({
-      title: 'Move Photo to Trash',
-      message: 'Are you sure you want to remove this photo from customer review and move it to Trash? (The rest of the review will remain active)',
-      variant: 'danger',
-      confirmText: 'Move Photo to Trash'
+    await run(`delete-photo:${reviewId}:${photoUrl}`, async () => {
+      const confirmed = await confirm({
+        title: 'Move Photo to Trash',
+        message: 'Are you sure you want to remove this photo from customer review and move it to Trash? (The rest of the review will remain active)',
+        variant: 'danger',
+        confirmText: 'Move Photo to Trash'
+      });
+      if (!confirmed) return;
+
+      try {
+        const { deleteSingleReviewPhoto } = await import('@/lib/services/reviews');
+        await deleteSingleReviewPhoto(reviewId, photoUrl);
+
+        // Update local state: remove photo from review images
+        setReviews(prev => prev.map(r => {
+          if (r.id === reviewId) {
+            const updatedImages = (r.images || []).filter(img => img !== photoUrl);
+            const updatedScreenshot = r.screenshot_url === photoUrl ? undefined : r.screenshot_url;
+            return { ...r, images: updatedImages, screenshot_url: updatedScreenshot };
+          }
+          return r;
+        }));
+
+        toast.success('Photo moved to Trash (Review remains active)');
+      } catch {
+        toast.error('Failed to move photo to trash');
+      }
     });
-    if (!confirmed) return;
-
-    try {
-      const { deleteSingleReviewPhoto } = await import('@/lib/services/reviews');
-      await deleteSingleReviewPhoto(reviewId, photoUrl);
-
-      // Update local state: remove photo from review images
-      setReviews(prev => prev.map(r => {
-        if (r.id === reviewId) {
-          const updatedImages = (r.images || []).filter(img => img !== photoUrl);
-          const updatedScreenshot = r.screenshot_url === photoUrl ? undefined : r.screenshot_url;
-          return { ...r, images: updatedImages, screenshot_url: updatedScreenshot };
-        }
-        return r;
-      }));
-
-      toast.success('Photo moved to Trash (Review remains active)');
-    } catch {
-      toast.error('Failed to move photo to trash');
-    }
   };
 
   const filteredReviews = reviews.filter(review => {
@@ -252,6 +264,8 @@ function AdminReviewsPageInner() {
           formatDate={formatDate}
           onEdit={(proof) => { setEditProof(proof); setShowPostModal(true); }}
           onDelete={handleDeleteProof}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
         />
       ) : activeTab === 'review_media' ? (
         <ReviewMediaTab
@@ -259,6 +273,8 @@ function AdminReviewsPageInner() {
           onZoomImage={(url) => setZoomImageUrl(url)}
           onOpenReview={handleOpenReview}
           onDeleteSinglePhoto={handleDeleteSinglePhoto}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
         />
       ) : (
         <ReviewsTable
@@ -268,6 +284,8 @@ function AdminReviewsPageInner() {
           onToggleApprove={handleToggleApprove}
           onToggleHide={handleToggleHide}
           onDelete={handleDelete}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
         />
       )}
 
@@ -278,6 +296,8 @@ function AdminReviewsPageInner() {
           onApprove={(id, approved) => handleToggleApprove(id, approved)}
           onHide={(id, hidden) => handleToggleHide(id, hidden)}
           onDelete={(id) => handleDelete(id)}
+          pendingKey={pendingKey}
+          isBusy={isBusy}
           onAssignProduct={(reviewId, productId, productName, productImage) => {
             setReviews((prev) => prev.map((r) => r.id === reviewId
               ? { ...r, product_id: productId ?? undefined, productName, productImage }

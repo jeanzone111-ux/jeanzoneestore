@@ -4,6 +4,7 @@ import React from 'react';
 import { Upload } from '@/components/common/Icons';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { MediaItem } from './hooks/useMediaManagerData';
+import ToggleSwitch from '@/components/common/ToggleSwitch';
 
 interface MediaLibraryFiltersProps {
   mode: 'library' | 'selector';
@@ -24,6 +25,8 @@ interface MediaLibraryFiltersProps {
   sortBy: 'newest' | 'oldest' | 'size-desc' | 'size-asc';
   setSortBy: (v: 'newest' | 'oldest' | 'size-desc' | 'size-asc') => void;
   uploading: boolean;
+  isBusy?: boolean;
+  isAiPending?: boolean;
   handleFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
@@ -46,6 +49,8 @@ export function MediaLibraryFilters({
   sortBy,
   setSortBy,
   uploading,
+  isBusy = false,
+  isAiPending = false,
   handleFileUpload,
 }: MediaLibraryFiltersProps) {
   return (
@@ -57,8 +62,13 @@ export function MediaLibraryFilters({
               <span className="text-sm font-bold text-gray-950 dark:text-white">Auto Tagging</span>
               <span className="text-[10px] text-gray-400 block leading-none mt-0.5">Analyze and add alt tags automatically on upload.</span>
             </div>
-            <input type="checkbox" checked={globalAi} onChange={handleGlobalAiToggle}
-              className="w-10 h-6 rounded-full bg-gray-200 checked:bg-gray-950 dark:checked:bg-white appearance-none cursor-pointer transition-all relative after:content-[''] after:absolute after:h-5 after:w-5 after:bg-white dark:after:bg-gray-900 after:rounded-full after:top-[2px] after:left-[2px] checked:after:left-[18px] after:transition-all"
+            <ToggleSwitch
+              checked={globalAi}
+              onChange={handleGlobalAiToggle}
+              isLoading={isAiPending}
+              disabled={isBusy}
+              ariaLabel={globalAi ? 'Disable auto tagging' : 'Enable auto tagging'}
+              activeClassName="bg-gray-950 dark:bg-white"
             />
           </div>
           <div className="flex gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
@@ -104,10 +114,10 @@ export function MediaLibraryFilters({
 
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
           {mode === 'selector' && (
-            <label className="flex items-center justify-center gap-2 px-4 py-2 bg-[#1a1a2e] hover:bg-[#2e2e4e] dark:bg-gray-800 dark:hover:bg-gray-700 text-white text-xs font-bold rounded-xl cursor-pointer transition-colors w-full sm:w-auto min-h-[44px]">
+            <label aria-disabled={isBusy || uploading} className={`flex items-center justify-center gap-2 px-4 py-2 bg-[#1a1a2e] hover:bg-[#2e2e4e] dark:bg-gray-800 dark:hover:bg-gray-700 text-white text-xs font-bold rounded-xl cursor-pointer transition-colors w-full sm:w-auto min-h-[44px] ${isBusy || uploading ? 'pointer-events-none opacity-60' : ''}`}>
               <Upload className="h-4 w-4" />
               {uploading ? 'Uploading...' : 'Upload Media'}
-              <input type="file" multiple={multiple} accept="image/*,video/*" onChange={handleFileUpload} className="hidden" />
+              <input type="file" multiple={multiple} accept="image/*,video/*" onChange={handleFileUpload} disabled={isBusy || uploading} className="hidden" />
             </label>
           )}
           {mode === 'library' && filteredMedia.length > 0 && (

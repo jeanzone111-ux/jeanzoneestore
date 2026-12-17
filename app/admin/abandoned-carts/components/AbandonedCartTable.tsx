@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/common/EmptyState';
-import { ShoppingCart, Eye, Trash2, Phone, Mail, MessageSquare } from '@/components/common/Icons';
+import { ShoppingCart, Eye, Trash2, Phone, Mail, MessageSquare, RefreshCw, Loader2 } from '@/components/common/Icons';
 import { timeAgo } from '@/lib/utils/dateFilters';
 import { formatPrice, buildAbandonedCartWhatsAppURL, buildAbandonedCartEmailURL } from '@/lib/utils/whatsapp';
 import { StoreSettings } from '@/lib/types';
@@ -17,6 +17,7 @@ interface AbandonedCartTableProps {
   filteredCarts: AbandonedCart[];
   paginatedCarts: AbandonedCart[];
   deleting: string | null;
+  isBusy?: boolean;
   selectedCartId: string | null;
   setSelectedCartId: (id: string | null) => void;
   handleDelete: (id: string) => void;
@@ -37,6 +38,7 @@ export default function AbandonedCartTable({
   filteredCarts,
   paginatedCarts,
   deleting,
+  isBusy = false,
   setSelectedCartId,
   handleDelete,
   currentPage,
@@ -177,7 +179,8 @@ export default function AbandonedCartTable({
                     <input
                       type="checkbox"
                       checked={isSelected}
-                      onChange={() => onToggleSelect?.(cart.id)}
+                      disabled={isBusy}
+                    onChange={() => onToggleSelect?.(cart.id)}
                       className="rounded border-gray-300 dark:border-gray-700 text-[#008060] focus:ring-[#008060] cursor-pointer"
                     />
                   </td>
@@ -298,11 +301,12 @@ export default function AbandonedCartTable({
                       <button
                         type="button"
                         onClick={() => handleDelete(cart.id)}
-                        disabled={deleting === cart.id}
-                        className="w-6 h-6 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all disabled:opacity-50 shrink-0 cursor-pointer"
+                        disabled={isBusy || deleting === cart.id}
+                        aria-busy={deleting === cart.id || undefined}
+                        className="w-6 h-6 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all disabled:opacity-50 shrink-0 cursor-pointer active:scale-90"
                         title="Delete cart"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        {deleting === cart.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                       </button>
                     </div>
                   </td>
@@ -359,6 +363,7 @@ export default function AbandonedCartTable({
                   <input
                     type="checkbox"
                     checked={isSelected}
+                    disabled={isBusy}
                     onChange={() => onToggleSelect?.(cart.id)}
                     className="rounded border-gray-300 dark:border-gray-700 text-[#008060] h-4 w-4 cursor-pointer"
                   />
@@ -439,11 +444,12 @@ export default function AbandonedCartTable({
                   <button
                     type="button"
                     onClick={() => handleDelete(cart.id)}
-                    disabled={deleting === cart.id}
-                    className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 disabled:opacity-50"
+                    disabled={isBusy || deleting === cart.id}
+                    aria-busy={deleting === cart.id || undefined}
+                    className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-90"
                     title="Delete cart"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {deleting === cart.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </div>

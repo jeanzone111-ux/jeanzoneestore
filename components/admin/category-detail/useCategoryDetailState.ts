@@ -12,6 +12,7 @@ import { getProductsPickerAdminAction } from '@/lib/services/products/actions';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { arrayMove } from '@/lib/utils/arrayMove';
 import { toast } from 'sonner';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 export function useCategoryDetailState(category: Category, initialProducts: Product[]) {
   const router = useRouter();
@@ -20,7 +21,8 @@ export function useCategoryDetailState(category: Category, initialProducts: Prod
   const [sortBy, setSortBy] = useState(category.active_sort_preference || 'manual');
   const [searchQuery, setSearchQuery] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [savingSortOrder, setSavingSortOrder] = useState(false);
+  const { pendingKey, isBusy, isPending, run } = useSingleFlightAction();
+  const savingSortOrder = isPending('save-sort');
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -149,7 +151,7 @@ export function useCategoryDetailState(category: Category, initialProducts: Prod
   };
 
   const handleSaveSortOrder = async () => {
-    setSavingSortOrder(true);
+    await run('save-sort', async () => {
     const toastId = toast.loading('Saving changes...');
     try {
       const originalProductIds = new Set(initialProducts.map(p => p.id));
@@ -178,9 +180,8 @@ export function useCategoryDetailState(category: Category, initialProducts: Prod
     } catch (err) {
       console.error('[category-detail] handleSaveSortOrder failed:', err);
       toast.error('Failed to save settings', { id: toastId });
-    } finally {
-      setSavingSortOrder(false);
     }
+    });
   };
 
   return {
@@ -189,6 +190,9 @@ export function useCategoryDetailState(category: Category, initialProducts: Prod
     searchQuery, setSearchQuery,
     hasUnsavedChanges, setHasUnsavedChanges,
     savingSortOrder,
+    pendingKey,
+    isBusy,
+    isPending,
     expandedProducts, setExpandedProducts,
     currentPage, setCurrentPage,
     pageSize, setPageSize,

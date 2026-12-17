@@ -489,6 +489,10 @@ Applies permanently to **ALL** existing and future UI across both Storefront and
    - Any action hitting a network request or route transition (opening an Order, Next/Prev order switching, opening Product Detail, lazy-loading Quick View, updating status/payment/fulfillment, saving settings/products, submitting forms, pagination) MUST immediately display an active visual state (`NavigationProgress` top bar, spinner on the clicked row/button, `opacity`/pulse transition, disabled+spinner state, or skeleton loader) until completion.
 3. **Mandatory Skeletons (`loading.tsx` + Dynamic Modal Fallbacks):**
    - Every dynamic detail/catalog route (including `/admin/orders/detail`) and every `next/dynamic` modal (including `QuickViewModal` via shared `QuickViewSkeleton.tsx`) MUST render a real visual skeleton fallback instead of `null` or freezing the old view.
+4. **One In-Flight Action + Loader on the Tapped Control (Admin & Storefront):**
+   - Every toggle / button that triggers a network mutation runs through ONE shared hook `lib/hooks/useSingleFlightAction.ts` (`run(key, task)`), so only a single action can be pending at a time (synchronous ref lock blocks same-frame double-taps) and sibling controls are disabled while busy.
+   - The tapped control itself MUST show a visible spinner (`Loader2` from `@/components/common/Icons`) + `disabled` + `aria-busy` while pending — never a silent click, never a dead toggle, never a layout jump. Toggles with an async mutation use the shared `components/common/ToggleSwitch.tsx` (`isLoading` puts the spinner inside the knob and blocks interaction).
+   - Modal/drawer close, Cancel, Escape and backdrop-close are locked while a mutation is pending.
 
 
 
@@ -524,6 +528,8 @@ Applies permanently to **every** UI/UX surface: storefront, admin, modals, email
 | PWA service worker + install prompt | `components/common/PwaServiceWorker.tsx`, `components/store/PwaInstallPrompt.tsx` |
 | Sort options / ordering | `lib/sorting/sortOptions.ts` (RULE SORT1) |
 | Sticky/nav offsets & z-index layers | `app/globals.css` tokens (`--offset-*`, `--z-*`) — never `bottom-0`/`z-[9999]` one-offs |
+| One in-flight async action lock (double-submit guard) | `lib/hooks/useSingleFlightAction.ts` (RULE DS27) |
+| Loading-aware toggle switch (loader inside knob) | `components/common/ToggleSwitch.tsx` (RULE DS27) |
 
 7. **Skeletons & async feedback also come from shared parts** (RULE DS27): every dynamic route ships a `loading.tsx` using the shared skeleton components — no route renders `null` or freezes the previous screen.
 8. **Definition of done for any UI task:** grep proves there is exactly one implementation; `tsc --noEmit` clean; `npm run build` green; the affected screens were checked at 320/390/768/1440 px in both light and dark; no duplicate markup left behind.

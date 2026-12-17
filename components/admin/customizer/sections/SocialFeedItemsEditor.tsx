@@ -42,8 +42,12 @@ export default function SocialFeedItemsEditor({
 
   // Debounced API call for thumbnail fetching
   React.useEffect(() => {
-    if (!isUserTyping || !tempFeedVideoUrl.trim()) return;
+    if (!isUserTyping || !tempFeedVideoUrl.trim()) {
+      setFetchingThumbnail(false);
+      return;
+    }
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
       const cleanUrl = tempFeedVideoUrl.toLowerCase();
       const isAutoFetch = cleanUrl.includes('youtube.com') || 
@@ -52,6 +56,7 @@ export default function SocialFeedItemsEditor({
                            cleanUrl.includes('vimeo.com');
 
       if (!isAutoFetch) {
+        setFetchingThumbnail(false);
         if (cleanUrl.includes('instagram.com') || cleanUrl.includes('facebook.com') || cleanUrl.includes('fb.watch')) {
           toast.info('Instagram/Facebook links require manual thumbnail selection.');
         }
@@ -67,8 +72,10 @@ export default function SocialFeedItemsEditor({
           },
           body: JSON.stringify({ videoUrl: tempFeedVideoUrl }),
         });
+        if (cancelled) return;
         if (response.ok) {
           const data = await response.json();
+          if (cancelled) return;
           if (data.url) {
             setTempFeedImageUrl(data.url);
             toast.success('Video thumbnail auto-fetched!');
@@ -77,17 +84,22 @@ export default function SocialFeedItemsEditor({
           }
         } else {
           const data = await response.json().catch(() => ({}));
+          if (cancelled) return;
           toast.error(data.error || 'Failed to fetch video thumbnail.');
         }
       } catch (err) {
+        if (cancelled) return;
         console.error('Failed to auto-fetch video thumbnail:', err);
         toast.error('Network error fetching thumbnail.');
       } finally {
-        setFetchingThumbnail(false);
+        if (!cancelled) setFetchingThumbnail(false);
       }
     }, 800); // 800ms debounce delay
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [tempFeedVideoUrl, isUserTyping]);
 
   const handleVideoUrlChange = (url: string) => {
@@ -317,8 +329,10 @@ export default function SocialFeedItemsEditor({
               <button
                 type="button"
                 onClick={handleSaveEditedItem}
-                className="flex items-center justify-center gap-1.5 flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                disabled={fetchingThumbnail}
+                className="flex items-center justify-center gap-1.5 flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {fetchingThumbnail && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Save Changes</span>
               </button>
               <button
@@ -333,10 +347,11 @@ export default function SocialFeedItemsEditor({
             <button
               type="button"
               onClick={handleAddSocialFeedItem}
-              className="flex items-center justify-center gap-1.5 w-full bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors"
+              disabled={fetchingThumbnail}
+              className="flex items-center justify-center gap-1.5 w-full bg-[#1a1a2e] dark:bg-[#e94560] hover:bg-[#e94560] text-white py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Plus className="h-3 w-3" />
-              <span>Add Post Item</span>
+              {fetchingThumbnail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3 w-3" />}
+              <span>{fetchingThumbnail ? 'Fetching thumbnail...' : 'Add Post Item'}</span>
             </button>
           )}
         </div>

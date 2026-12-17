@@ -25,7 +25,7 @@ export default function OrderCreateCanvas({ isOpen, onClose, onOrderCreated, set
   return (
     <Modal
       open={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!c.isSaving) onClose(); }}
       variant="drawer-right"
       showClose={false}
       ariaLabel="Create New Order"
@@ -42,7 +42,8 @@ export default function OrderCreateCanvas({ isOpen, onClose, onOrderCreated, set
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-200/50 dark:hover:bg-gray-800 transition-colors flex items-center justify-center cursor-pointer"
+              disabled={c.isSaving}
+              className="px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-200/50 dark:hover:bg-gray-800 transition-colors flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -50,7 +51,8 @@ export default function OrderCreateCanvas({ isOpen, onClose, onOrderCreated, set
               type="button"
               onClick={c.handleCreateOrderSubmit}
               disabled={c.isSaving || c.selectedItems.length === 0}
-              className="px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              aria-busy={c.isSaving || undefined}
+              className="px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl bg-[#008060] hover:bg-[#006e52] text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-95"
             >
               {c.isSaving ? (
                 <>
@@ -72,9 +74,11 @@ export default function OrderCreateCanvas({ isOpen, onClose, onOrderCreated, set
           <p className="text-xs text-gray-500 dark:text-gray-400">Manually draft and record a custom order for a customer</p>
         </div>
         <button
+          type="button"
           onClick={onClose}
+          disabled={c.isSaving}
           aria-label="Close"
-          className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+          className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800 transition-colors cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <X className="w-5 h-5" />
         </button>
@@ -125,6 +129,7 @@ export default function OrderCreateCanvas({ isOpen, onClose, onOrderCreated, set
           setIsCustomerDropdownOpen={c.setIsCustomerDropdownOpen}
           customerResults={c.customerResults}
           isSearchingCustomer={c.isSearchingCustomer}
+          isSelectingCustomer={c.isSelectingCustomer}
           handleCustomerSelect={c.handleCustomerSelect}
           customerName={c.customerName}
           setCustomerName={c.setCustomerName}

@@ -12,6 +12,7 @@ import {
 } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { ExportTabContent, ImportTabContent } from './import-export';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface ImportExportModalProps {
   isOpen: boolean;
@@ -39,7 +40,8 @@ export default function ImportExportModal({
   const [exportSearch, setExportSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isExporting, setIsExporting] = useState(false);
+  const { isBusy, isPending, run } = useSingleFlightAction();
+  const isExporting = isPending('export');
 
   // --- Import Tab State ---
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -50,7 +52,7 @@ export default function ImportExportModal({
     exportedAt: string;
   } | null>(null);
   const [conflictStrategy, setConflictStrategy] = useState<'skip' | 'overwrite' | 'rename'>('skip');
-  const [isImporting, setIsImporting] = useState(false);
+  const isImporting = isPending('import');
   const [importProgress, setImportProgress] = useState<{ current: number; total: number } | null>(null);
   const [importLogs, setImportLogs] = useState<ImportProgressLog[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -114,35 +116,34 @@ export default function ImportExportModal({
       return;
     }
 
-    setIsExporting(true);
-    const idArray = Array.from(selectedIds);
-    const toastId = toast.loading(`Preparing export bundle for ${idArray.length} product(s)...`);
+    await run('export', async () => {
+      const idArray = Array.from(selectedIds);
+      const toastId = toast.loading(`Preparing export bundle for ${idArray.length} product(s)...`);
 
-    try {
-      const bundle = await exportProducts(idArray);
-      const dataStr = JSON.stringify(bundle, null, 2);
-      const dataBlob = new Blob([dataStr], { type: 'application/json' });
-      const url = URL.createObjectURL(dataBlob);
+      try {
+        const bundle = await exportProducts(idArray);
+        const dataStr = JSON.stringify(bundle, null, 2);
+        const dataBlob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(dataBlob);
 
-      const link = document.createElement('a');
-      const storePrefix = bundle.store_name.toLowerCase().replace(/[^a-z0-9]/g, '-');
-      const timestamp = new Date().toISOString().split('T')[0];
-      
-      link.href = url;
-      link.download = `${storePrefix}-products-${timestamp}.zaynah-export.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+        const link = document.createElement('a');
+        const storePrefix = bundle.store_name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+        const timestamp = new Date().toISOString().split('T')[0];
+        
+        link.href = url;
+        link.download = `${storePrefix}-products-${timestamp}.zaynah-export.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
 
-      toast.success('Products exported successfully!', { id: toastId });
-      onClose();
-    } catch (err: unknown) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : 'Export failed', { id: toastId });
-    } finally {
-      setIsExporting(false);
-    }
+        toast.success('Products exported successfully!', { id: toastId });
+        onClose();
+      } catch (err: unknown) {
+        console.error(err);
+        toast.error(err instanceof Error ? err.message : 'Export failed', { id: toastId });
+      }
+    });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -205,40 +206,39 @@ export default function ImportExportModal({
   const handleImport = async () => {
     if (!importFile) return;
 
-    setIsImporting(true);
-    setImportLogs([]);
-    setImportProgress({ current: 0, total: importMeta?.productCount || 0 });
-    const toastId = toast.loading('Reading export file...');
+    await run('import', async () => {
+      setImportLogs([]);
+      setImportProgress({ current: 0, total: importMeta?.productCount || 0 });
+      const toastId = toast.loading('Reading export file...');
 
-    try {
-      const text = await importFile.text();
-      const bundle = JSON.parse(text);
+      try {
+        const text = await importFile.text();
+        const bundle = JSON.parse(text);
 
-      if (!bundle || !Array.isArray(bundle.products)) {
-        throw new Error('Invalid export file format. No products array found.');
-      }
-
-      toast.loading(`Importing ${bundle.products.length} products...`, { id: toastId });
-
-      await importProductsBatchClient(bundle.products, conflictStrategy, (progress) => {
-        if (progress.type === 'start') {
-          setImportProgress({ current: 0, total: progress.total ?? 0 });
-        } else {
-          setImportProgress(prev => {
-            if (!prev) return null;
-            return { ...prev, current: prev.current + 1 };
-          });
-          setImportLogs(prev => [...prev, progress as unknown as ImportProgressLog]);
+        if (!bundle || !Array.isArray(bundle.products)) {
+          throw new Error('Invalid export file format. No products array found.');
         }
-      });
 
-      toast.success('Import process completed!', { id: toastId });
-    } catch (err: unknown) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : 'Import failed midway', { id: toastId });
-    } finally {
-      setIsImporting(false);
-    }
+        toast.loading(`Importing ${bundle.products.length} products...`, { id: toastId });
+
+        await importProductsBatchClient(bundle.products, conflictStrategy, (progress) => {
+          if (progress.type === 'start') {
+            setImportProgress({ current: 0, total: progress.total ?? 0 });
+          } else {
+            setImportProgress(prev => {
+              if (!prev) return null;
+              return { ...prev, current: prev.current + 1 };
+            });
+            setImportLogs(prev => [...prev, progress as unknown as ImportProgressLog]);
+          }
+        });
+
+        toast.success('Import process completed!', { id: toastId });
+      } catch (err: unknown) {
+        console.error(err);
+        toast.error(err instanceof Error ? err.message : 'Import failed midway', { id: toastId });
+      }
+    });
   };
 
   const handleImportClose = () => {
@@ -251,7 +251,7 @@ export default function ImportExportModal({
   if (!isOpen) return null;
 
   return (
-    <Modal open={isOpen} onClose={onClose} variant="sheet" showClose={false} size="lg" className="h-[92dvh] md:h-[85vh] !max-h-[92dvh] md:!max-h-[85vh]">
+    <Modal open={isOpen} onClose={() => { if (!isBusy) onClose(); }} variant="sheet" showClose={false} size="lg" className="h-[92dvh] md:h-[85vh] !max-h-[92dvh] md:!max-h-[85vh]">
       <div className="relative flex flex-col h-full overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-150 dark:border-gray-800/80 px-4 sm:px-6 py-3.5 sm:py-4 shrink-0">

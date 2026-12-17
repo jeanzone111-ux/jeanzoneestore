@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Ruler, RefreshCw, Trash2 } from '@/components/common/Icons';
+import { Ruler, RefreshCw, Trash2, Loader2 } from '@/components/common/Icons';
 import { SizeGuide } from '@/lib/types';
 import type { ConfirmDeleteState } from './TrashConfirmModals';
 import EmptyState from '@/components/common/EmptyState';
@@ -14,6 +14,7 @@ interface TrashSizeGuidesTableProps {
   handleRestore: (id: string, type: 'size_guides') => void;
   setConfirmDelete: (val: ConfirmDeleteState | null) => void;
   isPending: boolean;
+  pendingKey?: string | null;
 }
 
 const getColumnsLabel = (sg: SizeGuide): string => {
@@ -30,6 +31,7 @@ export const TrashSizeGuidesTable: React.FC<TrashSizeGuidesTableProps> = ({
   handleRestore,
   setConfirmDelete,
   isPending,
+  pendingKey = null,
 }) => {
   if (sizeGuides.length === 0) {
     return (
@@ -46,6 +48,7 @@ export const TrashSizeGuidesTable: React.FC<TrashSizeGuidesTableProps> = ({
       <div className="grid grid-cols-1 gap-4 md:hidden">
         {sizeGuides.map(sg => {
           const isSelected = selectedIds.includes(sg.id);
+          const restorePending = pendingKey === `restore:size_guides:${sg.id}`;
           return (
             <div
               key={sg.id}
@@ -74,7 +77,7 @@ export const TrashSizeGuidesTable: React.FC<TrashSizeGuidesTableProps> = ({
                   disabled={isPending}
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  {restorePending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   <span>Restore</span>
                 </button>
                 <button
@@ -114,6 +117,7 @@ export const TrashSizeGuidesTable: React.FC<TrashSizeGuidesTableProps> = ({
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800 text-sm">
             {sizeGuides.map(sg => {
               const isSelected = selectedIds.includes(sg.id);
+              const restorePending = pendingKey === `restore:size_guides:${sg.id}`;
               return (
                 <tr key={sg.id} className={`hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors ${isSelected ? 'bg-[#e94560]/5 dark:bg-[#e94560]/5' : ''}`}>
                   <td className="p-4 text-center">
@@ -132,7 +136,7 @@ export const TrashSizeGuidesTable: React.FC<TrashSizeGuidesTableProps> = ({
                       disabled={isPending}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-all active:scale-95 disabled:opacity-50"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      {restorePending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                       <span>Restore</span>
                     </button>
                     <button

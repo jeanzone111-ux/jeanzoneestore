@@ -4,7 +4,7 @@ import React from 'react';
 import { ReviewWithProduct } from './types';
 import StarRating from '@/components/store/StarRating';
 import EmptyState from '@/components/common/EmptyState';
-import { MessageSquare, Check, Eye, EyeOff, Trash2 } from '@/components/common/Icons';
+import { MessageSquare, Check, Eye, EyeOff, Trash2, Loader2 } from '@/components/common/Icons';
 
 interface ReviewsTableProps {
   filteredReviews: ReviewWithProduct[];
@@ -13,6 +13,8 @@ interface ReviewsTableProps {
   onToggleApprove: (id: string, currentApproved: boolean) => void;
   onToggleHide: (id: string, currentHidden: boolean) => void;
   onDelete: (id: string) => void;
+  pendingKey?: string | null;
+  isBusy?: boolean;
 }
 
 export default function ReviewsTable({
@@ -22,6 +24,8 @@ export default function ReviewsTable({
   onToggleApprove,
   onToggleHide,
   onDelete,
+  pendingKey = null,
+  isBusy = false,
 }: ReviewsTableProps) {
   if (filteredReviews.length === 0) {
     return (
@@ -106,7 +110,9 @@ export default function ReviewsTable({
                     <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => onToggleApprove(review.id, review.approved)}
-                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `approve:${review.id}` || undefined}
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                           review.approved
                             ? 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-500'
                             : 'text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-500/10'
@@ -114,25 +120,29 @@ export default function ReviewsTable({
                         title={review.approved ? 'Approved — click to unapprove' : 'Approve review'}
                         aria-label={review.approved ? 'Approved (click to unapprove)' : 'Approve'}
                       >
-                        <Check className="h-4 w-4" />
+                        {pendingKey === `approve:${review.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                       </button>
                       <button
                         onClick={() => onToggleHide(review.id, review.hidden ?? false)}
-                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `hide:${review.id}` || undefined}
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                           review.hidden
                             ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10'
                             : 'text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10'
                         }`}
                         title={review.hidden ? 'Show' : 'Hide'}
                       >
-                        {review.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                        {pendingKey === `hide:${review.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : review.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                       </button>
                       <button
                         onClick={() => onDelete(review.id)}
-                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                        disabled={isBusy}
+                        aria-busy={pendingKey === `delete:${review.id}` || undefined}
+                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer active:scale-90 disabled:cursor-not-allowed disabled:opacity-50"
                         title="Move to Trash"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {pendingKey === `delete:${review.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                       </button>
                     </div>
                   </td>
@@ -202,13 +212,15 @@ export default function ReviewsTable({
                   e.stopPropagation();
                   onToggleApprove(review.id, review.approved);
                 }}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                disabled={isBusy}
+                aria-busy={pendingKey === `approve:${review.id}` || undefined}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                   review.approved
                     ? 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600'
                     : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-green-50 dark:hover:bg-green-500/10 hover:text-green-600'
                 }`}
               >
-                <Check className="h-3.5 w-3.5" />
+                {pendingKey === `approve:${review.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                 <span>{review.approved ? 'Approved' : 'Approve'}</span>
               </button>
               <button
@@ -216,13 +228,17 @@ export default function ReviewsTable({
                   e.stopPropagation();
                   onToggleHide(review.id, review.hidden ?? false);
                 }}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                disabled={isBusy}
+                aria-busy={pendingKey === `hide:${review.id}` || undefined}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
                   review.hidden
                     ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-green-50 dark:hover:bg-green-500/10 hover:text-green-600'
                     : 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-600'
                 }`}
               >
-                {review.hidden ? (
+                {pendingKey === `hide:${review.id}` ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : review.hidden ? (
                   <>
                     <Eye className="h-3.5 w-3.5" />
                     <span>Show</span>
@@ -239,9 +255,11 @@ export default function ReviewsTable({
                   e.stopPropagation();
                   onDelete(review.id);
                 }}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-500 dark:hover:text-white text-xs font-bold transition-all cursor-pointer"
+                disabled={isBusy}
+                aria-busy={pendingKey === `delete:${review.id}` || undefined}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-500 dark:hover:text-white text-xs font-bold transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                {pendingKey === `delete:${review.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                 <span>Delete</span>
               </button>
             </div>

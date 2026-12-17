@@ -32,6 +32,8 @@ interface MediaCleanerTabProps {
   formatBytes: (bytes?: number) => string;
   lastActiveId?: string | null;
   lastActiveType?: 'viewed' | 'edited' | null;
+  isBusy?: boolean;
+  pendingKey?: string | null;
 }
 
 export function MediaCleanerTab({
@@ -59,7 +61,9 @@ export function MediaCleanerTab({
   handleCopyUrl,
   formatBytes,
   lastActiveId = null,
-  lastActiveType = null
+  lastActiveType = null,
+  isBusy = false,
+  pendingKey = null
 }: MediaCleanerTabProps) {
   const totalCleanerSelected = cleanerUsedSelected.size + cleanerUnusedSelected.size;
 
@@ -99,7 +103,7 @@ export function MediaCleanerTab({
           ))}
         </div>
         <div className="flex items-center gap-2 ml-auto">
-          <button type="button" onClick={() => loadUsageCrossReferences()} disabled={usageLoading}
+          <button type="button" onClick={() => loadUsageCrossReferences()} disabled={usageLoading || isBusy}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer min-h-[44px] transition-all disabled:opacity-50">
             <RefreshCw className={`w-3.5 h-3.5 ${usageLoading ? 'animate-spin' : ''}`} />
             {usageLoading ? 'Scanning...' : 'Re-scan'}
@@ -115,7 +119,7 @@ export function MediaCleanerTab({
           </span>
           <div className="flex flex-wrap gap-2">
             {cleanerUsedSelected.size > 0 && (
-              <button type="button" onClick={() => downloadAsZip(cleanerUsedSelected, 'used-media')} disabled={isDownloadingZip}
+              <button type="button" onClick={() => downloadAsZip(cleanerUsedSelected, 'used-media')} disabled={isBusy || isDownloadingZip}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-all min-h-[36px] disabled:opacity-60">
                 {isDownloadingZip ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                 Download Used ({cleanerUsedSelected.size})
@@ -123,12 +127,12 @@ export function MediaCleanerTab({
             )}
             {cleanerUnusedSelected.size > 0 && (
               <>
-                <button type="button" onClick={() => downloadAsZip(cleanerUnusedSelected, 'unused-media')} disabled={isDownloadingZip}
+                <button type="button" onClick={() => downloadAsZip(cleanerUnusedSelected, 'unused-media')} disabled={isBusy || isDownloadingZip}
                   className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold cursor-pointer transition-all min-h-[36px] disabled:opacity-60">
                   {isDownloadingZip ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
                   Download Unused ({cleanerUnusedSelected.size})
                 </button>
-                <button type="button" onClick={handleBulkDeleteUnused} disabled={isBulkDeleting}
+                <button type="button" onClick={handleBulkDeleteUnused} disabled={isBusy || isBulkDeleting}
                   className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-all min-h-[36px] disabled:opacity-60">
                   {isBulkDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                   Delete Unused ({cleanerUnusedSelected.size})
@@ -207,6 +211,8 @@ export function MediaCleanerTab({
                   showCheckbox={true}
                   showBadge={false}
                   showActions={true}
+                  pendingKey={pendingKey}
+                  isBusy={isBusy}
                 />
               ))}
             </div>
@@ -280,6 +286,8 @@ export function MediaCleanerTab({
                   showCheckbox={true}
                   showBadge={false}
                   showActions={true}
+                  pendingKey={pendingKey}
+                  isBusy={isBusy}
                 />
               ))}
             </div>

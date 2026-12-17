@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { ChevronRight, Loader2, Zap, X } from '@/components/common/Icons';
 import BulkStatsCards from './components/BulkStatsCards';
+import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
 interface Stats {
   products: { total: number; optimized: number };
@@ -30,7 +31,9 @@ export default function BulkConsoleClient() {
     media: { total: 0, optimized: 0 },
   });
 
-  const [running, setRunning] = useState(false);
+  const { isPending, run } = useSingleFlightAction();
+  const running = isPending('bulk-start');
+  const [stopping, setStopping] = useState(false);
   const [currentType, setCurrentType] = useState<'products' | 'categories' | 'media' | null>(null);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [logs, setLogs] = useState<string[]>([]);
@@ -115,8 +118,9 @@ export default function BulkConsoleClient() {
   const handleStartBulk = async (type: 'products' | 'categories' | 'media') => {
     if (running) return;
 
-    setRunning(true);
+    await run('bulk-start', async () => {
     setCurrentType(type);
+    setStopping(false);
     setLogs([]);
     addLog(`Starting bulk run for ${type.toUpperCase()}...`);
 
@@ -162,7 +166,7 @@ export default function BulkConsoleClient() {
 
       if (pendingItems.length === 0) {
         addLog(`No pending ${type} found. Database is 100% optimized for this group!`);
-        setRunning(false);
+        setCurrentType(null);
         await fetchStats();
         return;
       }
@@ -226,13 +230,16 @@ export default function BulkConsoleClient() {
     } catch (err: unknown) {
       addLog(`❌ Bulk process crashed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
-      setRunning(false);
+      setStopping(false);
       setCurrentType(null);
       await fetchStats();
     }
+    });
   };
 
   const handleStop = () => {
+    if (stopping) return;
+    setStopping(true);
     if (stopRef.current) {
       addLog('Graceful stop requested. Finishing current item...');
       stopRef.current();
@@ -311,6 +318,7 @@ export default function BulkConsoleClient() {
       <BulkStatsCards
         stats={stats}
         running={running}
+        activeType={currentType}
         handleStartBulk={handleStartBulk}
         getPercent={getPercent}
       />
@@ -336,11 +344,14 @@ export default function BulkConsoleClient() {
           </div>
           <div className="flex justify-end pt-2">
             <button
+              type="button"
               onClick={handleStop}
-              className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95"
+              disabled={stopping}
+              aria-busy={stopping || undefined}
+              className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <X className="w-3.5 h-3.5" />
-              Stop Running Job
+              {stopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+              {stopping ? 'Stopping...' : 'Stop Running Job'}
             </button>
           </div>
         </div>
