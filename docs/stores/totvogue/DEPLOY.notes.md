@@ -1,2 +1,3 @@
 - Verified deploy reference: `65076be` → TotVogue VPS Deploy workflow success (2026-12-17), blue/green active container `65076be`, `/api/health?deep=1` ok with `db: ok`, media 200 on `img.totvogue.pk`.
 - Live production traffic is served by this store's own VPS (`/opt/totvogue`, blue/green 3001/3002) behind Cloudflare; no Cloudflare Worker route/script is attached to the zone (only `totvogue-media` R2 worker exists).
+- Verified deploy reference: `bd436e6` → TotVogue VPS Deploy workflow success (2026-12-17, run `50132625479`), `/api/health?deep=1` reports commit `bd436e6` with `db: ok`, smoke `200` on `/`, `/shop`, `/cart`, `/admin/login`, targeted purge + ISR revalidate ok.

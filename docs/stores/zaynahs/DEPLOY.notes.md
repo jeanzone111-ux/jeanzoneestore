@@ -6,3 +6,4 @@
 - The VPS workflows in this repo are repo-guarded (`if: github.repository == '<other repo>'`), so a missing `vps-deploy.yml` update never blocks a build here.
 - Verified deploy reference: `93a7ad8` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
 - Verified deploy reference: `b57d853` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live.
+- Verified deploy reference: `87006fb` → `READY` (2026-12-17), admin single-flight loading states release (filtered tree, workflows excluded; source `bd436e6`), health `db: ok`, smoke `/`, `/shop`, `/cart`, `/admin/login` `200`, targeted purge + ISR revalidate ok.

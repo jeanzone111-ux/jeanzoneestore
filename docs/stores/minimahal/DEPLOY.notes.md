@@ -4,3 +4,4 @@
 - If builds silently stop appearing, check the project's `link` field first (`GET /v9/projects/<projectId>`) before suspecting the workflow or the token.
 - Verified deploy reference: `ebd8745` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
 - Verified deploy reference: `b504e26` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live.
+- Verified deploy reference: `c49b557` → `READY` (2026-12-17), admin single-flight loading states release (filtered tree, workflows excluded; source `bd436e6`), health `db: ok`, smoke `/`, `/shop`, `/cart`, `/admin/login` `200`, targeted purge + ISR revalidate ok.

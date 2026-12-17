@@ -5,3 +5,4 @@
 - Media for this store is still **Supabase Storage** (`product-images` bucket); `R2_UPLOAD_ENABLED=true` exists in env backups but `R2_PUBLIC_BASE` is empty, so nothing is served from R2 — do not document or rely on R2 until it is actually configured end-to-end.
 - Verified deploy reference: `05df005` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
 - Verified deploy reference: `18eacb2` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live (deploy stamp authored by `azecollection42@gmail.com`).
+- Verified deploy reference: `f14012d` → `READY` (2026-12-17), admin single-flight loading states release (identical-tree deploy stamp authored by `azecollection42@gmail.com`; source `bd436e6`), health `db: ok`, smoke `/`, `/shop`, `/cart`, `/admin/login` `200`, targeted purge + ISR revalidate ok.
