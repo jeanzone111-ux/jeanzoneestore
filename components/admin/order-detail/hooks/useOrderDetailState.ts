@@ -149,25 +149,27 @@ export function useOrderDetailState(initialOrder: Order) {
 
   // Prev = previous order in list (Left arrow ←, index - 1 / newer)
   // Next = next order in list (Right arrow →, index + 1 / older)
-  // At active list edges (first/last) or when outside active cache, fall back to
-  // server DB adjacency so Cancelled parcels & cross-page orders always navigate cleanly.
+  // When the current order is part of the active filtered list saved by Orders Log,
+  // navigation MUST stay strictly inside that filtered list — never fall back to
+  // all orders at the list edges (e.g. Unfulfilled filter must stay Unfulfilled only).
+  // DB adjacency fallback applies ONLY when the detail was opened outside any active filter list.
   const prevOrderId = isInActiveList
-    ? (activeIndex > 0 ? activeOrderIds[activeIndex - 1] : dbPrevOrderId)
+    ? (activeIndex > 0 ? activeOrderIds[activeIndex - 1] : null)
     : dbPrevOrderId;
 
   const nextOrderId = isInActiveList
-    ? (activeIndex >= 0 && activeIndex < activeOrderIds.length - 1 ? activeOrderIds[activeIndex + 1] : dbNextOrderId)
+    ? (activeIndex >= 0 && activeIndex < activeOrderIds.length - 1 ? activeOrderIds[activeIndex + 1] : null)
     : dbNextOrderId;
 
   const currentIndexDisplay = isInActiveList && activeOrderIds.length > 1
     ? `${activeIndex + 1} of ${activeOrderIds.length}`
     : null;
 
-  // 2. Same-origin API adjacent lookup whenever outside active list OR at list boundary
+  // 2. Same-origin API adjacent lookup ONLY when the order is outside the active
+  // filtered list (direct URL / no filter cache). Never fetch all-order adjacency
+  // for a filtered-list order — its Prev/Next are strictly the filtered IDs.
   useEffect(() => {
-    const needsBoundaryPrev = isInActiveList && activeIndex === 0;
-    const needsBoundaryNext = isInActiveList && activeIndex === activeOrderIds.length - 1;
-    if (isInActiveList && !needsBoundaryPrev && !needsBoundaryNext) {
+    if (isInActiveList) {
       return;
     }
 
