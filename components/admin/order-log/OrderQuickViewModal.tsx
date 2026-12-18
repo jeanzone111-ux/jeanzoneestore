@@ -324,6 +324,9 @@ export function OrderQuickViewModal({
                 trackingNumber={order.tracking_number}
                 courierName={order.courier_name}
                 orderStatus={order.status}
+                orderNumber={order.order_number}
+                customerPhone={order.customer_phone}
+                accessToken={order.access_token}
               />
             </div>
           </div>

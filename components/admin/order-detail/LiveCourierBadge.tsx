@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Truck, ExternalLink, Check, Copy, ChevronDown, ChevronUp, Clock } from '@/components/common/Icons';
+import { Truck, ExternalLink, Check, Copy, ChevronDown, ChevronUp, Clock, Package } from '@/components/common/Icons';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
+import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 
 interface LiveCourierBadgeProps {
   trackingNumber?: string | null;
   courierName?: string | null;
   orderStatus?: string;
+  orderNumber?: string | null;
+  customerPhone?: string | null;
+  accessToken?: string | null;
   compact?: boolean;
   variant?: 'card' | 'badge';
   className?: string;
@@ -17,6 +21,9 @@ export default function LiveCourierBadge({
   trackingNumber,
   courierName = 'PostEx',
   orderStatus,
+  orderNumber,
+  customerPhone,
+  accessToken,
   compact = false,
   variant = 'badge',
   className = '',
@@ -32,6 +39,20 @@ export default function LiveCourierBadge({
   const trackingUrl =
     liveData?.courier?.trackingUrl ||
     `https://postex.pk/tracking?cn=${encodeURIComponent(cn)}`;
+
+  // Store's own tracking page: /track-order auto-loads when order + valid phone are in URL.
+  // Fallback to the token receipt page if phone is unavailable/invalid.
+  const ownTrackingUrl = (() => {
+    const num = (orderNumber || '').trim();
+    const normPhone = normalizePkPhone(customerPhone);
+    if (num && isValidPkMobile(normPhone)) {
+      const params = new URLSearchParams({ order: num, phone: normPhone });
+      return `/track-order?${params.toString()}`;
+    }
+    if (accessToken) return `/order/${encodeURIComponent(accessToken)}`;
+    if (num) return `/track-order?${new URLSearchParams({ order: num }).toString()}`;
+    return null;
+  })();
 
   const copyCn = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -87,20 +108,34 @@ export default function LiveCourierBadge({
     const displayStatus = rawStatus || (clean ? clean.replace(/_/g, ' ') : orderStatus || 'Booked');
 
     return (
-      <a
-        href={trackingUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        title={`${resolvedCourier}: ${cn} · Click to track`}
-        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-transform hover:scale-105 ${statusBg} ${className}`}
-      >
-        <span className="relative flex h-1.5 w-1.5 shrink-0">
-          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${dotColor} opacity-75`} />
-          <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${dotColor}`} />
-        </span>
-        <span className="truncate max-w-[120px]">{displayStatus}</span>
-      </a>
+      <span className="inline-flex items-center gap-1 min-w-0">
+        <a
+          href={trackingUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          title={`${resolvedCourier}: ${cn} · Click to track`}
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-transform hover:scale-105 ${statusBg} ${className}`}
+        >
+          <span className="relative flex h-1.5 w-1.5 shrink-0">
+            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${dotColor} opacity-75`} />
+            <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${dotColor}`} />
+          </span>
+          <span className="truncate max-w-[120px]">{displayStatus}</span>
+        </a>
+        {ownTrackingUrl && (
+          <a
+            href={ownTrackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            title="Track on our website"
+            className="p-1 rounded-full text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0 active:scale-95"
+          >
+            <Package className="w-3 h-3" />
+          </a>
+        )}
+      </span>
     );
   }
 
@@ -219,18 +254,31 @@ export default function LiveCourierBadge({
           </div>
         )}
 
-        {/* External Courier Portal Redirect Link */}
-        {trackingUrl && (
-          <div className="pt-1">
-            <a
-              href={trackingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] py-2 px-3 text-xs font-bold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-all shadow-2xs"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
-              Track on {resolvedCourier} Portal
-            </a>
+        {/* Own Tracking Page + Courier Portal Redirect Links */}
+        {(ownTrackingUrl || trackingUrl) && (
+          <div className="pt-1 grid gap-2 sm:grid-cols-2">
+            {ownTrackingUrl && (
+              <a
+                href={ownTrackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full rounded-xl border border-emerald-600 bg-emerald-600 py-2 px-3 text-xs font-bold text-white hover:bg-emerald-700 transition-all shadow-2xs active:scale-[0.98]"
+              >
+                <Package className="h-3.5 w-3.5" />
+                Track on Our Website
+              </a>
+            )}
+            {trackingUrl && (
+              <a
+                href={trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] py-2 px-3 text-xs font-bold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-all shadow-2xs active:scale-[0.98]"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+                Track on {resolvedCourier} Portal
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -281,13 +329,26 @@ export default function LiveCourierBadge({
         </span>
       )}
 
+      {ownTrackingUrl && (
+        <a
+          href={ownTrackingUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          title="Track on our website"
+          className="p-1 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0 active:scale-95"
+        >
+          <Package className="w-3 h-3" />
+        </a>
+      )}
+
       <a
         href={trackingUrl}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}
         title="Open courier portal"
-        className="p-1 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0"
+        className="p-1 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shrink-0 active:scale-95"
       >
         <ExternalLink className="w-3 h-3" />
       </a>
