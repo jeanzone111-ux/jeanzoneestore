@@ -39,15 +39,23 @@ export function saveOrderNavContext(ctx: OrderNavContext): void {
     sessionStorage.setItem(ORDER_NAV_KEY, JSON.stringify(payload));
     sessionStorage.setItem('admin_orders_return_url', ctx.sourceUrl || '/admin/orders');
     
-    // Also sync with the existing filter storage key for backward compatibility
+    // Also sync with the existing filter storage key for backward compatibility.
+    // Merge with any saved filters so callers that omit filter fields (row click)
+    // never wipe the active tab / date / search state.
+    let prevFilter: Record<string, unknown> = {};
+    try {
+      const rawPrev = sessionStorage.getItem(ORDERS_FILTER_STORAGE_KEY);
+      prevFilter = rawPrev ? JSON.parse(rawPrev) : {};
+    } catch {}
     sessionStorage.setItem(ORDERS_FILTER_STORAGE_KEY, JSON.stringify({
-      dateFilter: ctx.timeRange,
-      customStartDate: ctx.startDate,
-      customEndDate: ctx.endDate,
-      activeTab: ctx.activeTab,
-      searchQuery: ctx.searchQuery,
-      currentPage: ctx.currentPage,
-      rowsPerPage: ctx.rowsPerPage,
+      ...prevFilter,
+      ...(ctx.timeRange !== undefined ? { dateFilter: ctx.timeRange } : {}),
+      ...(ctx.startDate !== undefined ? { customStartDate: ctx.startDate } : {}),
+      ...(ctx.endDate !== undefined ? { customEndDate: ctx.endDate } : {}),
+      ...(ctx.activeTab !== undefined ? { activeTab: ctx.activeTab } : {}),
+      ...(ctx.searchQuery !== undefined ? { searchQuery: ctx.searchQuery } : {}),
+      ...(ctx.currentPage !== undefined ? { currentPage: ctx.currentPage } : {}),
+      ...(ctx.rowsPerPage !== undefined ? { rowsPerPage: ctx.rowsPerPage } : {}),
       lastOpenedId: ctx.lastOpenedId,
       scrollPosition: ctx.scrollPosition,
     }));

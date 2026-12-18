@@ -10,6 +10,7 @@ import { isOrderPaid, isOrderUnfulfilled, getOrderPaymentMethod, getDeliveryStat
 import { OrderQuickViewModal } from './OrderQuickViewModal';
 import { saveOrderNavContext, getOrderNavContext, restoreOrderScrollAndHighlight } from '@/lib/hooks/useOrderNav';
 import { startNavigationProgress } from '@/components/common/NavigationProgress';
+import { saveActiveOrdersCache } from './ordersCache';
 
 interface OrderLogTableProps {
   sortedOrders: Order[];
@@ -134,17 +135,8 @@ export function OrderLogTable({
         sourceUrl: window.location.pathname + window.location.search,
       });
 
+      saveActiveOrdersCache(sortedOrders);
       try {
-        const orderIds = sortedOrders.map(o => o.id);
-        const ordersMap: Record<string, Order> = {};
-        sortedOrders.slice(0, 100).forEach(o => {
-          ordersMap[o.id] = o;
-        });
-        sessionStorage.setItem('admin_active_orders_cache', JSON.stringify({
-          orderIds,
-          orders: ordersMap,
-          timestamp: new Date().getTime(),
-        }));
         sessionStorage.setItem('admin_orders_return_url', window.location.pathname + window.location.search);
       } catch {
         // ignore

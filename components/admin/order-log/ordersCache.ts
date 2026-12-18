@@ -89,3 +89,38 @@ export function invalidateOrdersCache(): void {
     } catch {}
   }
 }
+
+/**
+ * Save the currently visible (filtered) orders list for Order Detail Prev/Next.
+ * SSOT used by Orders Log state sync and row click so the detail view always
+ * navigates strictly inside the active filtered list.
+ *
+ * If the full order objects exceed the sessionStorage quota, fall back to
+ * IDs-only (detail prefetches missing order bodies via API) instead of leaving
+ * a stale previous (possibly unfiltered) list behind.
+ */
+export function saveActiveOrdersCache(orders: Order[]): void {
+  if (typeof window === 'undefined' || !orders || orders.length === 0) return;
+  const orderIds = orders.map((o) => o.id);
+  const ordersMap: Record<string, Order> = {};
+  orders.slice(0, 100).forEach((o) => {
+    ordersMap[o.id] = o;
+  });
+  try {
+    sessionStorage.setItem(
+      'admin_active_orders_cache',
+      JSON.stringify({ orderIds, orders: ordersMap, timestamp: Date.now() })
+    );
+  } catch {
+    try {
+      sessionStorage.setItem(
+        'admin_active_orders_cache',
+        JSON.stringify({ orderIds, orders: {}, timestamp: Date.now() })
+      );
+    } catch {
+      try {
+        sessionStorage.removeItem('admin_active_orders_cache');
+      } catch {}
+    }
+  }
+}

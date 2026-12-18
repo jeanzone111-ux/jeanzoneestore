@@ -15,6 +15,7 @@ import {
   getCachedOrders,
   setCachedOrders,
   invalidateOrdersCache,
+  saveActiveOrdersCache,
 } from '../ordersCache';
 import {
   isRealNewOrderPayload,
@@ -846,22 +847,7 @@ export function useOrderLogState({
     if (typeof window === 'undefined') return;
     if (!sortedOrders || sortedOrders.length === 0) return;
 
-    try {
-      const orderIds = sortedOrders.map(o => o.id);
-      const ordersMap: Record<string, Order> = {};
-      // Cache up to 100 orders so sessionStorage remains light (~50-100KB)
-      sortedOrders.slice(0, 100).forEach(o => {
-        ordersMap[o.id] = o;
-      });
-
-      sessionStorage.setItem('admin_active_orders_cache', JSON.stringify({
-        orderIds,
-        orders: ordersMap,
-        timestamp: Date.now(),
-      }));
-    } catch {
-      // ignore storage quota error
-    }
+    saveActiveOrdersCache(sortedOrders);
   }, [sortedOrders]);
 
   const bulkActions = useOrderLogBulkActions(
