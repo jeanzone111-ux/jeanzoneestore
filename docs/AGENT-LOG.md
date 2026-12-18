@@ -1,6 +1,7 @@
 # AGENT LOG
 
 ## 2026-12-18
+- **Tracking history open by default.** `components/store/OrderResultCard.tsx` (storefront `/track-order` + `/order/[token]`) and `components/admin/order-detail/LiveCourierBadge.tsx` admin tracking card now initialize `showHistory = true`, so Chronological Delivery Updates are expanded on load and can still be collapsed with "Hide history". Verified `tsc` + `ui:check`. Not pushed/deployed.
 - **Admin order tracking → own website option (RULE DS28 shared primitive).** `components/admin/order-detail/LiveCourierBadge.tsx` card keeps the existing `Track on <Courier> Portal` button and adds a primary `Track on Our Website` button that opens the store's own `/track-order?order=<order_number>&phone=<normalized_phone>` (auto-loads the shared `OrderResultCard` live tracking; falls back to `/order/<access_token>` when phone is missing/invalid, or `/track-order?order=...` as last resort). Inline/compact badges also expose the own-tracking icon alongside the courier portal icon. New optional props `orderNumber`, `customerPhone`, `accessToken` wired from `components/admin/OrderDetailCanvas.tsx` and `components/admin/order-log/OrderQuickViewModal.tsx`; courier portal links and all other UI unchanged. Verified: `npx tsc --noEmit` 0 errors, `npm run ui:check` passed. Not pushed/deployed (per user instruction).
 
 Newest first. One line per change + files touched. Every task appends here (RULE 13, Definition of Done).

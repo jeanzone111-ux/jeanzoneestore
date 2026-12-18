@@ -29,7 +29,7 @@ export default function LiveCourierBadge({
   className = '',
 }: LiveCourierBadgeProps) {
   const [copied, setCopied] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(true);
   const cn = (trackingNumber || '').trim();
   const { data: liveData, loading } = usePostExLiveTracking(cn || null);
 

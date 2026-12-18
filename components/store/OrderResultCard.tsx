@@ -60,7 +60,7 @@ export default function OrderResultCard({
 }) {
   const { settings } = useSettings();
   const [copied, setCopied] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(true);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   // Real-time live courier tracking (Edge-cached & 5-minute browser cache, 0 extra DB/Vercel load)
