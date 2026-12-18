@@ -136,15 +136,32 @@ export function getItemImageUrl(
   if (!primaryUrl && galleryUrls.length > 0) primaryUrl = galleryUrls[0];
 
   const variant = getItemVariant(item);
-  if (variant.imageUrl) {
-    const variantUrl = variant.imageUrl.trim();
-    // A variant image is trustworthy ONLY when it belongs to the product's current
-    // gallery (or the product has no gallery at all — legacy rows). A duplicate or
-    // edited product that replaced its photos can otherwise still carry the old
-    // variant thumbnail in snapshots (cart/order/admin); fall back to the current
-    // gallery primary so old images never leak anywhere.
-    if (galleryUrls.length === 0) return variantUrl;
-    if (galleryUrls.includes(variantUrl)) return variantUrl;
+  if (variant.imageUrl && variant.imageUrl.trim()) {
+    return variant.imageUrl.trim();
+  }
+
+  // If selected_variant lacked image_url, check product.variants (when present, e.g. cart)
+  const rawVariants = Array.isArray(rawProd?.variants)
+    ? (rawProd.variants as Array<Record<string, unknown>>)
+    : [];
+  if (rawVariants.length > 0 && (variant.color || variant.size || variant.customValue)) {
+    const rawV = (rawItem.selected_variant ?? rawItem.selectedVariant ?? rawItem.variant) as
+      | Record<string, unknown>
+      | undefined;
+    const selectedId = typeof rawV?.id === 'string' ? rawV.id : undefined;
+    const matched = rawVariants.find((v) => {
+      const vImg = (v.image_url ?? v.imageUrl) as string | undefined;
+      if (typeof vImg !== 'string' || !vImg.trim()) return false;
+      if (selectedId && v.id === selectedId) return true;
+      if (variant.color && typeof v.color === 'string' && v.color.trim().toLowerCase() === variant.color.trim().toLowerCase()) {
+        return true;
+      }
+      return false;
+    });
+    const matchedUrl = (matched?.image_url ?? matched?.imageUrl) as string | undefined;
+    if (typeof matchedUrl === 'string' && matchedUrl.trim()) {
+      return matchedUrl.trim();
+    }
   }
 
   if (primaryUrl) return primaryUrl;

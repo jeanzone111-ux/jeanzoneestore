@@ -377,6 +377,7 @@ export default function OrderResultCard({
                     src={itemImgUrl}
                     alt={item.product?.name || 'Ordered item'}
                     fill
+                    unoptimized
                     sizes="56px"
                     className="object-cover"
                   />
