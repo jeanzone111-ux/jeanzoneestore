@@ -519,9 +519,14 @@ html {
   text-size-adjust: 100%;
 }
 
+html {
+  /* Custom shared PullToRefresh owns the down-pull gesture on every surface */
+  overscroll-behavior-y: none;
+}
+
 body {
-  /* Browser tab: leave native pull-to-refresh alone. */
-  overscroll-behavior-y: auto;
+  /* Block browser-native pull-to-refresh so the shared PTR pill + refresh run instead */
+  overscroll-behavior-y: none;
 }
 
 /* Installed (standalone) = chrome-free native shell: no rubber-band, no

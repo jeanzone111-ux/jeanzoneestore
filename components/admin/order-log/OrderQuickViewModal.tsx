@@ -17,7 +17,8 @@ import {
   MessageCircle, 
   Phone,
   Clock,
-  Tag
+  Tag,
+  X
 } from '@/components/common/Icons';
 import { isOrderPaid, getOrderPaymentMethod } from './orderLogUtils';
 import { OrderStatusBadge } from '@/components/admin/order-detail/OrderStatusBadge';
@@ -132,7 +133,15 @@ export function OrderQuickViewModal({
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (isSwipingRef.current) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, button, a, [role="dialog"], .prevent-swipe, [data-prevent-swipe]')) return;
+    // Never ignore `[role="dialog"]` here: the Modal overlay itself carries
+    // role="dialog", so it matched every touch and disabled swipe navigation.
+    if (
+      target?.closest(
+        'input, textarea, select, button, a, [contenteditable="true"], .prevent-swipe, [data-prevent-swipe]'
+      )
+    ) {
+      return;
+    }
     const touch = e.touches[0];
     touchStartXRef.current = touch.clientX;
     touchStartYRef.current = touch.clientY;
@@ -237,84 +246,99 @@ export function OrderQuickViewModal({
       onClose={onClose}
       variant="center"
       size="md"
-      className="p-0 overflow-hidden flex flex-col w-[94vw] sm:w-full max-w-2xl h-[min(86dvh,640px)] max-h-[calc(100dvh-2rem)] my-auto rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800"
+      className="p-0 overflow-hidden flex flex-col w-full max-w-[calc(100vw-1.25rem)] sm:max-w-2xl h-[min(86dvh,640px)] max-h-[calc(100dvh-2rem)] my-auto rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800"
       fitHeight={true}
       showClose={false}
       ariaLabel={`Quick view for order ${order.order_number}`}
     >
-      {/* Modal Top Header - Locked & Anchored (Never jumps or changes height) */}
-      <div className="px-3.5 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] shrink-0 z-20 min-h-[64px] flex flex-col justify-center">
-        <div className="flex items-center justify-between gap-2.5">
-          {/* Left: Package Icon + Order Number & Status Badges */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <Package className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-                <span className="font-extrabold text-gray-900 dark:text-white text-sm sm:text-base leading-none shrink-0">
-                  {order.order_number}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {paid ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Paid
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                      Unpaid
-                    </span>
-                  )}
-                  <OrderStatusBadge status={order.status} size="sm" />
-                </div>
-              </div>
-              <p className="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 mt-1 truncate" suppressHydrationWarning>
-                <span suppressHydrationWarning className="font-semibold text-gray-700 dark:text-gray-300">{orderDateFormatted}, {orderTimeFormatted}</span> · {order.customer_name || 'Guest'}
-              </p>
-            </div>
+      {/* Modal Top Header — smart two-tier native app bar (stable height, zero overlap on mobile) */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        className="shrink-0 z-20 bg-white dark:bg-[#16162a] border-b border-gray-200 dark:border-gray-800"
+      >
+        {/* Tier 1: Order number + customer/date subtitle (truncating) + close */}
+        <div className="flex items-center gap-2.5 px-3.5 sm:px-5 pt-3 pb-2">
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Package className="w-4 h-4" />
           </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-extrabold text-gray-900 dark:text-white text-[15px] sm:text-base leading-tight truncate">
+              {order.order_number}
+            </div>
+            <p className="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate" suppressHydrationWarning>
+              <span suppressHydrationWarning className="font-semibold text-gray-700 dark:text-gray-300">
+                {orderDateFormatted}, {orderTimeFormatted}
+              </span>
+              <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
+              <span className="font-medium text-gray-600 dark:text-gray-400">
+                {order.customer_name || 'Guest'}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white active:scale-90 transition-all cursor-pointer shrink-0"
+            aria-label="Close quick view"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-          {/* Right: Previous / Next Switcher & Close button — FIXED ANCHORED POSITION */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {ordersList.length > 1 && (
-              <div className="flex items-center border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden bg-white dark:bg-[#16162a] shadow-xs h-7">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  disabled={!prevOrder}
-                  className="w-7 h-7 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white disabled:opacity-20 disabled:cursor-not-allowed border-r border-gray-200 dark:border-gray-800 transition-colors cursor-pointer"
-                  title={prevOrder ? "Previous order (← Left Arrow)" : "First order"}
-                  aria-label="Previous order"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-2 h-7 flex items-center justify-center text-[10.5px] font-semibold text-gray-600 dark:text-gray-300 select-none whitespace-nowrap bg-gray-50/60 dark:bg-white/[0.02]">
-                  {currentIndex + 1} of {ordersList.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={!nextOrder}
-                  className="w-7 h-7 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                  title={nextOrder ? "Next order (→ Right Arrow)" : "Last order"}
-                  aria-label="Next order"
-                >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+        {/* Tier 2: Status pills (wrap safely) + anchored Prev/Next stepper (never clips) */}
+        <div className="flex items-center justify-between gap-2 px-3.5 sm:px-5 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+            {paid ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                Paid
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+                Unpaid
+              </span>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer text-xs font-bold"
-              aria-label="Close"
-            >
-              ✕
-            </button>
+            <OrderStatusBadge status={order.status} size="sm" />
           </div>
+
+          {ordersList.length > 1 && (
+            <div
+              className="flex items-center shrink-0 gap-0.5 p-0.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-white/[0.03] shadow-xs"
+              role="group"
+              aria-label="Navigate between orders"
+            >
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={!prevOrder}
+                className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white active:scale-90 disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-all cursor-pointer"
+                title={prevOrder ? 'Previous order (← Left Arrow)' : 'First order in this list'}
+                aria-label="Previous order"
+              >
+                <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+              <span
+                className="px-1.5 min-w-[44px] text-center text-[11px] font-bold text-gray-700 dark:text-gray-200 tabular-nums select-none whitespace-nowrap"
+                aria-live="polite"
+              >
+                {currentIndex >= 0 ? currentIndex + 1 : '–'}
+                <span className="text-gray-400 dark:text-gray-500 font-semibold"> / {ordersList.length}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={!nextOrder}
+                className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white active:scale-90 disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-all cursor-pointer"
+                title={nextOrder ? 'Next order (→ Right Arrow)' : 'Last order in this list'}
+                aria-label="Next order"
+              >
+                <ArrowRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -356,7 +380,7 @@ export function OrderQuickViewModal({
             </span>
           </div>
 
-          <div ref={articlesListRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain border border-gray-200 dark:border-gray-800 rounded-xl divide-y divide-gray-100 dark:divide-gray-800/80 bg-white dark:bg-[#16162a] shadow-xs [scrollbar-width:thin]">
+          <div ref={articlesListRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y border border-gray-200 dark:border-gray-800 rounded-xl divide-y divide-gray-100 dark:divide-gray-800/80 bg-white dark:bg-[#16162a] shadow-xs [scrollbar-width:thin]">
             {(!order.items || order.items.length === 0) ? (
               <div className="p-4 text-center text-xs text-gray-400">
                 No articles attached to this order.

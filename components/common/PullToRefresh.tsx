@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from '@/components/common/Icons';
+import { Portal } from '@/components/common/Portal';
 import { triggerPullRefresh } from '@/lib/utils/pullRefresh';
 
 interface PullToRefreshProps {
@@ -28,7 +29,12 @@ function hasScrolledAncestorInside(
   target: EventTarget | null,
   boundary: HTMLElement | null
 ): boolean {
-  let node = target instanceof HTMLElement ? target : null;
+  let node: HTMLElement | null =
+    target instanceof HTMLElement
+      ? target
+      : target instanceof Element
+        ? target.parentElement
+        : null;
   while (node && node !== boundary) {
     if (node.scrollTop > 1) {
       const style = window.getComputedStyle(node);
@@ -41,11 +47,14 @@ function hasScrolledAncestorInside(
   return false;
 }
 
-function shouldIgnorePullStart(target: EventTarget | null, boundary: HTMLElement | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+function shouldIgnorePullStart(
+  target: EventTarget | null,
+  boundary: HTMLElement | null
+): boolean {
+  if (!(target instanceof Element)) return false;
   if (
     target.closest(
-      'input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"], .modal-overlay, [data-no-ptr="true"], [data-drag-handle], .cursor-grab'
+      'input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"], .modal-overlay, [data-no-ptr="true"], [data-drag-handle]'
     )
   ) {
     return true;
@@ -136,12 +145,26 @@ export function PullToRefresh({
     const container = scrollContainerRef?.current ?? null;
     const boundary = container ?? document.body;
     const getScrollTop = () =>
-      container ? container.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+      container
+        ? container.scrollTop
+        : window.scrollY || document.documentElement.scrollTop || document.scrollingElement?.scrollTop || 0;
 
     const handleTouchStart = (e: TouchEvent) => {
       if (isRefreshingRef.current || e.touches.length !== 1) return;
-      if (getScrollTop() > 1) return;
-      if (shouldIgnorePullStart(e.target, boundary)) return;
+      const target = e.target;
+      // Admin scopes the gesture to its inner scroll container (plus the top
+      // header, where a native app pull naturally starts) so sidebar/bottom-nav
+      // touches never trigger refresh. Storefront is window-scrolling.
+      if (
+        container &&
+        target instanceof Element &&
+        !container.contains(target) &&
+        !target.closest('header')
+      ) {
+        return;
+      }
+      if (getScrollTop() > 2) return;
+      if (shouldIgnorePullStart(target, boundary)) return;
 
       const touch = e.touches[0];
       touchStateRef.current = {
@@ -158,7 +181,7 @@ export function PullToRefresh({
       const state = touchStateRef.current;
       if (!state.armed || isRefreshingRef.current || e.touches.length !== 1) return;
 
-      if (getScrollTop() > 1 && !state.pulling) {
+      if (getScrollTop() > 2 && !state.pulling) {
         state.armed = false;
         return;
       }
@@ -222,17 +245,20 @@ export function PullToRefresh({
       }
     };
 
-    const target: EventTarget = container ?? window;
-    target.addEventListener('touchstart', handleTouchStart as EventListener, { passive: true });
-    target.addEventListener('touchmove', handleTouchMove as EventListener, { passive: false });
-    target.addEventListener('touchend', handleTouchEndOrCancel as EventListener, { passive: true });
-    target.addEventListener('touchcancel', handleTouchEndOrCancel as EventListener, { passive: true });
+    // Listen at document level so touches inside nested scroll/overflow
+    // ancestors and iOS inner-scroll containers never stay invisible to PTR.
+    const optsMove: AddEventListenerOptions = { passive: false };
+    const optsPassive: AddEventListenerOptions = { passive: true };
+    document.addEventListener('touchstart', handleTouchStart, optsPassive);
+    document.addEventListener('touchmove', handleTouchMove, optsMove);
+    document.addEventListener('touchend', handleTouchEndOrCancel, optsPassive);
+    document.addEventListener('touchcancel', handleTouchEndOrCancel, optsPassive);
 
     return () => {
-      target.removeEventListener('touchstart', handleTouchStart as EventListener);
-      target.removeEventListener('touchmove', handleTouchMove as EventListener);
-      target.removeEventListener('touchend', handleTouchEndOrCancel as EventListener);
-      target.removeEventListener('touchcancel', handleTouchEndOrCancel as EventListener);
+      document.removeEventListener('touchstart', handleTouchStart);
+      document.removeEventListener('touchmove', handleTouchMove);
+      document.removeEventListener('touchend', handleTouchEndOrCancel);
+      document.removeEventListener('touchcancel', handleTouchEndOrCancel);
     };
   }, [scrollContainerRef, executeRefresh]);
 
@@ -243,51 +269,56 @@ export function PullToRefresh({
   const rotationDeg = Math.round(progress * 270);
 
   return (
-    <div
-      aria-live="polite"
-      aria-hidden={!isVisible}
-      className={`fixed inset-x-0 top-0 flex justify-center px-4 pointer-events-none select-none ${className}`}
-      style={{
-        zIndex: 'var(--z-pull-refresh)' as unknown as number,
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 8px)',
-        paddingBottom: '8px',
-        transform: `translateY(${isVisible ? 0 : -72}px)`,
-        opacity: isRefreshing ? 1 : Math.min(1, progress * 1.15),
-        transition: isPulling
-          ? 'none'
-          : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
-      }}
-    >
+    <Portal>
       <div
-        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-md text-xs font-semibold transition-colors ${
-          isRefreshing || isReady
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-            : 'bg-white border-gray-200 text-gray-600'
-        }`}
+        aria-live="polite"
+        aria-hidden={!isVisible}
+        data-ptr-pill="true"
+        className={`fixed inset-x-0 top-0 flex justify-center px-4 pointer-events-none select-none ${className}`}
         style={{
-          height: `${Math.max(32, Math.min(trayHeight, REFRESHING_HOLD_PX))}px`,
-          transform: `scale(${isRefreshing ? 1 : 0.85 + progress * 0.15})`,
-          transition: isPulling ? 'none' : 'transform 200ms ease, height 200ms ease',
+          zIndex: 'var(--z-pull-refresh)' as unknown as number,
+          paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)',
+          paddingBottom: '8px',
+          transform: isVisible ? 'translateY(0)' : 'translateY(calc(-100% - 8px))',
+          opacity: isVisible ? 1 : 0,
+          transition: isPulling
+            ? 'none'
+            : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
         }}
       >
-        <span className="inline-flex items-center justify-center w-4 h-4">
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600' : isReady ? 'text-emerald-600' : 'text-gray-500'}`}
-            style={
-              isRefreshing
-                ? undefined
-                : { transform: `rotate(${rotationDeg}deg)` }
-            }
-          />
-        </span>
-        <span>
-          {isRefreshing
-            ? 'Refreshing...'
-            : isReady
-              ? 'Release to refresh'
-              : 'Pull to refresh'}
-        </span>
+        <div
+          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-lg text-xs font-semibold transition-colors ${
+            isRefreshing || isReady
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              : 'bg-white border-gray-200 text-gray-700'
+          }`}
+          style={{
+            height: `${Math.max(34, Math.min(trayHeight, REFRESHING_HOLD_PX))}px`,
+            transform: `scale(${isRefreshing ? 1 : 0.88 + progress * 0.12})`,
+            transition: isPulling ? 'none' : 'transform 200ms ease, height 200ms ease',
+          }}
+        >
+          <span className="inline-flex items-center justify-center w-4 h-4">
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                isRefreshing ? 'animate-spin text-emerald-600' : isReady ? 'text-emerald-600' : 'text-gray-500'
+              }`}
+              style={
+                isRefreshing
+                  ? undefined
+                  : { transform: `rotate(${rotationDeg}deg)` }
+              }
+            />
+          </span>
+          <span className="whitespace-nowrap">
+            {isRefreshing
+              ? 'Refreshing...'
+              : isReady
+                ? 'Release to refresh'
+                : 'Pull to refresh'}
+          </span>
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
