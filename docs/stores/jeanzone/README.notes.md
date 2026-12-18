@@ -24,3 +24,4 @@
 - [ ] Daily DB backup: needs the project DB password (or Supabase automated backups) — `DATABASE_URL` still empty in this store's env
 - [ ] Cloudflare edge rules only if this zone is switched to proxied (today it is deliberately DNS-only, same as the flagship)
 - [ ] Google Search Console / sitemap submission for the new host
+- Verified deploy reference: `1986ac0` → Jeanzone VPS Deploy workflow success (2026-12-18, run `50292073539`), `/api/health?deep=1` reports commit `1986ac0` with `db: ok`, smoke `200` on `/`, `/shop`, `/cart`, `/track-order`, `/admin/login`, targeted purge + ISR revalidate ok — filtered Orders prev/next, native Quick View header/swipe, visible working pull-to-refresh.
