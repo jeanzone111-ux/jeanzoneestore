@@ -15,6 +15,8 @@
 
 - Verified deploy reference: `bd436e6` → Jeanzone VPS Deploy workflow success (2026-12-17, run `50132631504`), `/api/health?deep=1` reports commit `bd436e6` with `db: ok`, smoke `200` on `/`, `/shop`, `/cart`, `/admin/login`, targeted purge + ISR revalidate ok.
 
+- Verified deploy reference: `c16e3c0` → Jeanzone VPS Deploy workflow success (2026-12-18, run `50279488299`), `/api/health?deep=1` reports commit `c16e3c0` with `db: ok`, smoke `200` on `/`, `/shop`, `/cart`, `/track-order`, `/admin/login`, targeted purge + ISR revalidate ok.
+
 ### Pending for this store
 
 - [ ] Place one real test order end-to-end on the live domain (checkout → order row → WhatsApp link)

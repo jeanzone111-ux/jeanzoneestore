@@ -7,3 +7,4 @@
 - Verified deploy reference: `93a7ad8` → `READY` (2026-12-15), health `db: ok`, `product_detail_show_short_description: true` served from `/api/settings`.
 - Verified deploy reference: `b57d853` → `READY` (2026-12-17), health `db: ok`, coupon tracking migration + Coupons report live.
 - Verified deploy reference: `87006fb` → `READY` (2026-12-17), admin single-flight loading states release (filtered tree, workflows excluded; source `bd436e6`), health `db: ok`, smoke `/`, `/shop`, `/cart`, `/admin/login` `200`, targeted purge + ISR revalidate ok.
+- Verified deploy reference: `66a3f67` → `READY` (2026-12-18), shared pull-to-refresh + smooth order swap + tracking history default-expanded + own tracking link (filtered tree, workflows excluded; source `c16e3c0`), health `db: ok`, smoke `/`, `/shop`, `/cart`, `/track-order`, `/admin/login` `200`, targeted purge + ISR revalidate ok.
