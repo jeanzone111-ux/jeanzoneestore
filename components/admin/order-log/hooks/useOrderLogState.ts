@@ -22,7 +22,7 @@ import {
 } from '@/lib/utils/orderChime';
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 
 export interface CustomerFilter {
   id?: string;
@@ -881,7 +881,7 @@ export function useOrderLogState({
   );
 
   // Pull-to-Refresh: bypass SWR cache and reload active view (search / customer / date)
-  useAdminPullRefresh(async () => {
+  usePullToRefresh(async () => {
     invalidateOrdersCache();
     if (searchQuery.trim()) {
       await fetchOrdersFromApi(

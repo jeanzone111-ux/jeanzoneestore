@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import {
   CustomerRecord,
@@ -57,7 +57,7 @@ function AdminCustomersPageInner() {
     loadData();
   }, [loadData]);
 
-  useAdminPullRefresh(() => loadData(true));
+  usePullToRefresh(() => loadData(true));
 
   const handleViewOrders = async (customer: CustomerRecord) => {
     setSelectedCustomer(customer);

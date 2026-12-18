@@ -42,6 +42,13 @@ export function OrderQuickViewModal({
 }: OrderQuickViewModalProps) {
   const router = useRouter();
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [swapAnimation, setSwapAnimation] = useState<{ id: number; dir: 'prev' | 'next' } | null>(null);
+  const swapSeqRef = React.useRef(0);
+
+  // Reset swap animation when modal closes so reopening never replays an old slide.
+  useEffect(() => {
+    if (!open) setSwapAnimation(null);
+  }, [open]);
 
   // Find index in active list
   const currentIndex = order && ordersList.length > 0 
@@ -51,17 +58,20 @@ export function OrderQuickViewModal({
   const prevOrder = currentIndex > 0 ? ordersList[currentIndex - 1] : null;
   const nextOrder = currentIndex >= 0 && currentIndex < ordersList.length - 1 ? ordersList[currentIndex + 1] : null;
 
+  const selectOrderWithAnimation = useCallback((target: Order | null, dir: 'prev' | 'next') => {
+    if (!target || !onSelectOrder) return;
+    swapSeqRef.current += 1;
+    setSwapAnimation({ id: swapSeqRef.current, dir });
+    onSelectOrder(target);
+  }, [onSelectOrder]);
+
   const handlePrev = useCallback(() => {
-    if (prevOrder && onSelectOrder) {
-      onSelectOrder(prevOrder);
-    }
-  }, [prevOrder, onSelectOrder]);
+    selectOrderWithAnimation(prevOrder, 'prev');
+  }, [prevOrder, selectOrderWithAnimation]);
 
   const handleNext = useCallback(() => {
-    if (nextOrder && onSelectOrder) {
-      onSelectOrder(nextOrder);
-    }
-  }, [nextOrder, onSelectOrder]);
+    selectOrderWithAnimation(nextOrder, 'next');
+  }, [nextOrder, selectOrderWithAnimation]);
 
   // Keyboard navigation when modal is open
   useEffect(() => {
@@ -309,11 +319,14 @@ export function OrderQuickViewModal({
       </div>
 
       {/* Body: Products List as Primary Hero + Compact Shopify Metadata Strip */}
-      <div 
+      <div
+        key={`${order.id}-${swapAnimation?.id ?? 0}`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
-        className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden touch-pan-y"
+        className={`flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden touch-pan-y ${
+          swapAnimation ? (swapAnimation.dir === 'prev' ? 'order-swap-prev' : 'order-swap-next') : ''
+        }`}
       >
         {/* Tracking CN Strip (Inside body so header never overflows or shifts buttons) */}
         {order.tracking_number && (

@@ -524,7 +524,7 @@ Applies permanently to **every** UI/UX surface: storefront, admin, modals, email
 | Catalog grid skeletons | `components/store/shared/ProductGridSkeleton.tsx` |
 | Product card title clamp + min-height | `lib/utils/styles.ts::getSharedTitleClampClass` (RULE DS26) |
 | Card touch/hover focus behaviour | `lib/hooks/useMobileCardFocus.ts` (UI_RULES §10) |
-| Admin pull-to-refresh | `components/admin/layout/AdminPullToRefresh.tsx` (RULE PWA4) |
+| Pull-to-refresh gesture + tray (storefront + admin, all pages/tabs) | `components/common/PullToRefresh.tsx` + `lib/utils/pullRefresh.ts` (`usePullToRefresh`) (RULE PWA4) |
 | PWA service worker + install prompt | `components/common/PwaServiceWorker.tsx`, `components/store/PwaInstallPrompt.tsx` |
 | Sort options / ordering | `lib/sorting/sortOptions.ts` (RULE SORT1) |
 | Sticky/nav offsets & z-index layers | `app/globals.css` tokens (`--offset-*`, `--z-*`) — never `bottom-0`/`z-[9999]` one-offs |

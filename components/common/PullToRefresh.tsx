@@ -1,25 +1,22 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { RefreshCw } from '@/components/common/Icons';
-import { triggerAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { triggerPullRefresh } from '@/lib/utils/pullRefresh';
 
-interface AdminPullToRefreshProps {
-  scrollContainerRef: React.RefObject<HTMLElement | null>;
-  onRefresh: () => void | Promise<void>;
+interface PullToRefreshProps {
+  /** Optional scroll container (admin main). Omit for window-scrolling surfaces (storefront). */
+  scrollContainerRef?: React.RefObject<HTMLElement | null> | null;
+  /** Optional custom refresh action. Defaults to triggering registered handlers + router.refresh(). */
+  onRefresh?: () => void | Promise<void>;
+  className?: string;
 }
 
 const DEAD_ZONE_PX = 10;
 /**
- * Refresh fires on FINGER TRAVEL, not on the damped visual height.
- *
- * Old behaviour: the tray opened after a 10px pull (so it *looked* armed) but the
- * release only counted when the damped height reached 60px — which needs ~124px
- * of finger travel. Normal thumbs released around 40–60px, so the gesture showed
- * "Refreshing" intent and then did nothing. 55px of travel matches a comfortable
- * Facebook/Instagram-style pull. Measured on a real touch sequence: a 60px finger
- * drag = 50px travel after the 10px dead zone → fires; 45px drag does not, and the
- * tray still reads "Pull to refresh" at that point, so the label never lies.
+ * Refresh fires on FINGER TRAVEL, not on the damped visual pill height.
+ * 50px travel after a 10px dead zone (~60px drag) is the comfortable native threshold.
  */
 const TRIGGER_TRAVEL_PX = 50;
 const MAX_PULL_PX = 94;
@@ -29,7 +26,7 @@ const SAFETY_TIMEOUT_MS = 10_000;
 
 function hasScrolledAncestorInside(
   target: EventTarget | null,
-  boundary: HTMLElement
+  boundary: HTMLElement | null
 ): boolean {
   let node = target instanceof HTMLElement ? target : null;
   while (node && node !== boundary) {
@@ -44,7 +41,7 @@ function hasScrolledAncestorInside(
   return false;
 }
 
-function shouldIgnorePullStart(target: EventTarget | null, container: HTMLElement): boolean {
+function shouldIgnorePullStart(target: EventTarget | null, boundary: HTMLElement | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (
     target.closest(
@@ -53,21 +50,21 @@ function shouldIgnorePullStart(target: EventTarget | null, container: HTMLElemen
   ) {
     return true;
   }
-  return hasScrolledAncestorInside(target, container);
+  return hasScrolledAncestorInside(target, boundary);
 }
 
 /**
- * SSOT Native PWA Pull-to-Refresh gesture & spinner tray attached to `<main id="admin-main-content">`.
- * Works uniformly across Orders, Products, Inventory, Customers, Abandoned Carts, and all Admin tabs.
+ * ONE shared PWA Pull-to-Refresh gesture + floating pill tray for Storefront AND Admin
+ * (RULE DS28 / RULE PWA4). Works on window-scrolling storefront pages (when no scroll
+ * container is passed) and on inner-scroll admin `<main>` containers.
  */
-export function AdminPullToRefresh({
+export function PullToRefresh({
   scrollContainerRef,
   onRefresh,
-}: AdminPullToRefreshProps) {
+  className = '',
+}: PullToRefreshProps) {
+  const router = useRouter();
   const [pullPx, setPullPx] = useState(0);
-  // Real finger travel (px). Kept in state because the confidence copy
-  // ("Release to refresh") and the spinner rotation are driven by it, not by
-  // the damped visual tray height.
   const [pullTravel, setPullTravel] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -113,13 +110,18 @@ export function AdminPullToRefresh({
     const minSpin = new Promise<void>((resolve) => setTimeout(resolve, MIN_SPIN_MS));
     const timeoutGuard = new Promise<void>((resolve) => setTimeout(resolve, SAFETY_TIMEOUT_MS));
 
+    const runRefresh = async () => {
+      if (onRefreshRef.current) {
+        await onRefreshRef.current();
+      } else {
+        await triggerPullRefresh();
+        router.refresh();
+      }
+    };
+
     try {
       await Promise.race([
-        Promise.allSettled([
-          triggerAdminPullRefresh(),
-          Promise.resolve(onRefreshRef.current()),
-          minSpin,
-        ]),
+        Promise.allSettled([runRefresh(), minSpin]),
         timeoutGuard,
       ]);
     } finally {
@@ -128,16 +130,18 @@ export function AdminPullToRefresh({
       setPullPx(0);
       setPullTravel(0);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
+    const container = scrollContainerRef?.current ?? null;
+    const boundary = container ?? document.body;
+    const getScrollTop = () =>
+      container ? container.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
 
     const handleTouchStart = (e: TouchEvent) => {
       if (isRefreshingRef.current || e.touches.length !== 1) return;
-      if (el.scrollTop > 1) return;
-      if (shouldIgnorePullStart(e.target, el)) return;
+      if (getScrollTop() > 1) return;
+      if (shouldIgnorePullStart(e.target, boundary)) return;
 
       const touch = e.touches[0];
       touchStateRef.current = {
@@ -154,7 +158,7 @@ export function AdminPullToRefresh({
       const state = touchStateRef.current;
       if (!state.armed || isRefreshingRef.current || e.touches.length !== 1) return;
 
-      if (el.scrollTop > 1 && !state.pulling) {
+      if (getScrollTop() > 1 && !state.pulling) {
         state.armed = false;
         return;
       }
@@ -210,7 +214,6 @@ export function AdminPullToRefresh({
       setIsPulling(false);
 
       if (wasPulling && finalTravel >= TRIGGER_TRAVEL_PX) {
-        // Keep the armed state visible while the spinner holds.
         setPullTravel(TRIGGER_TRAVEL_PX);
         void executeRefresh();
       } else {
@@ -219,22 +222,22 @@ export function AdminPullToRefresh({
       }
     };
 
-    el.addEventListener('touchstart', handleTouchStart, { passive: true });
-    el.addEventListener('touchmove', handleTouchMove, { passive: false });
-    el.addEventListener('touchend', handleTouchEndOrCancel, { passive: true });
-    el.addEventListener('touchcancel', handleTouchEndOrCancel, { passive: true });
+    const target: EventTarget = container ?? window;
+    target.addEventListener('touchstart', handleTouchStart as EventListener, { passive: true });
+    target.addEventListener('touchmove', handleTouchMove as EventListener, { passive: false });
+    target.addEventListener('touchend', handleTouchEndOrCancel as EventListener, { passive: true });
+    target.addEventListener('touchcancel', handleTouchEndOrCancel as EventListener, { passive: true });
 
     return () => {
-      el.removeEventListener('touchstart', handleTouchStart);
-      el.removeEventListener('touchmove', handleTouchMove);
-      el.removeEventListener('touchend', handleTouchEndOrCancel);
-      el.removeEventListener('touchcancel', handleTouchEndOrCancel);
+      target.removeEventListener('touchstart', handleTouchStart as EventListener);
+      target.removeEventListener('touchmove', handleTouchMove as EventListener);
+      target.removeEventListener('touchend', handleTouchEndOrCancel as EventListener);
+      target.removeEventListener('touchcancel', handleTouchEndOrCancel as EventListener);
     };
   }, [scrollContainerRef, executeRefresh]);
 
   const isVisible = isRefreshing || pullPx > 0;
   const trayHeight = isRefreshing ? REFRESHING_HOLD_PX : pullPx;
-  // Progress mirrors the REAL trigger distance so "Release to refresh" means it.
   const progress = Math.min(1, pullTravel / TRIGGER_TRAVEL_PX);
   const isReady = progress >= 1;
   const rotationDeg = Math.round(progress * 270);
@@ -243,26 +246,28 @@ export function AdminPullToRefresh({
     <div
       aria-live="polite"
       aria-hidden={!isVisible}
-      className={`w-full overflow-hidden flex items-center justify-center select-none pointer-events-none ${
-        isVisible ? 'mb-2' : 'mb-0'
-      }`}
+      className={`fixed inset-x-0 top-0 flex justify-center px-4 pointer-events-none select-none ${className}`}
       style={{
-        height: `${trayHeight}px`,
+        zIndex: 'var(--z-pull-refresh)' as unknown as number,
+        paddingTop: 'max(env(safe-area-inset-top, 0px), 8px)',
+        paddingBottom: '8px',
+        transform: `translateY(${isVisible ? 0 : -72}px)`,
         opacity: isRefreshing ? 1 : Math.min(1, progress * 1.15),
         transition: isPulling
           ? 'none'
-          : 'height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, margin-bottom 220ms ease',
+          : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
     >
       <div
-        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-sm text-xs font-semibold transition-colors ${
+        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-md text-xs font-semibold transition-colors ${
           isRefreshing || isReady
             ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
             : 'bg-white border-gray-200 text-gray-600'
         }`}
         style={{
+          height: `${Math.max(32, Math.min(trayHeight, REFRESHING_HOLD_PX))}px`,
           transform: `scale(${isRefreshing ? 1 : 0.85 + progress * 0.15})`,
-          transition: isPulling ? 'none' : 'transform 200ms ease',
+          transition: isPulling ? 'none' : 'transform 200ms ease, height 200ms ease',
         }}
       >
         <span className="inline-flex items-center justify-center w-4 h-4">

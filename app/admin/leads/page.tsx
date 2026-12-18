@@ -10,7 +10,7 @@ import { WhatsAppSubscriber, EmailSubscriber } from '@/lib/types';
 import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 import { LeadsStatsGrid, WhatsAppLeadsTab, EmailSubscribersTab } from './components';
 
@@ -48,7 +48,7 @@ function AdminLeadsPageInner() {
     loadLeads();
   }, [loadLeads]);
 
-  useAdminPullRefresh(() => loadLeads(true));
+  usePullToRefresh(() => loadLeads(true));
 
   // Filtered WhatsApp Leads
   const filteredLeads = useMemo(() => {

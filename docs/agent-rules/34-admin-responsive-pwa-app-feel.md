@@ -130,23 +130,18 @@ Before completing any UI change in Admin/POS:
 
 ---
 
-## 12. Admin PWA Pull-to-Refresh Standard (RULE PWA4 — MANDATORY SSOT)
-1. **Top-Scroll Native Pull-to-Refresh Gesture (`AdminPullToRefresh`)**:
-   - When an admin user is at the top of the Admin scroll container (`#admin-main-content`, `scrollTop <= 1`) on mobile/PWA/touch screens and swipes downward, an elastic top pull tray reveals a smooth loading spinner pill (`Pull to refresh` → `Release to refresh` → `Refreshing...`) and triggers a live refresh of the active page data + admin header/sidebar counts.
-   - **The trigger measures REAL FINGER TRAVEL (`TRIGGER_TRAVEL_PX = 50`, after the 10px dead zone → ~60px of drag), never the damped visual tray height.** The old `60px` damped check needed ~124px of finger travel: the tray looked armed, the user released at a normal 40–70px, and nothing refreshed (real report: "scroll down pe refresh nahi hota"). Copy and progress are travel-based too, so the pill never says "Release to refresh" when it would not fire.
-2. **Single Shared Architecture (`components/admin/layout/AdminPullToRefresh.tsx` + `lib/utils/adminPullRefresh.ts`)**:
-   - Mounted once inside `app/admin/AdminClientLayout.tsx` on `<main id="admin-main-content">` via `onRefresh={handlePullRefresh}`, where `handlePullRefresh` = `await triggerAdminPullRefresh()` → `router.refresh()` → **if no page subscribed a handler, bump a key so the client subtree remounts**. A bare `router.refresh()` alone never re-runs client `useEffect`/fetch code, which is why pull-to-refresh appeared to do nothing on handler-less pages. Never hand-roll per-page touch-pull handlers.
-   - `triggerAdminPullRefresh()` returns `boolean` (did any page handle it?) — that return value is what gates the remount fallback. Never change it back to `void`.
-   - Server-rendered admin pages/lists (such as `ProductList`, `InventoryManager`, `OrderLog`) MUST sync updated `initial*` props when `router.refresh()` executes so newly fetched server data reflects immediately without a hard browser reload.
-   - Client-fetched admin pages & tabs (`Orders` via `useOrderLogState`, `Abandoned Carts`, `Customers`, `Reviews`, `Messages`, `Leads`, etc.) MUST register silent refetch callbacks via `useAdminPullRefresh(handler)` so active filters/tabs reload fresh data cleanly without flashing blank skeletons.
-   - **Refresh must be content-only ("wohi area only"): the gesture refreshes the list/page region inside `<main>`, never a full page reload and never a whole-app remount — bottom nav, sidebar and header stay mounted, scroll position is preserved.**
-3. **Gesture Conflict & Safety Guards**:
-   - MUST NOT activate when scrolled down (`scrollTop > 1`), inside open modals/drawers/dialogs (`[role="dialog"]`, `[aria-modal="true"]`), inside nested scrolled containers, on horizontal swipes (tabs/carousels), or inside text inputs/drag handles.
-   - Minimum visual spin time (`450ms`) + safety timeout (`10s`) guarantee the spinner never flickers away unreadably or hangs indefinitely.
-
-
-
----
+## 12. Universal PWA Pull-to-Refresh Standard — Storefront + Admin (RULE PWA4 — MANDATORY SSOT)
+1. **One shared gesture + tray everywhere (`PullToRefresh`)**:
+   - Every touch/PWA surface — **all storefront pages** (`app/(store)/layout.tsx`) and **all admin pages/tabs** (`app/admin/AdminClientLayout.tsx`) — uses the SAME shared `components/common/PullToRefresh.tsx` component and `lib/utils/pullRefresh.ts` registry (`usePullToRefresh(handler)`, `triggerPullRefresh()`). Never hand-roll per-page touch-pull handlers, never fork an admin-only copy.
+   - At top scroll (`scrollTop <= 1` / `window.scrollY <= 1`) a downward pull reveals the shared floating pill (`Pull to refresh` → `Release to refresh` → `Refreshing...`). Trigger is measured on **real finger travel** (`TRIGGER_TRAVEL_PX = 50` after a 10px dead zone), not the damped visual height, so copy and firing always agree.
+   - The pill is fixed at the top with safe-area padding (`--z-pull-refresh`) and never shifts layout. Minimum visual spin (`450ms`) + safety timeout (`10s`) prevent flicker or hangs.
+2. **Mount + refresh behavior (content-only, never a full reload):**
+   - **Storefront:** mounted once in `app/(store)/layout.tsx` with no scroll ref (window-scrolling). Release runs registered `usePullToRefresh` handlers + `router.refresh()` so the current route's server data refreshes while nav/cart/bottom-bar stay mounted and scroll position is preserved.
+   - **Admin:** mounted once in `app/admin/AdminClientLayout.tsx` on `<main id="admin-main-content">` with `onRefresh={handlePullRefresh}` = `notifyAdminCountsChanged()` → `await triggerPullRefresh()` → `router.refresh()` → **if no page subscribed, bump a key to remount the page subtree** (client `useEffect` fetches otherwise don't rerun). Never change the `triggerPullRefresh()` boolean return contract.
+   - Client-fetched views (admin Orders/Customers/Reviews/Messages/Leads/Abandoned Carts, storefront client-fetched tabs) register silent refetch callbacks via the shared `usePullToRefresh(handler)` hook so active filters/tabs reload without blank skeletons.
+3. **Gesture conflict & safety guards:**
+   - MUST NOT activate when scrolled down, inside open modals/drawers/dialogs (`[role="dialog"]`, `[aria-modal="true"]`, `.modal-overlay`), inside nested scrolled containers, on horizontal swipes (tabs/carousels), or inside text inputs / drag handles (`data-no-ptr` opt-out exists).
+   - Works for both window scroll (storefront) and inner scroll container (admin `#admin-main-content`).
 
 ## 13. Never-Stuck Actions & Shared Action Menu (RULE PWA5 — MANDATORY SSOT)
 

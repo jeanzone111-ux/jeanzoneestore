@@ -22,6 +22,8 @@ export function useOrderDetailState(initialOrder: Order) {
   const isUpdating = isBusy;
   const [isNavigatingOrder, setIsNavigatingOrder] = useState(false);
   const [navDirection, setNavDirection] = useState<'prev' | 'next' | null>(null);
+  const [orderSwapAnimation, setOrderSwapAnimation] = useState<{ id: number; dir: 'prev' | 'next' | null } | null>(null);
+  const orderSwapSeqRef = useRef(0);
   const navReqIdRef = useRef(0);
 
   /**
@@ -253,17 +255,17 @@ export function useOrderDetailState(initialOrder: Order) {
 
     const applyOrder = (target: Order) => {
       if (reqId !== navReqIdRef.current) return;
-      setOrder(target);
       currentOrderIdRef.current = target.id;
+      orderSwapSeqRef.current += 1;
+      setOrderSwapAnimation({ id: orderSwapSeqRef.current, dir });
+      setOrder(target);
       const newUrl = `/admin/orders/detail?id=${target.id}`;
       // Update browser address bar and history WITHOUT triggering Next.js server roundtrip
       window.history.replaceState({ orderId: target.id }, '', newUrl);
-      setTimeout(() => {
-        if (reqId === navReqIdRef.current) {
-          setIsNavigatingOrder(false);
-          setNavDirection(null);
-        }
-      }, 60);
+      // Data is already on screen — release the loading lock immediately so the
+      // directional swap animation plays without a dimmed/locked frame.
+      setIsNavigatingOrder(false);
+      setNavDirection(null);
     };
 
     // Check in-memory cache first (0ms instant)
@@ -373,12 +375,12 @@ export function useOrderDetailState(initialOrder: Order) {
       if (e.key === 'ArrowLeft') {
         if (prevOrderId) {
           e.preventDefault();
-          navigateToOrder(prevOrderId);
+          navigateToOrder(prevOrderId, 'prev');
         }
       } else if (e.key === 'ArrowRight') {
         if (nextOrderId) {
           e.preventDefault();
-          navigateToOrder(nextOrderId);
+          navigateToOrder(nextOrderId, 'next');
         }
       }
     };
@@ -440,14 +442,14 @@ export function useOrderDetailState(initialOrder: Order) {
       if (deltaX < 0 && nextOrderIdRef.current) {
         // Swiped LEFT (finger moves right to left) -> Next order (Right arrow →)
         isSwipingRef.current = true;
-        navigateToOrder(nextOrderIdRef.current);
+        navigateToOrder(nextOrderIdRef.current, 'next');
         setTimeout(() => {
           isSwipingRef.current = false;
         }, 250);
       } else if (deltaX > 0 && prevOrderIdRef.current) {
         // Swiped RIGHT (finger moves left to right) -> Previous order (Left arrow ←)
         isSwipingRef.current = true;
-        navigateToOrder(prevOrderIdRef.current);
+        navigateToOrder(prevOrderIdRef.current, 'prev');
         setTimeout(() => {
           isSwipingRef.current = false;
         }, 250);
@@ -475,6 +477,7 @@ export function useOrderDetailState(initialOrder: Order) {
     isPending,
     isNavigatingOrder,
     navDirection,
+    orderSwapAnimation,
     isDropdownOpen, setIsDropdownOpen,
     isEditingOrder, setIsEditingOrder,
     handleOpenEditOrder,

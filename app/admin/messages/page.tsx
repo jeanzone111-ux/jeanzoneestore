@@ -12,7 +12,7 @@ import {
   type ContactMessage,
 } from '@/lib/services/contact-messages';
 import { toast } from 'sonner';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 import { buildAdminContactReplyEmailURL } from '@/lib/utils/whatsapp';
 
 export default function AdminMessagesPage() {
@@ -35,7 +35,7 @@ export default function AdminMessagesPage() {
 
   useEffect(() => { load(); }, []);
 
-  useAdminPullRefresh(() => load(true));
+  usePullToRefresh(() => load(true));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

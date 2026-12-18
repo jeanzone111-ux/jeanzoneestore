@@ -11,6 +11,7 @@ import TrafficBeacon from '@/components/store/TrafficBeacon';
 import PwaServiceWorker from '@/components/common/PwaServiceWorker';
 import PwaInstallPrompt from '@/components/store/PwaInstallPrompt';
 import KeyboardInsetController from '@/components/store/KeyboardInsetController';
+import { PullToRefresh } from '@/components/common/PullToRefresh';
 import { getSettings } from '@/lib/services/settings';
 import { getDomainBrand } from '@/lib/utils/getDomainBrand';
 
@@ -27,6 +28,7 @@ export default async function StoreLayout({
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-50 dark:bg-[#0f0f1b] text-gray-900 dark:text-gray-100 pb-36 md:pb-0 transition-colors duration-200">
+      <PullToRefresh />
       <Suspense fallback={null}>
         <ScrollRestorer />
       </Suspense>

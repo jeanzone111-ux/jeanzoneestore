@@ -14,10 +14,10 @@ import { AdminMobileDrawer } from '@/components/admin/layout/AdminMobileDrawer';
 import { AdminMobileBottomBar } from '@/components/admin/layout/AdminMobileBottomBar';
 import { AdminHeader } from '@/components/admin/layout/AdminHeader';
 import { AdminCommandPalette } from '@/components/admin/layout/AdminCommandPalette';
-import { AdminPullToRefresh } from '@/components/admin/layout/AdminPullToRefresh';
+import { PullToRefresh } from '@/components/common/PullToRefresh';
 import { resetBodyScrollLock } from '@/lib/hooks/useBodyScrollLock';
-import { triggerAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
-import { subscribeAdminCountsRefresh } from '@/lib/utils/adminCountsSync';
+import { triggerPullRefresh } from '@/lib/utils/pullRefresh';
+import { notifyAdminCountsChanged, subscribeAdminCountsRefresh } from '@/lib/utils/adminCountsSync';
 
 function AdminLayoutContent({
   children,
@@ -37,7 +37,7 @@ function AdminLayoutContent({
   /**
    * Admin PWA pull-to-refresh (RULE PWA4).
    *
-   * 1. Runs every page-level handler that subscribed via `useAdminPullRefresh`
+   * 1. Runs every page-level handler that subscribed via `usePullToRefresh`
    *    (Orders, Customers, Reviews, Messages, Leads, Abandoned Carts) — those
    *    bypass their SWR cache and hit the API directly.
    * 2. Always revalidates the server components (`router.refresh()`).
@@ -47,7 +47,8 @@ function AdminLayoutContent({
    *    never changed — the reported bug.
    */
   const handlePullRefresh = useCallback(async () => {
-    const handledByPage = await triggerAdminPullRefresh();
+    notifyAdminCountsChanged();
+    const handledByPage = await triggerPullRefresh();
     router.refresh();
     if (!handledByPage) {
       setRefreshNonce((n) => n + 1);
@@ -429,7 +430,7 @@ function AdminLayoutContent({
           className="flex-1 min-h-0 w-full max-w-full px-3 sm:px-4 md:px-5 pt-3 sm:pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 overflow-y-auto overflow-x-clip overscroll-y-none bg-slate-50 text-gray-900 transition-colors duration-200"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          <AdminPullToRefresh
+          <PullToRefresh
             scrollContainerRef={mainContentRef}
             onRefresh={handlePullRefresh}
           />

@@ -11,7 +11,7 @@ import {
   AbandonedCartDetailDrawer 
 } from './components';
 import { useAbandonedCartsData } from './hooks/useAbandonedCartsData';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 
 export default function AbandonedCartsPage() {
   const router = useRouter();
@@ -65,7 +65,7 @@ export default function AbandonedCartsPage() {
     clearAllFilters,
   } = useAbandonedCartsData();
 
-  useAdminPullRefresh(async () => {
+  usePullToRefresh(async () => {
     await fetchCarts(true);
   });
 

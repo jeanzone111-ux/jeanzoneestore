@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { getClientSiteUrl } from '@/lib/site-url';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
-import { useAdminPullRefresh } from '@/lib/utils/adminPullRefresh';
+import { usePullToRefresh } from '@/lib/utils/pullRefresh';
 import ReviewDetailSheet from '@/components/admin/ReviewDetailSheet';
 import PostReviewModal from '@/components/admin/PostReviewModal';
 import ReviewImageZoomModal from '@/components/store/ReviewImageZoomModal';
@@ -75,7 +75,7 @@ function AdminReviewsPageInner() {
     loadData();
   }, []);
 
-  useAdminPullRefresh(() => loadData(true));
+  usePullToRefresh(() => loadData(true));
 
   const handleToggleApprove = async (id: string, currentApproved: boolean) => {
     await run(`approve:${id}`, async () => {

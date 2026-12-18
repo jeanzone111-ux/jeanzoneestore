@@ -104,6 +104,7 @@
   --z-toast: 75;
   --z-cookie: 80;
   --z-header: 100;
+  --z-pull-refresh: 110;
   --z-drawer: 999;
   --z-modal: 1000;
 }
@@ -1561,4 +1562,28 @@ textarea.field-input--valid {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* ============================================================
+   SHARED ORDER SWAP TRANSITIONS (Order Detail + Quick View)
+   ============================================================ */
+@keyframes order-swap-next {
+  from { opacity: 0.45; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes order-swap-prev {
+  from { opacity: 0.45; transform: translate3d(-18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes order-swap-fade {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.order-swap-next { animation: order-swap-next 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.order-swap-prev { animation: order-swap-prev 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.order-swap-fade { animation: order-swap-fade 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .order-swap-next,
+  .order-swap-prev,
+  .order-swap-fade { animation: none !important; }
 }

@@ -46,6 +46,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
     isPending,
     isNavigatingOrder,
     navDirection,
+    orderSwapAnimation,
     isDropdownOpen, setIsDropdownOpen,
     isEditingOrder, setIsEditingOrder,
     handleOpenEditOrder,
@@ -476,7 +477,18 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
           onCancel={handleCloseEditOrder}
         />
       ) : (
-        <div className={`grid grid-cols-1 lg:grid-cols-[1fr_310px] gap-3 sm:gap-4 items-start transition-opacity duration-150 ${isNavigatingOrder ? 'opacity-60 pointer-events-none' : ''}`}>
+        <div
+          key={`${order.id}-${orderSwapAnimation?.id ?? 0}`}
+          className={`grid grid-cols-1 lg:grid-cols-[1fr_310px] gap-3 sm:gap-4 items-start transition-opacity duration-150 ${
+            orderSwapAnimation
+              ? orderSwapAnimation.dir === 'prev'
+                ? 'order-swap-prev'
+                : orderSwapAnimation.dir === 'next'
+                  ? 'order-swap-next'
+                  : 'order-swap-fade'
+              : ''
+          } ${isNavigatingOrder ? 'opacity-60 pointer-events-none' : ''}`}
+        >
           <div className="flex flex-col gap-3 sm:gap-4">
             {/* Products Card - High Density Native App Style */}
             <div className="bg-white dark:bg-[#16162a] rounded-xl sm:rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
