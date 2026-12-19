@@ -2,7 +2,7 @@
 
 import { useRef, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
-import type { UploadTask } from './useMediaManagerData';
+import type { MediaItem, UploadTask } from './useMediaManagerData';
 
 interface UseMediaDragAndDropUploadOptions {
   mode: 'library' | 'selector';
@@ -13,6 +13,8 @@ interface UseMediaDragAndDropUploadOptions {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   /** selector mode: called with the final URL so the modal can auto-select it */
   onUploaded?: (url: string) => void;
+  /** library/selector mode: immediately prepend new media row into grid */
+  onItemUploaded?: (item: MediaItem) => void;
 }
 
 const MAX_PARALLEL = 2;                 // slow-phone friendly
@@ -33,10 +35,20 @@ export function useMediaDragAndDropUpload({
   fetchMedia,
   fileInputRef,
   onUploaded,
+  onItemUploaded,
 }: UseMediaDragAndDropUploadOptions) {
   const dragCounter = useRef(0);
   const queueRef = useRef<UploadTask[]>([]);
   const activeRef = useRef(0);
+  const fetchMediaRef = useRef(fetchMedia);
+  const onUploadedRef = useRef(onUploaded);
+  const onItemUploadedRef = useRef(onItemUploaded);
+
+  useEffect(() => {
+    fetchMediaRef.current = fetchMedia;
+    onUploadedRef.current = onUploaded;
+    onItemUploadedRef.current = onItemUploaded;
+  }, [fetchMedia, onUploaded, onItemUploaded]);
 
   const validate = (file: File): string | null => {
     const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i.test(file.name);
@@ -102,17 +114,24 @@ export function useMediaDragAndDropUpload({
         if (xhr.status >= 200 && xhr.status < 300) {
           let resUrl = '';
           let sizeAfter: number | undefined;
+          let uploadedItem: MediaItem | undefined;
           try {
             const json = JSON.parse(xhr.responseText);
             resUrl = json.url || json.file_url || '';
             sizeAfter = json.sizeKb ? json.sizeKb * 1024 : (json.size || undefined);
+            if (json.media && typeof json.media === 'object') {
+              uploadedItem = json.media as MediaItem;
+            }
           } catch { /* ignore */ }
           patch(setUploadTasks, id, {
             status: 'completed', stage: 'completed', progress: 100,
             resultUrl: resUrl, sizeAfter, slow: false, xhr: undefined,
           });
-          if (mode === 'selector' && resUrl) onUploaded?.(resUrl);
-          fetchMedia();
+          if (uploadedItem) onItemUploadedRef.current?.(uploadedItem);
+          if (mode === 'selector' && resUrl) onUploadedRef.current?.(resUrl);
+          if (activeRef.current <= 1 && queueRef.current.length === 0) {
+            fetchMediaRef.current();
+          }
         } else {
           let msg = 'Upload failed';
           try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* ignore */ }

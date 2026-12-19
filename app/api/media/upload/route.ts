@@ -139,10 +139,23 @@ export async function POST(request: Request) {
       aiError = aiMsg;
     }
 
+    const finalRecord = meta
+      ? {
+          ...mediaRecord,
+          alt_text: meta.alt_text ?? mediaRecord.alt_text,
+          seo_filename: meta.seo_filename ?? mediaRecord.seo_filename,
+          title: meta.title ?? mediaRecord.title,
+          description: meta.description ?? mediaRecord.description,
+          caption: meta.caption ?? mediaRecord.caption,
+          ai_generated: true,
+        }
+      : mediaRecord;
+
     return NextResponse.json({
       success: true,
       id: mediaRecord.id,
       url: fileUrl,
+      media: finalRecord,
       ai_generated: !!meta,
       ai_error: aiError,
       aiProvider,

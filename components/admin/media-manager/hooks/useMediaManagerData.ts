@@ -144,8 +144,21 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
 
   const isSavingSortOrder = action.isPending('sort-order');
   const [isDragging, setIsDragging] = useState(false);
+  const fetchSeqRef = useRef(0);
+
+  const prependMediaItem = (item: MediaItem) => {
+    if (!item?.id) return;
+    setMedia((prev) => {
+      if (prev.some((m) => m.id === item.id)) {
+        return prev.map((m) => (m.id === item.id ? item : m));
+      }
+      return [item, ...prev];
+    });
+    setCurrentPage(1);
+  };
 
   const fetchMedia = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       setLoading(true);
       const supabase = createClient();
@@ -172,6 +185,7 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
 
       const { data, error } = await query;
       if (error) throw error;
+      if (seq !== fetchSeqRef.current) return;
       setMedia(data || []);
 
       if (mode === 'library') {
@@ -179,25 +193,32 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
           .from('media_library')
           .select('file_size')
           .not('deleted_at', 'is', null);
+        if (seq !== fetchSeqRef.current) return;
         const totalDeletedBytes = (deletedData || []).reduce((sum, item) => sum + (item.file_size || 0), 0);
         setDeletedBytes(totalDeletedBytes);
       }
     } catch (err: unknown) {
+      if (seq !== fetchSeqRef.current) return;
       console.error('[Media Manager] Load error:', err);
       toast.error('Failed to load media files');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const mediaActions = useMediaActions(action, fetchMedia, mediaUsage.loadUsageCrossReferences);
 
   useEffect(() => {
-    fetchMedia();
-    if (mode === 'library') {
-      mediaUsage.loadUsageCrossReferences();
-      mediaAi.fetchAiSettings();
-    }
+    queueMicrotask(() => {
+      fetchMedia();
+      if (mode === 'library') {
+        mediaUsage.loadUsageCrossReferences();
+        mediaAi.fetchAiSettings();
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, aiFilter, sortBy, typeFilter]);
 
   const applyDateFilter = (items: MediaItem[]) => {
@@ -379,6 +400,7 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     unusedBytes,
     usedPercentage,
     fetchMedia,
+    prependMediaItem,
     loadUsageCrossReferences: mediaUsage.loadUsageCrossReferences,
     handleDelete: (id: string, url: string) =>
       mediaActions.handleDelete(id, url, setSelectedIds, setCleanerUnusedSelected, setCleanerUsedSelected),

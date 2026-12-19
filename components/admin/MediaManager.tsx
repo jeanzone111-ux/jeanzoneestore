@@ -96,6 +96,7 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
     unusedBytes,
     usedPercentage,
     fetchMedia,
+    prependMediaItem,
     loadUsageCrossReferences,
     handleDelete,
     handleBulkDeleteUnused,
@@ -128,6 +129,7 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
     setIsDragging,
     fetchMedia,
     fileInputRef,
+    onItemUploaded: prependMediaItem,
     onUploaded: (url: string) => {
       // selector mode: auto-select the freshly uploaded image
       if (mode === 'selector') {
