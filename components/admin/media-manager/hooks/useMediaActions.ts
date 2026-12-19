@@ -91,11 +91,16 @@ export function useMediaActions(
         const toastId = toast.loading(`Moving ${cleanerUnusedSelected.size} file(s) to Trash...`);
         const supabase = createClient();
         const idsToDelete = Array.from(cleanerUnusedSelected);
-        const { error: dbError } = await supabase
-          .from('media_library')
-          .update({ deleted_at: new Date().toISOString() })
-          .in('id', idsToDelete);
-        if (dbError) throw dbError;
+        const deletedAt = new Date().toISOString();
+        const CHUNK = 50;
+        for (let i = 0; i < idsToDelete.length; i += CHUNK) {
+          const chunk = idsToDelete.slice(i, i + CHUNK);
+          const { error: dbError } = await supabase
+            .from('media_library')
+            .update({ deleted_at: deletedAt })
+            .in('id', chunk);
+          if (dbError) throw dbError;
+        }
 
         toast.success(`${idsToDelete.length} file(s) moved to Trash.`, { id: toastId });
         setCleanerUnusedSelected(new Set());
@@ -135,11 +140,16 @@ export function useMediaActions(
       try {
         const toastId = toast.loading(`Moving ${selectedIds.length} file(s) to Trash...`);
         const supabase = createClient();
-        const { error: dbError } = await supabase
-          .from('media_library')
-          .update({ deleted_at: new Date().toISOString() })
-          .in('id', selectedIds);
-        if (dbError) throw dbError;
+        const deletedAt = new Date().toISOString();
+        const CHUNK = 50;
+        for (let i = 0; i < selectedIds.length; i += CHUNK) {
+          const chunk = selectedIds.slice(i, i + CHUNK);
+          const { error: dbError } = await supabase
+            .from('media_library')
+            .update({ deleted_at: deletedAt })
+            .in('id', chunk);
+          if (dbError) throw dbError;
+        }
 
         toast.success(`${selectedIds.length} file(s) moved to Trash.`, { id: toastId });
         setSelectedIds([]);

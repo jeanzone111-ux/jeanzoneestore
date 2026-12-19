@@ -158,12 +158,19 @@ export default function MediaManager({ mode, onSelect, multiple = false, onClose
     await run('edit-save', async () => {
       try {
         const supabase = createClient();
+        const hasTags = Boolean(
+          item.alt_text?.trim() ||
+          item.title?.trim() ||
+          item.description?.trim() ||
+          item.caption?.trim()
+        );
         const { error } = await supabase.from('media_library').update({
           alt_text: item.alt_text,
           title: item.title,
           description: item.description,
           caption: item.caption,
-          ai_enabled: item.ai_enabled
+          ai_enabled: item.ai_enabled,
+          ...(hasTags ? { ai_generated: true } : {}),
         }).eq('id', item.id);
 
         if (error) throw error;
