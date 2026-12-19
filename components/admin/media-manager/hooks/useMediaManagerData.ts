@@ -157,45 +157,44 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     setCurrentPage(1);
   };
 
+  const markItemTagged = (id: string, meta?: Partial<MediaItem>) => {
+    setMedia((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              ...(meta || {}),
+              ai_generated: true,
+            }
+          : m
+      )
+    );
+  };
+
   const fetchMedia = async () => {
     const seq = ++fetchSeqRef.current;
     try {
       setLoading(true);
-      const supabase = createClient();
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (aiFilter !== 'all') params.set('aiFilter', aiFilter);
+      if (typeFilter !== 'all') params.set('typeFilter', typeFilter);
+      if (sortBy !== 'newest') params.set('sortBy', sortBy);
+      if (mode === 'library') params.set('includeDeletedBytes', '1');
 
-      let query = supabase.from('media_library').select('*').is('deleted_at', null);
-
-      if (search.trim()) {
-        query = query.ilike('original_filename', `%${search}%`);
+      const res = await fetch(`/api/media/list?${params.toString()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
       }
-      if (aiFilter === 'generated') {
-        query = query.eq('ai_generated', true);
-      } else if (aiFilter === 'pending') {
-        query = query.or('ai_generated.eq.false,ai_generated.is.null');
-      }
-      if (typeFilter === 'image') {
-        query = query.like('mime_type', 'image/%');
-      } else if (typeFilter === 'video') {
-        query = query.like('mime_type', 'video/%');
-      }
-      if (sortBy === 'newest') query = query.order('created_at', { ascending: false });
-      else if (sortBy === 'oldest') query = query.order('created_at', { ascending: true });
-      else if (sortBy === 'size-desc') query = query.order('file_size', { ascending: false });
-      else if (sortBy === 'size-asc') query = query.order('file_size', { ascending: true });
-
-      const { data, error } = await query;
-      if (error) throw error;
+      const json = (await res.json()) as { items?: MediaItem[]; deletedBytes?: number };
       if (seq !== fetchSeqRef.current) return;
-      setMedia(data || []);
-
-      if (mode === 'library') {
-        const { data: deletedData } = await supabase
-          .from('media_library')
-          .select('file_size')
-          .not('deleted_at', 'is', null);
-        if (seq !== fetchSeqRef.current) return;
-        const totalDeletedBytes = (deletedData || []).reduce((sum, item) => sum + (item.file_size || 0), 0);
-        setDeletedBytes(totalDeletedBytes);
+      setMedia(json.items || []);
+      if (mode === 'library' && typeof json.deletedBytes === 'number') {
+        setDeletedBytes(json.deletedBytes);
       }
     } catch (err: unknown) {
       if (seq !== fetchSeqRef.current) return;
@@ -409,8 +408,8 @@ export function useMediaManagerData({ mode, multiple, onSelect, onClose }: UseMe
     handleBulkDelete: () => mediaActions.handleBulkDelete(selectedIds, setSelectedIds),
     handleCopyUrl,
     downloadAsZip: (ids: Set<string>, name: string) => mediaActions.downloadAsZip(ids, name, media),
-    handleSingleGenerate: (item: MediaItem) => mediaAi.handleSingleGenerate(item, fetchMedia),
-    handleBulkGenerate: () => mediaAi.handleBulkGenerate(selectedIds, media, fetchMedia, () => setSelectedIds([])),
+    handleSingleGenerate: (item: MediaItem) => mediaAi.handleSingleGenerate(item, fetchMedia, markItemTagged),
+    handleBulkGenerate: () => mediaAi.handleBulkGenerate(selectedIds, media, fetchMedia, () => setSelectedIds([]), markItemTagged),
     toggleSelect,
     toggleSelectAll,
     handleConfirmSelection,

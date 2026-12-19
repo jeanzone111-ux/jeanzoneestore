@@ -40,7 +40,11 @@ export function useMediaAI(action: SingleFlight) {
     });
   };
 
-  const handleSingleGenerate = async (item: MediaItem, onRefresh: () => void) => {
+  const handleSingleGenerate = async (
+    item: MediaItem,
+    onRefresh: () => void,
+    onItemTagged?: (id: string, meta?: Partial<MediaItem>) => void
+  ) => {
     await action.run(`generate:${item.id}`, async () => {
       try {
         setGeneratingId(item.id);
@@ -55,6 +59,8 @@ export function useMediaAI(action: SingleFlight) {
           if (response.status >= 500) setVisionApiError(resData.error || 'API key issue — update in Settings');
           throw new Error(resData.error || 'Failed to generate meta');
         }
+        if (resData?.data) onItemTagged?.(item.id, resData.data as Partial<MediaItem>);
+        else onItemTagged?.(item.id);
         toast.success(`AI alt tags written for: ${item.original_filename}`);
         onRefresh();
       } catch (err: unknown) {
@@ -69,7 +75,8 @@ export function useMediaAI(action: SingleFlight) {
     selectedIds: string[],
     media: MediaItem[],
     onRefresh: () => void,
-    onClearSelection: () => void
+    onClearSelection: () => void,
+    onItemTagged?: (id: string, meta?: Partial<MediaItem>) => void
   ) => {
     if (!selectedIds.length) return;
     const CONCURRENCY = 3;
@@ -102,6 +109,8 @@ export function useMediaAI(action: SingleFlight) {
                 body: JSON.stringify({ image_url: item.file_url, media_id: item.id })
               });
               if (!res.ok) throw new Error(await res.text());
+              const resJson = await res.json().catch(() => ({}));
+              onItemTagged?.(item.id, resJson?.data as Partial<MediaItem> | undefined);
               setBulkCompletedIds(prev => [...prev, item.id]);
               localDone++;
             } catch {
