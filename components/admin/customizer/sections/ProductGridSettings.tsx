@@ -90,10 +90,12 @@ export default function ProductGridSettings({
         <select
           value={sortMethod}
           onChange={e => {
-            handleSettingsChange('sortMethod', e.target.value);
-            if (e.target.value === 'manual' && !settings.manualProductIds) {
-              handleSettingsChange('manualProductIds', []);
+            const next = e.target.value;
+            const patch: Record<string, unknown> = { sortMethod: next };
+            if (next === 'manual' && !settings.manualProductIds) {
+              patch.manualProductIds = [];
             }
+            onUpdateSection({ settings: { ...settings, ...patch } });
           }}
           className="w-full px-3 py-2 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#e94560] text-gray-900 dark:text-white"
         >
