@@ -8,6 +8,7 @@ import { usePostExCityFetcher } from '@/lib/hooks/usePostExCityFetcher';
 import { EditableRow, PostExBookingManifestTableProps } from './types';
 import PostExRowDetailsModal from './PostExRowDetailsModal';
 import { PostExDesktopTable } from './PostExDesktopTable';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
 import { PostExMobileCards } from './PostExMobileCards';
 import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
 
@@ -111,6 +112,10 @@ export default function PostExBookingManifestTable({ orders, settings, onGoBack 
           [id]: { success: false, error: err instanceof Error ? err.message : 'Request failed' },
         }));
       }
+    }
+
+    if (cns.length > 0) {
+      invalidateOrdersCache();
     }
 
     if (settings.postex_auto_download_label && cns.length > 0) {

@@ -15,6 +15,7 @@ import {
   getCachedOrders,
   setCachedOrders,
   invalidateOrdersCache,
+  consumeOrdersCacheDirty,
   saveActiveOrdersCache,
 } from '../ordersCache';
 import {
@@ -578,8 +579,12 @@ export function useOrderLogState({
     rowsPerPage,
   ]);
 
-  // Seed SSR orders into cache on mount so initial render skips redundant refetch/skeleton
+  // Seed SSR orders into cache on mount ONLY when no mutation invalidated the cache.
+  // If an order was just trashed/updated/booked, initialOrders may come from Next.js
+  // Client Router Cache (stale RSC payload) — skip seeding so fresh API data loads immediately.
   useEffect(() => {
+    const wasDirty = consumeOrdersCacheDirty();
+    if (wasDirty) return;
     if (initialOrders.length > 0 || (initialTotalRows ?? 0) === 0) {
       const ssrKey = buildOrdersCacheKey(initialDateFilter, undefined, undefined, 1, 50, initialResolvedTab, 'all');
       if (!getCachedOrders(ssrKey)) {

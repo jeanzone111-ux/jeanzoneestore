@@ -5,10 +5,12 @@ import { Order } from '@/lib/types';
 // returning from Order Detail renders in 0ms without skeleton flash.
 // Cleared immediately on any mutation or realtime order event.
 
-const ORDERS_CACHE_TTL = 3 * 60 * 1000; // 3 minutes max retention
-const ORDERS_SWR_FRESH_MS = 20 * 1000; // Revalidate silently in background after 20s
+const ORDERS_CACHE_TTL = 3 * 60 * 1000; // 3 minutes max retention for 0ms SWR paint
+const ORDERS_SWR_FRESH_MS = 0; // Always revalidate silently in background so status/trash is never stale
 const SESSION_STORAGE_KEY = 'admin_orders_swr_cache_v1';
+const DIRTY_STORAGE_KEY = 'admin_orders_swr_dirty_v1';
 const MAX_PERSISTED_KEYS = 8;
+let ordersCacheDirty = false;
 
 export interface OrdersCacheEntry {
   orders: Order[];
@@ -83,11 +85,27 @@ export function setCachedOrders(key: string, orders: Order[], count: number): vo
 
 export function invalidateOrdersCache(): void {
   ordersCache.clear();
+  ordersCacheDirty = true;
   if (typeof window !== 'undefined') {
     try {
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      sessionStorage.setItem(DIRTY_STORAGE_KEY, '1');
     } catch {}
   }
+}
+
+export function consumeOrdersCacheDirty(): boolean {
+  let dirty = ordersCacheDirty;
+  ordersCacheDirty = false;
+  if (typeof window !== 'undefined') {
+    try {
+      if (sessionStorage.getItem(DIRTY_STORAGE_KEY) === '1') {
+        dirty = true;
+        sessionStorage.removeItem(DIRTY_STORAGE_KEY);
+      }
+    } catch {}
+  }
+  return dirty;
 }
 
 /**

@@ -126,10 +126,15 @@ export function useOrderLogBulkActions(
       setSelectedOrderIds([]);
 
       try {
-        await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
-        toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
+        const results = await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
+        const failedCount = results.filter(r => !r?.success).length;
         invalidateOrdersCache();
         notifyAdminCountsChanged();
+        if (failedCount > 0) {
+          toast.error(`${failedCount} order(s) failed to trash — please refresh`);
+        } else {
+          toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
+        }
       } catch (err) {
         console.error(err);
         toast.error('Some orders failed to trash — please refresh');
