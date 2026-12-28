@@ -445,3 +445,8 @@ Stores running on Contabo VPS (Ubuntu + Docker + Caddy, blue-green) follow **RUL
 
 
 
+
+## RULE DUAL-VPS-PARITY — TotVogue + JeanZone Full Parity (MANDATORY)
+1. **Always apply identically to BOTH VPS stores:** Every `e-store` change — **DB schema/migrations/RPCs, codebase, VPS configs/cron/hardening, and cache/CDN/purging rules** — MUST be applied to **BOTH TotVogue (`totvoguepk-bot/zaynahsestore-tv`, `ziucrfpebpxijqhwmqre`) AND JeanZone (`jeanzone111-ux/jeanzoneestore`, `oaicwycjuflsuqrsavzc`)** in the same rollout (strictly isolated per store per RULE VPS-ONE1).
+2. **DB-before-code gate (NEVER violate):** Before pushing code to either store, diff/apply ALL new columns, tables, and RPCs on BOTH TotVogue and JeanZone DBs + run `NOTIFY pgrst, 'reload schema'` so neither store EVER hits missing-column `400`/`500` errors on storefront or admin.
+3. **Post-deploy verify both stores:** After every rollout, verify live storefront (`/`, `/shop`, `/api/products/list`), admin (`/admin`, `/api/health`), and targeted cache purge on BOTH `www.totvogue.pk` and `www.jeanzon.com`.

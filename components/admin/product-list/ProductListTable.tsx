@@ -89,7 +89,7 @@ export default function ProductListTable({
                 </th>
                 <th className="py-2.5 px-3 min-w-[200px]">Product</th>
                 <th className="py-2.5 px-2 hidden 2xl:table-cell w-24 shrink-0 whitespace-nowrap">SKU</th>
-                <th className="py-2.5 px-2 w-24 shrink-0 whitespace-nowrap">Price</th>
+                <th className="py-2.5 px-2 w-32 shrink-0 whitespace-nowrap">Price</th>
                 <th className="py-2.5 px-2 hidden lg:table-cell w-32 shrink-0 whitespace-nowrap">Option / Stock</th>
                 <th className="py-2.5 px-2 hidden md:table-cell text-center w-16 shrink-0 whitespace-nowrap">Visible</th>
                 <th className="py-2.5 px-2 hidden xl:table-cell text-center w-20 shrink-0 whitespace-nowrap">Featured</th>
@@ -181,7 +181,7 @@ export default function ProductListTable({
                         {product.sku || '—'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-2 font-black text-gray-900 dark:text-white text-xs md:text-sm whitespace-nowrap w-24 shrink-0">
+                    <td className="py-2.5 px-2 font-black text-gray-900 dark:text-white text-xs md:text-sm whitespace-normal leading-tight tabular-nums w-32 shrink-0">
                       {displayPrice(product)}
                     </td>
                     <td className="py-2.5 px-2 font-semibold text-xs hidden lg:table-cell w-32 shrink-0">
