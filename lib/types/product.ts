@@ -32,6 +32,7 @@ export interface ProductVariant {
   color_hex?: string;          // hex color for solid swatch
   price?: number;
   compare_price?: number;
+  cost?: number;
   stock: number;
   sku?: string;
   image_url?: string;          // image linked to this variant
@@ -71,6 +72,7 @@ export interface Product {
   compare_price?: number;
   cost?: number;
   sku?: string;
+  barcode?: string;
   category_id?: string;
   category?: Category;
   stock: number;
@@ -139,6 +141,7 @@ export interface ExportedVariant {
   color_hex?: string;
   price?: number;
   compare_price?: number;
+  cost?: number;
   stock: number;
   sku?: string;
   image_url?: string;

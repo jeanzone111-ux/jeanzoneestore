@@ -4,6 +4,16 @@
 
 ---
 
+### [2026-12-27] Product-level barcode + parent price backfill
+
+**Files:** `supabase/migrations/20261227000400_product_barcode.sql`, `supabase/migrations/20261227000500_product_price_backfill.sql`, `supabase/schema/SUPER_MASTER_SCHEMA.sql`
+
+**Changes:**
+1. Added `public.products.barcode TEXT` + `idx_products_barcode`; backfilled from legacy variant barcode where missing.
+2. Backfilled `products.price` / `compare_price` from active variant minimums where parent was 0/null.
+
+---
+
 ### [2026-12-04] v10.2.0 — Dual Email Delivery (Gmail SMTP + Resend API) & Bulk Offer Campaigns
 
 **Files:** `supabase/migrations/20261204000000_dual_email_resend_and_campaigns.sql`, `supabase/schema/SUPER_MASTER_SCHEMA.sql`

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Image from 'next/image';
 import { Modal } from '@/components/common/Modal';
 import StarRating from '@/components/store/StarRating';
@@ -32,6 +32,8 @@ export default function WriteReviewModal({
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const renderedAtRef = useRef<number>(Date.now());
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -100,6 +102,8 @@ export default function WriteReviewModal({
         rating,
         comment: comment.trim() || undefined,
         images: uploadedImageUrls,
+        honeypot,
+        renderedAt: renderedAtRef.current,
       });
 
       toast.success('Review submitted! It will appear after approval.');
@@ -135,6 +139,22 @@ export default function WriteReviewModal({
       ariaLabel="Write a Customer Review modal"
     >
       <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
+        {/* Invisible anti-bot honeypot (offscreen, hidden from humans) */}
+        <div
+          aria-hidden="true"
+          style={{ position: 'absolute', opacity: 0, zIndex: -1, pointerEvents: 'none', height: 0, width: 0, overflow: 'hidden' }}
+        >
+          <label htmlFor="modal_review_website_url_hp">Website URL</label>
+          <input
+            id="modal_review_website_url_hp"
+            type="text"
+            name="website_url_hp"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+          />
+        </div>
         {/* Product selection with search & image */}
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">

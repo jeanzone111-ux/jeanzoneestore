@@ -13,6 +13,8 @@ interface ProductFormBasicInfoProps {
   setSlug: (val: string) => void;
   sku: string;
   setSku: (val: string) => void;
+  barcode: string;
+  setBarcode: (val: string) => void;
   categorySearchQuery: string;
   setCategorySearchQuery: (val: string) => void;
   flattenedCategories: FlattenedCategory[];

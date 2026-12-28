@@ -55,18 +55,16 @@ export function useProductDetailState({ product, settings }: UseProductDetailSta
     setVariants(product.variants || []);
   }, [product.variants]);
 
-  // Real-time stock sync on mount — eliminates stale cached stock values instantly
+  // Real-time stock sync on mount via server proxy (never calls supabase.co directly from browser)
   useEffect(() => {
     let cancelled = false;
     async function syncRealtimeStock() {
       if (!product.id || !product.has_variants) return;
       try {
-        const { createClient } = await import('@/lib/supabase/client');
-        const supabase = createClient();
-        const { data: liveVars } = await supabase
-          .from('product_variants')
-          .select('id, stock')
-          .eq('product_id', product.id);
+        const res = await fetch(`/api/products/${encodeURIComponent(product.id)}/stock`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json() as { variants?: Array<{ id: string; stock: number }> };
+        const liveVars = json.variants;
         if (!cancelled && liveVars && liveVars.length > 0) {
           const liveStockMap = new Map(liveVars.map(v => [v.id, v.stock]));
           setVariants(prev => prev.map(v => {

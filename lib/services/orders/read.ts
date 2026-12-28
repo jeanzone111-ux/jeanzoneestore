@@ -8,12 +8,14 @@ import { mapOrder, OrderRow } from './types';
 export const getOrdersForLog = async (options?: {
   timeRange?: string;
   limit?: number;
+  tab?: string;
 }): Promise<{ orders: Order[]; totalCount: number; timeRange: string }> => {
   const timeRange =
     options?.timeRange && ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'all'].includes(options.timeRange)
       ? options.timeRange
       : 'today';
   const limit = options?.limit ?? 50;
+  const isPosTab = options?.tab === 'pos';
 
   try {
     let query = supabaseAdmin
@@ -21,6 +23,10 @@ export const getOrdersForLog = async (options?: {
       .select('*', { count: 'exact' })
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
+
+    // POS-synced bills only ever appear under the dedicated POS tab; online tabs
+    // (All/Unfulfilled/Fulfilled/etc.) exclude them.
+    query = isPosTab ? query.eq('channel', 'pos') : query.neq('channel', 'pos');
 
     const now = Date.now();
     const DAY = 86_400_000;

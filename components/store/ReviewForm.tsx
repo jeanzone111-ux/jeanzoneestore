@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { submitReview } from '@/lib/services/reviews';
 import { uploadReviewImage } from '@/lib/uploadImage';
 import StarRating from './StarRating';
@@ -22,6 +22,8 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const renderedAtRef = useRef<number>(Date.now());
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -91,7 +93,9 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
         contact: contact.trim(),
         rating,
         comment: comment.trim() || undefined,
-        images: uploadedImageUrls
+        images: uploadedImageUrls,
+        honeypot,
+        renderedAt: renderedAtRef.current,
       });
 
       toast.success('Review submitted! It will appear after approval.');
@@ -123,6 +127,22 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
       onSubmit={handleSubmit}
       className="text-gray-900 dark:text-white space-y-4 transition-colors duration-200 bg-white dark:bg-[#16162a] p-5 rounded-2xl border border-gray-200 dark:border-gray-800/80 shadow-sm"
     >
+      {/* Invisible anti-bot honeypot (offscreen, hidden from humans) */}
+      <div
+        aria-hidden="true"
+        style={{ position: 'absolute', opacity: 0, zIndex: -1, pointerEvents: 'none', height: 0, width: 0, overflow: 'hidden' }}
+      >
+        <label htmlFor={`review_website_url_hp_${productId}`}>Website URL</label>
+        <input
+          id={`review_website_url_hp_${productId}`}
+          type="text"
+          name="website_url_hp"
+          tabIndex={-1}
+          autoComplete="off"
+          value={honeypot}
+          onChange={(e) => setHoneypot(e.target.value)}
+        />
+      </div>
       {/* Interactive Rating */}
       <div className="space-y-1">
         <label className="block text-xs font-bold uppercase tracking-wider text-gray-400">Your Rating <span className="text-red-500">*</span></label>

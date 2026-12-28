@@ -22,7 +22,7 @@ export default function DuplicateProductButton({ productId }: DuplicateProductBu
       type="button"
       onClick={handleDuplicate}
       disabled={isNavigating}
-      className={`inline-flex items-center gap-1.5 px-4 py-2 border border-slate-300 dark:border-gray-700 rounded-xl bg-white dark:bg-[#16162a] text-slate-700 dark:text-gray-200 text-xs font-bold transition-all shadow-sm ${
+      className={`inline-flex h-9 items-center gap-1.5 px-3.5 border border-slate-300 dark:border-gray-700 rounded-xl bg-white dark:bg-[#16162a] text-slate-700 dark:text-gray-200 text-xs font-bold whitespace-nowrap transition-all shadow-sm ${
         isNavigating ? 'opacity-70 cursor-not-allowed' : 'hover:bg-slate-50 dark:hover:bg-gray-800 cursor-pointer'
       }`}
     >

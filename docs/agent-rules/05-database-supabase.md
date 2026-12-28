@@ -336,3 +336,14 @@ Whenever implementing or modifying bulk actions across Admin (Products, Inventor
 
 
 
+
+## RULE DB-OPT — Need-based DB usage (shared POS + e-store, mandatory)
+- Database usage MUST be need-based and optimized: **no unnecessary/extra queries, writes, polls, or full-table scans**.
+- Batch/aggregate reads (single query with targeted columns/rows), no N+1 loops; reuse cached/server data; only touch rows/tables required by the task.
+- Outbox/sync events must be debounced/deduped (one pending event per record/action burst, retry/backoff only on failure); never poll the cloud when local cache/data is sufficient.
+- Applies to both POS Supabase and e-store Supabase/Postgres (shared sync system contract).
+
+## RULE MASTER-CLONE1 — Master Schema & 1-Command Clone Always Up-to-Date (MANDATORY)
+- Every new migration, column, table, RPC, trigger, RLS policy, Edge Function, or env var change MUST update `supabase/SUPER_MASTER_SCHEMA.sql`, `.env.example`, and the 1-command clone/setup scripts **in the exact same task** — never ship a migration without syncing the master schema and clone setup.
+- Retire/remove obsolete or unused SQL objects from `SUPER_MASTER_SCHEMA.sql` when removed from live DB so a fresh 1-command clone boots 100% clean, secure, and identical to live production with zero manual SQL fixes.
+- Run `npm run check:setup` after any schema/env/setup change to verify clone parity.

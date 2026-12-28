@@ -11,6 +11,7 @@ import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
 import { mapOrder, OrderRow, slimOrderItemsForStorage } from './types';
 import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
+import { repriceItemsFromDb, validateOrderQuantities } from './priceCalc';
 import { syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
 import { getSettings } from '@/lib/services/settings';
 import { isFeatureEnabled } from '@/lib/features/premium';
@@ -102,30 +103,25 @@ export const createOrder = async (order: {
       );
     }
 
-    // ── Authoritative server-side pricing (coupon re-validation + volume discount) ──
-    // Client totals are never trusted: recompute subtotal from the cart lines,
-    // re-validate the coupon against the live `coupons` table and re-apply the
-    // merchant's current volume-discount rules.
-    const items = order.items || [];
-    const itemCount = items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0);
-    const itemsSubtotal = items.reduce((sum, it) => {
-      const qty = Math.max(1, Number(it.quantity) || 1);
-      const lineTotal = Number(it.total);
-      if (Number.isFinite(lineTotal) && lineTotal >= 0) return sum + lineTotal;
-      const unit = Number(it.unit_price) || 0;
-      return sum + unit * qty;
-    }, 0);
-    const subtotal = Math.round(
-      (itemsSubtotal > 0 ? itemsSubtotal : Number(order.subtotal ?? 0)) * 100
-    ) / 100;
+    // ── Strict quantity validation BEFORE any DB work (blocks -1, 0, fractions, >100) ──
+    validateOrderQuantities(order.items || []);
+
+    // ── Authoritative server-side DB pricing (NEVER trust client unit_price or total) ──
+    const { pricedItems, subtotal, itemCount } = repriceItemsFromDb(
+      order.items || [],
+      stockCheck.productMap
+    );
 
     const requestedCouponCode = (order.discountCode?.trim() || extractCouponCodeFromNotes(order.notes) || '').toUpperCase();
+    if (requestedCouponCode && /[\s,;]/.test(requestedCouponCode)) {
+      throw new Error('Only one coupon code can be applied per order.');
+    }
     let appliedCoupon: { id: string; code: string; discount_type: 'percentage' | 'fixed'; value: number } | null = null;
 
     if (requestedCouponCode) {
       const { data: couponData, error: couponError } = await supabaseAdmin
         .from('coupons')
-        .select('id, code, discount_type, value, min_cart_amount, active')
+        .select('*')
         .eq('code', requestedCouponCode)
         .eq('active', true)
         .maybeSingle();
@@ -135,9 +131,25 @@ export const createOrder = async (order: {
         throw new Error('Could not validate coupon. Please try again.');
       }
 
-      const couponRow = couponData as ServerCouponRow | null;
+      const couponRow = couponData as (ServerCouponRow & {
+        max_uses?: number | null;
+        used_count?: number | null;
+        expires_at?: string | null;
+      }) | null;
       if (!couponRow || couponRow.active !== true) {
         throw new Error(`Coupon "${requestedCouponCode}" is no longer valid. Please remove it and try again.`);
+      }
+
+      if (couponRow.expires_at && Date.parse(couponRow.expires_at) < Date.now()) {
+        throw new Error(`Coupon "${couponRow.code}" has expired.`);
+      }
+      if (
+        typeof couponRow.max_uses === 'number' &&
+        couponRow.max_uses > 0 &&
+        typeof couponRow.used_count === 'number' &&
+        couponRow.used_count >= couponRow.max_uses
+      ) {
+        throw new Error(`Coupon "${couponRow.code}" has reached its usage limit.`);
       }
 
       const minCart = Number(couponRow.min_cart_amount || 0);
@@ -153,7 +165,11 @@ export const createOrder = async (order: {
       };
     }
 
-    const shippingCost = Number(order.shippingCost ?? 0);
+    const rawShippingCost = Number(order.shippingCost ?? 0);
+    if (!Number.isFinite(rawShippingCost) || rawShippingCost < 0) {
+      throw new Error('Invalid shipping cost.');
+    }
+    const shippingCost = Math.round(rawShippingCost * 100) / 100;
     const discountBreakdown = computeOrderDiscountBreakdown({
       subtotal,
       itemCount,
@@ -167,6 +183,7 @@ export const createOrder = async (order: {
     const finalTotal = computeFinalTotal(subtotal, discountBreakdown.discountAmount, shippingCost);
     order = {
       ...order,
+      items: pricedItems,
       subtotal,
       shippingCost,
       total: finalTotal,
@@ -419,7 +436,7 @@ export const createOrder = async (order: {
     }
 
     // ── Inventory deduction + guest session cookie in parallel ─────────────
-    // Deduction is idempotent via stock_deducted_at marker (RULE E1).
+    // Local deduction runs first; POS stock sync runs non-blocking in after() so checkout never stalls.
     const postOrderTasks: Promise<unknown>[] = [];
     if (process.env.AUTO_DEDUCT_STOCK !== 'false') {
       postOrderTasks.push(
@@ -431,7 +448,24 @@ export const createOrder = async (order: {
             if (stockErr) {
               console.error('[orders] stock deduction failed:', stockErr);
             } else {
-              // Store-side inventory cache must reflect the deduction immediately on checkout (RULE C16 / E1).
+              // Non-blocking Store -> POS stock delta sync (never stalls checkout).
+              try {
+                const { pushOrderStockDeltaToPos } = await import('@/lib/services/inventory/stock-sync');
+                await pushOrderStockDeltaToPos(
+                  orderRow.id,
+                  (order.items || [])
+                    .filter((it) => it.product?.id)
+                    .map((it) => ({
+                      product_id: it.product.id,
+                      variant_id: it.selected_variant?.id ?? null,
+                      delta: -(it.quantity ?? 1),
+                      notes: `Online order #${orderRow.order_number || orderRow.id.slice(0, 8)}`,
+                    }))
+                );
+              } catch (posErr) {
+                console.warn('[orders] post-checkout POS stock push skipped:', posErr);
+              }
+              // Targeted slug-only revalidation (never wipe all products on order).
               try {
                 const slugs = Array.from(
                   new Set(
@@ -441,11 +475,8 @@ export const createOrder = async (order: {
                   )
                 );
                 if (slugs.length > 0) {
-                  const { revalidateProduct } = await import('@/lib/revalidate');
-                  await Promise.all(slugs.map((slug) => revalidateProduct(slug, 'UPDATED')));
-                } else {
-                  const { revalidateAllProducts } = await import('@/lib/revalidate');
-                  await revalidateAllProducts();
+                  const { revalidateSyncBatch } = await import('@/lib/revalidate');
+                  await revalidateSyncBatch({ productSlugs: slugs });
                 }
               } catch (revalErr) {
                 console.warn('[orders] post-checkout inventory revalidation skipped:', revalErr);

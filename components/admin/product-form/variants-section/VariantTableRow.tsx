@@ -11,6 +11,7 @@ interface VariantTableRowProps {
   isSelected: boolean;
   price: string;
   comparePrice: string;
+  cost?: string;
   onToggleSelect: (idx: number, checked: boolean) => void;
   handleUpdateVariant: (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => void;
   handleRemoveVariant: (index: number) => void;
@@ -22,6 +23,7 @@ export const VariantTableRow: React.FC<VariantTableRowProps> = ({
   isSelected,
   price,
   comparePrice,
+  cost,
   onToggleSelect,
   handleUpdateVariant,
   handleRemoveVariant,
@@ -84,80 +86,75 @@ export const VariantTableRow: React.FC<VariantTableRowProps> = ({
           )}
         </div>
       </td>
-      <td className="py-2.5 px-3">
-        <div className="flex items-center min-h-[28px]">
-          <input
-            type="number"
-            value={variant.price || ''}
-            placeholder={price}
-            onChange={(e) => handleUpdateVariant(idx, { price: parseFloat(e.target.value) || undefined })}
-            className="w-20 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="number"
+          value={variant.price || ''}
+          placeholder={price}
+          onChange={(e) => handleUpdateVariant(idx, { price: parseFloat(e.target.value) || undefined })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3">
-        <div className="flex items-center min-h-[28px]">
-          <input
-            type="number"
-            value={variant.compare_price || ''}
-            placeholder={comparePrice || '0'}
-            onChange={(e) => handleUpdateVariant(idx, { compare_price: parseFloat(e.target.value) || undefined })}
-            className="w-20 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="number"
+          value={variant.compare_price || ''}
+          placeholder={comparePrice || '0'}
+          onChange={(e) => handleUpdateVariant(idx, { compare_price: parseFloat(e.target.value) || undefined })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3">
-        <div className="flex items-center min-h-[28px]">
-          <input
-            type="number"
-            required
-            value={variant.stock}
-            onChange={(e) => handleUpdateVariant(idx, { stock: parseInt(e.target.value) || 0 })}
-            className="w-20 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="number"
+          value={variant.cost ?? ''}
+          placeholder={cost || '0'}
+          onChange={(e) => handleUpdateVariant(idx, { cost: e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0) })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3">
-        <div className="flex items-center min-h-[28px]">
-          <input
-            type="number"
-            value={variant.inventory_threshold || 0}
-            onChange={(e) => handleUpdateVariant(idx, { inventory_threshold: parseInt(e.target.value) || 0 })}
-            className="w-20 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="number"
+          required
+          value={variant.stock}
+          onChange={(e) => handleUpdateVariant(idx, { stock: parseInt(e.target.value) || 0 })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3">
-        <div className="flex items-center min-h-[28px]">
-          <input
-            type="text"
-            value={variant.sku || ''}
-            onChange={(e) => handleUpdateVariant(idx, { sku: e.target.value })}
-            className="w-24 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="number"
+          value={variant.inventory_threshold || 0}
+          onChange={(e) => handleUpdateVariant(idx, { inventory_threshold: parseInt(e.target.value) || 0 })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3 text-center">
-        <div className="flex items-center justify-center min-h-[28px]">
-          <input
-            type="checkbox"
-            checked={variant.active}
-            onChange={(e) => handleUpdateVariant(idx, { active: e.target.checked })}
-            className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-4 w-4 cursor-pointer"
-          />
-        </div>
+      <td className="py-2 px-1.5">
+        <input
+          type="text"
+          value={variant.sku || ''}
+          onChange={(e) => handleUpdateVariant(idx, { sku: e.target.value })}
+          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+        />
       </td>
-      <td className="py-2.5 px-3 text-center">
-        <div className="flex items-center justify-center min-h-[28px]">
-          <button
-            type="button"
-            onClick={() => handleRemoveVariant(idx)}
-            className="text-red-400 hover:text-red-600 p-1 cursor-pointer transition-colors"
-            title="Remove variant"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      <td className="py-2 px-1 text-center">
+        <input
+          type="checkbox"
+          checked={variant.active}
+          onChange={(e) => handleUpdateVariant(idx, { active: e.target.checked })}
+          className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-4 w-4 cursor-pointer"
+        />
+      </td>
+      <td className="py-2 px-1 text-center">
+        <button
+          type="button"
+          onClick={() => handleRemoveVariant(idx)}
+          className="text-red-400 hover:text-red-600 p-1 cursor-pointer transition-colors"
+          title="Remove variant"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
       </td>
     </tr>
   );

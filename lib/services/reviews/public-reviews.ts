@@ -70,6 +70,10 @@ export const submitReview = async (review: {
   rating: number;
   comment?: string;
   images?: string[];
+  /** Invisible anti-bot honeypot value (must stay empty for humans). */
+  honeypot?: string;
+  /** Client mount timestamp used for the minimum human-time check. */
+  renderedAt?: number;
 }): Promise<Review> => {
   try {
     if (typeof window !== 'undefined') {

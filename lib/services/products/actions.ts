@@ -82,6 +82,7 @@ export async function createProductAction(
         compare_price: product.compare_price ?? null,
         cost: product.cost,
         sku: product.sku,
+        barcode: product.barcode || null,
         category_id: product.category_id,
         stock: product.stock,
         has_variants: product.has_variants,
@@ -163,6 +164,7 @@ export async function createProductAction(
               color_hex: v.color_hex,
               price: v.price,
               compare_price: v.compare_price,
+              ...(v.cost !== undefined ? { cost: v.cost } : {}),
               stock: v.stock,
               sku: v.sku,
               image_url: v.image_url ?? null,
@@ -218,6 +220,9 @@ export async function createProductAction(
     await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
     // Real-time Meta Catalog sync in background
     syncProductIdToMeta(productId, 'UPDATE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    // Background push — never block the save response on POS network time.
+    void syncStoreProductToPos(productId).catch((err) => console.error('[products] background POS sync failed:', err));
     return updatedProduct;
   } catch (error) {
     console.error('[products] createProductAction failed:', error);
@@ -295,16 +300,16 @@ export async function updateProductAction(
     };
 
     try {
-      const { error: prodError } = await supabase
-        .from('products')
-        .update(updatePayload)
-        .eq('id', id);
-
-      if (prodError) throw prodError;
-
-      // Child tables are independent — run each table's delete/replace pipeline in
-      // parallel and wait for all to settle before rolling back on any failure.
+      // Run products update + all independent child table pipelines in parallel (cuts sequential DB round trips in half).
       const childOps: Promise<void>[] = [];
+
+      childOps.push((async () => {
+        const { error: prodError } = await supabase
+          .from('products')
+          .update(updatePayload)
+          .eq('id', id);
+        if (prodError) throw prodError;
+      })());
 
       // product_images
       childOps.push((async () => {
@@ -341,11 +346,14 @@ export async function updateProductAction(
               .eq('product_id', id);
             if (varDelError) throw varDelError;
           } else if (variants.length > 0) {
-            // Preserve existing variant UUIDs to avoid orphaning orders & breaking stock deduction.
-            const { data: existingVariants } = await supabase
-              .from('product_variants')
-              .select('id, size, color, material, custom_value')
-              .eq('product_id', id);
+            // Reuse varSnap already fetched above (avoid extra DB round trip) to preserve variant UUIDs.
+            const existingVariants = (snapshot.product_variants || []) as Array<{
+              id: string;
+              size?: string | null;
+              color?: string | null;
+              material?: string | null;
+              custom_value?: string | null;
+            }>;
 
             const existingMap = new Map<string, string>();
             (existingVariants || []).forEach((ev) => {
@@ -369,6 +377,7 @@ export async function updateProductAction(
                 color_hex: v.color_hex,
                 price: v.price,
                 compare_price: v.compare_price,
+                ...(v.cost !== undefined ? { cost: v.cost } : {}),
                 stock: v.stock,
                 sku: v.sku,
                 image_url: v.image_url ?? null,
@@ -457,17 +466,27 @@ export async function updateProductAction(
       throw writeErr;
     }
 
-    const updatedProduct = await getProductById(id);
-    if (!updatedProduct) throw new Error('Product updated but could not be retrieved');
-    // RULE C10: Next.js revalidateTag/revalidatePath MUST run synchronously within Server Action
-    revalidateTagSafe('products');
-    revalidateTagSafe('categories');
-    const catSlugs = updatedProduct.category?.slug
-      ? [updatedProduct.category.slug]
-      : ((updatedProduct as { categories?: { slug?: string }[] }).categories || []).map(c => c.slug).filter((s): s is string => Boolean(s));
-    await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
+    const resolvedSlug = String(
+      updatePayload.slug || (snapshot.products as { slug?: string } | null)?.slug || ''
+    );
+    const updatedProduct = {
+      ...(snapshot.products || {}),
+      ...updatePayload,
+      id,
+      slug: resolvedSlug,
+    } as Product;
+
+    // Targeted revalidation ONLY for this product (non-blocking Cloudflare purge in after()).
+    if (resolvedSlug) {
+      await revalidateProduct(resolvedSlug, 'UPDATED');
+    } else {
+      revalidateTagSafe('products');
+    }
     // Real-time Meta Catalog sync in background
     syncProductIdToMeta(id, 'UPDATE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    // Background push — never block the save response on POS network time.
+    void syncStoreProductToPos(id).catch((err) => console.error('[products] background POS sync failed:', err));
     return updatedProduct;
   } catch (error) {
     console.error('[products] updateProductAction failed:', error);
@@ -536,6 +555,8 @@ export async function updateProductFieldsAction(
     } else {
       syncProductIdToMeta(id, 'UPDATE').catch(() => {});
     }
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    void syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert').catch((err) => console.error('[products] background POS sync failed:', err));
   } catch (error) {
     console.error('[products] updateProductFieldsAction failed:', error);
     throw error;
@@ -579,6 +600,8 @@ export async function deleteProductAction(id: string): Promise<void> {
     }
     // Real-time Meta Catalog DELETE sync in background
     syncProductIdToMeta(id, 'DELETE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    void syncStoreProductToPos(id, 'delete').catch((err) => console.error('[products] background POS sync failed:', err));
   } catch (error) {
     console.error('[products] deleteProductAction failed:', error);
     throw error;
@@ -608,6 +631,8 @@ export async function bulkDeleteProductsAction(ids: string[]): Promise<void> {
     revalidateTagSafe('products');
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    for (const id of ids) void syncStoreProductToPos(id, 'delete').catch((err) => console.error('[products] background POS sync failed:', err));
 
     // 3. Single edge CDN purge for the whole batch
     revalidateStorefrontEdge('products', 'homepage', 'categories').catch((err) => {
@@ -653,6 +678,8 @@ export async function bulkUpdateProductFieldsAction(
     revalidateTagSafe('products');
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    for (const id of ids) void syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert').catch((err) => console.error('[products] background POS sync failed:', err));
     revalidateStorefrontEdge('products', 'homepage', 'categories').catch(() => {});
 
     // 3. Real-time Meta Catalog sync for bulk updates
@@ -711,6 +738,8 @@ export async function updateProductVariantFieldsAction(
       }
       // Real-time Meta Catalog UPDATE sync for variant changes
       syncProductIdToMeta(varData.product_id, 'UPDATE').catch(() => {});
+      const { syncStoreVariantToPos } = await import('@/lib/services/inventory/catalog-sync');
+      void syncStoreVariantToPos(variantId, updatePayload.active === false ? 'delete' : 'upsert').catch((err) => console.error('[products] background POS variant sync failed:', err));
     }
     revalidateTagSafe('products');
   } catch (error) {

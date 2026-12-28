@@ -9,7 +9,6 @@ import { getProductById } from '@/lib/services/products';
 import { getAllCategories } from '@/lib/services/categories';
 
 import { getSettings } from '@/lib/services/settings';
-import { getClientSiteUrl } from '@/lib/site-url';
 import TrashProductButton from '@/components/admin/TrashProductButton';
 import DuplicateProductButton from '@/components/admin/DuplicateProductButton';
 
@@ -52,10 +51,10 @@ export default async function EditProductPage({ params }: PageProps) {
           <DuplicateProductButton productId={product.id} />
 
           <a
-            href={`${getClientSiteUrl(settings)}/product/${product.slug}`}
+            href={`/product/${product.slug}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-bold transition-all hover:bg-blue-100 dark:hover:bg-blue-500/20 shadow-sm cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-bold whitespace-nowrap transition-all hover:bg-blue-100 dark:hover:bg-blue-500/20 shadow-sm cursor-pointer"
           >
             <ExternalLink className="h-4 w-4" />
             <span>View Storefront</span>

@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS products (
   compare_price NUMERIC(10,2),          -- original price (for sale display)
   cost NUMERIC(10,2) DEFAULT 0,         -- purchase cost (admin only)
   sku TEXT,
+  barcode TEXT,                          -- single product-level barcode (never variant-wise)
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   stock INTEGER DEFAULT 0,              -- total stock (sum of variants or direct)
   has_variants BOOLEAN DEFAULT false,   -- true if variants exist
@@ -186,6 +187,7 @@ CREATE TABLE IF NOT EXISTS products (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_products_slug ON products (LOWER(slug));
 CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id);
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode);
 CREATE INDEX IF NOT EXISTS idx_products_active_sort ON products (is_active, deleted_at, sort_order, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_products_sales_count ON products (sales_count DESC);
 CREATE INDEX IF NOT EXISTS idx_products_active_sales ON products (is_active, deleted_at, sales_count DESC, created_at DESC);
@@ -423,6 +425,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
   compare_price NUMERIC(10,2),
   stock INTEGER DEFAULT 0,
   sku TEXT,
+  barcode TEXT,
   image_url TEXT,                  -- variant specific image
   show_image_swatch BOOLEAN DEFAULT false,
   active BOOLEAN DEFAULT true,
@@ -1037,6 +1040,22 @@ ON CONFLICT (id) DO NOTHING;
 -- ============================================================
 -- CUSTOMERS
 -- ============================================================
+CREATE TABLE IF NOT EXISTS pos_sync_outbox (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_type TEXT NOT NULL,
+  operation_id UUID NOT NULL UNIQUE,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_pos_sync_outbox_status ON pos_sync_outbox(status, created_at);
+ALTER TABLE pos_sync_outbox ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON pos_sync_outbox FROM public, anon, authenticated;
+GRANT ALL ON pos_sync_outbox TO service_role;
+
 CREATE TABLE IF NOT EXISTS customers (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name TEXT NOT NULL,
@@ -1081,6 +1100,10 @@ CREATE TABLE IF NOT EXISTS orders (
   tracking_url TEXT,
   cancel_reason TEXT,
   refund_amount NUMERIC(10,2),
+  channel TEXT NOT NULL DEFAULT 'online',  -- online | pos (POS-origin mirrored orders)
+  pos_sale_id UUID,
+  pos_invoice_number TEXT,
+  stock_deducted_at TIMESTAMPTZ,
   access_token TEXT,                        -- unguessable public handle for /order/[token] (migration 20260928150000)
   idempotency_key TEXT,
   deleted_at TIMESTAMPTZ DEFAULT NULL,
@@ -3425,3 +3448,26 @@ REVOKE INSERT ON public.failed_order_attempts FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.adjust_item_stock(UUID, UUID, INTEGER) FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.restore_stock_on_cancel(UUID, JSONB) FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.adjust_stock_on_order_edit(UUID, JSONB, JSONB) FROM anon, authenticated;
+
+-- ============================================================
+-- POS <-> e-store sync pairing config (server-only)
+-- ============================================================
+create table if not exists pos_sync_config (
+  id              integer primary key check (id = 1),
+  pos_sync_url    text,
+  pos_sync_secret text,
+  estore_secret   text,
+  enabled         boolean not null default false,
+  updated_at      timestamptz not null default now()
+);
+
+insert into public.pos_sync_config (id, enabled)
+values (1, false)
+on conflict (id) do nothing;
+
+alter table public.pos_sync_config enable row level security;
+revoke all on table public.pos_sync_config from public, anon, authenticated;
+grant all on table public.pos_sync_config to service_role;
+
+-- 20261228000000_variant_cost_price.sql: per-variant cost price
+ALTER TABLE public.product_variants ADD COLUMN IF NOT EXISTS cost numeric;

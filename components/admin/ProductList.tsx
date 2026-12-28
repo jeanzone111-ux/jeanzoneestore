@@ -17,6 +17,7 @@ import PaginationFooter from './PaginationFooter';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { saveProductNavContext, getAdminNavContext } from '@/lib/hooks/useProductNav';
 import { applySort } from '@/lib/sorting/sortOptions';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 import { getProductOptionSummary } from '@/lib/utils/formatVariant';
 import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
@@ -423,7 +424,10 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
 
   const filteredProducts = (searchQuery.trim() || sortBy === 'manual')
     ? baseFilteredProducts
-    : applySort(baseFilteredProducts, sortBy);
+    : applySort(
+        baseFilteredProducts.map((p) => ({ ...p, price: getEffectiveProductPrice(p, settings).price })),
+        sortBy
+      );
 
   const totalFiltered = filteredProducts.length;
   const paginatedProducts = filteredProducts.slice(

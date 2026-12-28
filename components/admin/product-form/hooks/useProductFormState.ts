@@ -33,8 +33,21 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
   const [name, setName] = useState(initialProduct?.name || '');
   const [slug, setSlug] = useState(initialProduct?.slug || '');
   const [sku, setSku] = useState(initialProduct?.sku || '');
-  const [price, setPrice] = useState(initialProduct?.price?.toString() || '0');
-  const [comparePrice, setComparePrice] = useState(initialProduct?.compare_price?.toString() || '');
+  const [barcode, setBarcode] = useState(initialProduct?.barcode || '');
+  const initialVariantPrices = (initialProduct?.variants || [])
+    .filter((v) => v.active !== false && typeof v.price === 'number' && v.price > 0)
+    .map((v) => v.price as number);
+  const initialResolvedPrice = initialProduct?.price && initialProduct.price > 0
+    ? initialProduct.price
+    : (initialVariantPrices.length > 0 ? Math.min(...initialVariantPrices) : (initialProduct?.price ?? 0));
+  const [price, setPrice] = useState(initialResolvedPrice.toString());
+  const initialVariantComparePrices = (initialProduct?.variants || [])
+    .filter((v) => v.active !== false && typeof v.compare_price === 'number' && v.compare_price > 0)
+    .map((v) => v.compare_price as number);
+  const initialResolvedCompare = initialProduct?.compare_price && initialProduct.compare_price > 0
+    ? initialProduct.compare_price
+    : (initialVariantComparePrices.length > 0 ? Math.min(...initialVariantComparePrices) : undefined);
+  const [comparePrice, setComparePrice] = useState(initialResolvedCompare?.toString() || '');
   const [cost, setCost] = useState(initialProduct?.cost?.toString() || '0');
   const [categoryId, setCategoryId] = useState(initialProduct?.category_id || '');
 
@@ -99,6 +112,7 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     initialProduct,
     price,
     comparePrice,
+    cost,
     sku,
     stock,
     inventoryThreshold,
@@ -186,6 +200,7 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
       name,
       slug,
       sku,
+      barcode,
       price,
       comparePrice,
       cost,
@@ -240,6 +255,8 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     setSlug,
     sku,
     setSku,
+    barcode,
+    setBarcode,
     price,
     setPrice: (val: string) => {
       setPrice(val);
@@ -251,7 +268,10 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
       variantsHook.handleComparePriceChange(val);
     },
     cost,
-    setCost,
+    setCost: (val: string) => {
+      setCost(val);
+      variantsHook.handleCostChange(val);
+    },
     categoryId,
     setCategoryId,
     selectedCategoryIds,
@@ -377,6 +397,7 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     handleBulkDelete: variantsHook.handleBulkDelete,
     handleBulkUpdatePrice: variantsHook.handleBulkUpdatePrice,
     handleBulkUpdateComparePrice: variantsHook.handleBulkUpdateComparePrice,
+    handleBulkUpdateCost: variantsHook.handleBulkUpdateCost,
     handleBulkUpdateStock: variantsHook.handleBulkUpdateStock,
     handleBulkUpdateSku: variantsHook.handleBulkUpdateSku,
     handleBulkUpdateThreshold: variantsHook.handleBulkUpdateThreshold,

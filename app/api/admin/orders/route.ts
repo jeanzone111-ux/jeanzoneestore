@@ -54,23 +54,29 @@ export async function GET(req: NextRequest) {
       .not('status', 'in', '("trash","deleted")')
       .order('created_at', { ascending: false });
 
-    // 1. Tab filter (DB-level so counts & pagination stay exact)
-    if (tab === 'unfulfilled') {
-      query = query
-        .in('status', ['pending', 'placed', 'confirmed'])
-        .or('fulfillment_status.is.null,fulfillment_status.neq.fulfilled');
-    } else if (tab === 'fulfilled') {
-      query = query
-        .neq('status', 'cancelled')
-        .or('fulfillment_status.eq.fulfilled,status.in.("shipped","out_for_delivery","delivered")');
-    } else if (tab === 'unpaid') {
-      query = query
-        .neq('payment_status', 'paid')
-        .not('status', 'in', '("cancelled","refunded")');
-    } else if (tab === 'open') {
-      query = query.not('status', 'in', '("delivered","cancelled","refunded")');
-    } else if (tab === 'archived') {
-      query = query.in('status', ['delivered', 'cancelled', 'refunded']);
+    // 1. Channel isolation + tab filter (DB-level so counts & pagination stay exact).
+    // POS-synced bills live ONLY under the POS tab; every other tab shows online orders.
+    if (tab === 'pos') {
+      query = query.eq('channel', 'pos');
+    } else {
+      query = query.neq('channel', 'pos');
+      if (tab === 'unfulfilled') {
+        query = query
+          .in('status', ['pending', 'placed', 'confirmed'])
+          .or('fulfillment_status.is.null,fulfillment_status.neq.fulfilled');
+      } else if (tab === 'fulfilled') {
+        query = query
+          .neq('status', 'cancelled')
+          .or('fulfillment_status.eq.fulfilled,status.in.("shipped","out_for_delivery","delivered")');
+      } else if (tab === 'unpaid') {
+        query = query
+          .neq('payment_status', 'paid')
+          .not('status', 'in', '("cancelled","refunded")');
+      } else if (tab === 'open') {
+        query = query.not('status', 'in', '("delivered","cancelled","refunded")');
+      } else if (tab === 'archived') {
+        query = query.in('status', ['delivered', 'cancelled', 'refunded']);
+      }
     }
 
     // 2. Specific status dropdown filter

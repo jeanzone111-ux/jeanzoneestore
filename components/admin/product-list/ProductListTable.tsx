@@ -6,6 +6,7 @@ import EmptyState from '@/components/common/EmptyState';
 import TableThumbnail from '@/components/admin/TableThumbnail';
 import { Package, Edit, Trash2, RefreshCw, Loader2, Layers } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { getEffectiveProductPrice } from '@/lib/utils/productPrice';
 import { getProductOptionSummary } from '@/lib/utils/formatVariant';
 import ToggleSwitch from '@/components/common/ToggleSwitch';
 
@@ -53,6 +54,15 @@ export default function ProductListTable({
   }
 
   const fallbackPlaceholder = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23f3f4f6'/%3E%3C/svg%3E";
+
+  const displayPrice = (product: Product): string => {
+    const { price, minPrice, maxPrice, hasPriceRange } = getEffectiveProductPrice(product, settings);
+    const symbol = settings.currency_symbol;
+    if (hasPriceRange && minPrice > 0 && maxPrice > 0) {
+      return `${formatPrice(minPrice, symbol)} – ${formatPrice(maxPrice, symbol)}`;
+    }
+    return formatPrice(price > 0 ? price : minPrice, symbol);
+  };
 
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden transition-colors">
@@ -172,7 +182,7 @@ export default function ProductListTable({
                       </span>
                     </td>
                     <td className="py-2.5 px-2 font-black text-gray-900 dark:text-white text-xs md:text-sm whitespace-nowrap w-24 shrink-0">
-                      {formatPrice(product.price, settings.currency_symbol)}
+                      {displayPrice(product)}
                     </td>
                     <td className="py-2.5 px-2 font-semibold text-xs hidden lg:table-cell w-32 shrink-0">
                       <div className="flex flex-col items-start gap-0.5">
@@ -439,7 +449,7 @@ export default function ProductListTable({
                     : `${optionSummary.totalStock.toLocaleString()} in stock`}
                 </span>
                 <span className="font-black text-sm text-gray-900 dark:text-white whitespace-nowrap">
-                  {formatPrice(product.price, settings.currency_symbol)}
+                  {displayPrice(product)}
                 </span>
               </div>
 

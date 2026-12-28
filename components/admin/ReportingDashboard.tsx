@@ -90,14 +90,19 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
 
     let totalSales = 0, totalCOGS = 0, totalDeliveryCost = 0, fulfilledSales = 0, fulfilledCOGS = 0;
 
+    const itemUnitCost = (it: { selected_variant?: { cost?: number | null } | null; product?: { cost?: number | null } | null }) => {
+      const raw = it.selected_variant?.cost ?? it.product?.cost;
+      return raw ? parseFloat(String(raw)) : 0;
+    };
+
     revenueOrders.forEach(o => {
       totalSales += o.total;
       totalDeliveryCost += o.shipping_amount || 0;
-      o.items.forEach(it => { const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0; totalCOGS += c * it.quantity; });
+      o.items.forEach(it => { totalCOGS += itemUnitCost(it) * it.quantity; });
     });
     fulfilledOrders.forEach(o => {
       fulfilledSales += o.total;
-      o.items.forEach(it => { const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0; fulfilledCOGS += c * it.quantity; });
+      o.items.forEach(it => { fulfilledCOGS += itemUnitCost(it) * it.quantity; });
     });
 
     const totalCancelled = filteredOrders.filter(o => o.status === 'cancelled' || o.status === 'refunded').reduce((s, o) => s + o.total, 0);
@@ -106,7 +111,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
     const orderCount  = revenueOrders.length;
     const projectedCOGS = filteredOrders
       .filter(o => ['pending','placed','confirmed','processing'].includes(o.status))
-      .reduce((s, o) => { o.items.forEach(it => { const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0; s += c * it.quantity; }); return s; }, 0);
+      .reduce((s, o) => { o.items.forEach(it => { s += itemUnitCost(it) * it.quantity; }); return s; }, 0);
 
     const refundedTotal    = filteredOrders.filter(o => o.status === 'refunded').reduce((s, o) => s + o.total, 0);
     const paidTotal        = revenueOrders.filter(o => o.payment_status === 'paid').reduce((s, o) => s + o.total, 0);
@@ -140,7 +145,8 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       o.items.forEach(it => {
         const id = it.product.id;
         if (!map[id]) map[id] = { id, name: it.product.name, qty: 0, sales: 0, profit: 0, cost: 0 };
-        const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0;
+        const rawC = it.selected_variant?.cost ?? it.product.cost;
+        const c = rawC ? parseFloat(String(rawC)) : 0;
         map[id].qty    += it.quantity;
         map[id].sales  += it.total;
         map[id].cost   += c * it.quantity;
@@ -161,7 +167,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
         sm[o.status].count    += 1;
         sm[o.status].sales    += o.total;
         sm[o.status].delivery += o.shipping_amount || 0;
-        o.items.forEach(it => { const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0; sm[o.status].cost += c * it.quantity; });
+        o.items.forEach(it => { const rawC = it.selected_variant?.cost ?? it.product.cost; const c = rawC ? parseFloat(String(rawC)) : 0; sm[o.status].cost += c * it.quantity; });
       }
     });
     return Object.entries(sm).map(([status, data]) => ({ status, ...data }));
@@ -173,7 +179,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       const day = new Date(o.created_at).toLocaleDateString('en-CA');
       if (!dm[day]) dm[day] = { day, revenue: 0, cogs: 0, profit: 0 };
       let oc = 0;
-      o.items.forEach(it => { const c = it.product.cost ? parseFloat(String(it.product.cost)) : 0; oc += c * it.quantity; });
+      o.items.forEach(it => { const rawC = it.selected_variant?.cost ?? it.product.cost; const c = rawC ? parseFloat(String(rawC)) : 0; oc += c * it.quantity; });
       dm[day].revenue += o.total; dm[day].cogs += oc; dm[day].profit += o.total - oc;
     });
     return Object.values(dm)
@@ -187,7 +193,9 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
   const inventoryData: InventoryItem[] = useMemo(() =>
     products.filter(p => p.is_active && !p.deleted_at).map(p => {
       const stockUnits = p.variants?.length ? p.variants.reduce((s, v) => s + (v.stock || 0), 0) : (p.stock || 0);
-      const costVal    = stockUnits * (p.cost || 0);
+      const costVal    = p.variants?.length
+        ? p.variants.reduce((s, v) => s + (v.stock || 0) * (v.cost ?? p.cost ?? 0), 0)
+        : (p.stock || 0) * (p.cost || 0);
       const saleVal    = p.variants?.length
         ? p.variants.reduce((s, v) => s + (v.stock || 0) * (v.price || p.price), 0)
         : (p.stock || 0) * p.price;

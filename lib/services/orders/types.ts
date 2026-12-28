@@ -76,6 +76,10 @@ export interface OrderRow {
   tracking_url?: string | null;
   cancel_reason?: string | null;
   refund_amount?: string | number | null;
+  channel?: string | null;
+  pos_sale_id?: string | null;
+  pos_invoice_number?: string | null;
+  stock_deducted_at?: string | null;
   access_token?: string | null;
   deleted_at?: string | null;
   created_at: string;
@@ -113,6 +117,10 @@ export const mapOrder = (row: OrderRow): Order => ({
   tracking_url: row.tracking_url || undefined,
   cancel_reason: row.cancel_reason || undefined,
   refund_amount: row.refund_amount ? parseFloat(row.refund_amount.toString()) : undefined,
+  channel: row.channel || 'online',
+  pos_sale_id: row.pos_sale_id || null,
+  pos_invoice_number: row.pos_invoice_number || null,
+  stock_deducted_at: row.stock_deducted_at || null,
   access_token: row.access_token || undefined,
   deleted_at: row.deleted_at || undefined,
   created_at: row.created_at,

@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath, revalidateTag } from 'next/cache';
 import {
   revalidateProduct,
   revalidateAllProducts,
-  purgeAllCloudflareZones,
   revalidateBanner,
   revalidateCategory,
   revalidateHomepage,
   revalidateSettings,
   revalidateVertical,
-  revalidateAfterResponse,
+  revalidateSyncBatch,
 } from '@/lib/revalidate';
 import { getProductById } from '@/lib/services/products';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 // RULE E4: NEVER import or call Meta sync from /api/revalidate webhooks.
 // Writing meta_sync_status back to `products` inside a `products` DB trigger handler
 // creates an infinite webhook loop.
@@ -77,6 +76,16 @@ export async function POST(req: NextRequest) {
           console.log('[Webhook Revalidate] Skipping — only meta_sync fields changed, no real product update.');
           return NextResponse.json({ revalidated: false, reason: 'meta_sync_only' });
         }
+
+        // Stock-only updates (POS sync) use lightweight batched revalidation — never full product purge.
+        const STOCK_ONLY_COLUMNS = new Set(['stock', 'updated_at']);
+        if (changedColumns.length > 0 && changedColumns.every((col) => STOCK_ONLY_COLUMNS.has(col))) {
+          const lightSlug = typeof record.slug === 'string' ? record.slug : '';
+          if (lightSlug) {
+            await revalidateSyncBatch({ productSlugs: [lightSlug] });
+            return NextResponse.json({ revalidated: true, table, type, light: true });
+          }
+        }
       }
 
       const slug = activeRecord.slug;
@@ -93,6 +102,27 @@ export async function POST(req: NextRequest) {
       // Triggering external Meta API calls from database webhooks causes rate-limit locks and recursive loops.
     } else if (childTables.includes(table)) {
       const productId = activeRecord.product_id;
+      const STOCK_ONLY_CHILD_COLUMNS = new Set(['stock', 'updated_at']);
+      if (table === 'product_variants' && type === 'UPDATE' && record && old_record && productId) {
+        const changed = Object.keys(record).filter((key) => {
+          const newVal = (record as Record<string, unknown>)[key];
+          const oldVal = (old_record as Record<string, unknown>)[key];
+          if (typeof newVal === 'object' && newVal !== null) return JSON.stringify(newVal) !== JSON.stringify(oldVal);
+          return newVal !== oldVal;
+        });
+        if (changed.length > 0 && changed.every((col) => STOCK_ONLY_CHILD_COLUMNS.has(col))) {
+          const { data: lightProd } = await supabaseAdmin
+            .from('products')
+            .select('slug')
+            .eq('id', productId)
+            .maybeSingle();
+          const lightSlug = typeof lightProd?.slug === 'string' ? lightProd.slug : '';
+          if (lightSlug) {
+            await revalidateSyncBatch({ productSlugs: [lightSlug] });
+            return NextResponse.json({ revalidated: true, table, type, light: true });
+          }
+        }
+      }
       if (productId) {
         const product = await getProductById(productId);
         if (product && product.slug) {
@@ -132,17 +162,6 @@ export async function POST(req: NextRequest) {
     } else {
       console.log(`[Webhook Revalidate] Table ${table} has no specific handler. Revalidating settings completely.`);
       await revalidateSettings();
-    }
-
-    // RULE C10/D12: the first visit after invalidation can still receive Next's
-    // stale-while-revalidate payload, which Cloudflare would then re-cache for
-    // 30 days. Purge the edge a second time after the origin has regenerated so
-    // the fresh HTML is what gets cached (skipped on VPS where Caddy replaces CF).
-    if (process.env.SKIP_CLOUDFLARE_PURGE !== 'true') {
-      await revalidateAfterResponse(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 3500));
-        await purgeAllCloudflareZones();
-      });
     }
 
     return NextResponse.json({ revalidated: true, table, type });

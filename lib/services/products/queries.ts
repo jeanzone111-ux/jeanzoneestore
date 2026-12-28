@@ -214,21 +214,49 @@ export const getProductsByIds = async (ids: string[]): Promise<Product[]> => {
   }
 };
 
-export const getAllProductsAdmin = async (): Promise<Product[]> => {
+const ADMIN_LIST_SELECT = `
+  id, name, slug, short_description, description, price, compare_price, cost, sku, barcode,
+  category_id, stock, has_variants, is_service, is_featured, is_active,
+  enable_swatches, show_swatches_on_archive, custom_badge_id, badge_enabled, tags,
+  rating, reviews_count, sales_count, sort_order, variation_order, inventory_threshold,
+  meta_sync_status, meta_sync_error, meta_last_synced_at,
+  flash_sale_enabled, flash_sale_start_date, flash_sale_end_date,
+  flash_sale_discount_type, flash_sale_discount_value,
+  is_preorder, preorder_end_date, preorder_dispatch_date, preorder_limit,
+  deleted_at, created_at, updated_at,
+  product_images(id, product_id, url, alt, sort_order, is_primary, size, mime_type, created_at),
+  product_variants(id, product_id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, image_url, show_image_swatch, active, sort_order, inventory_threshold),
+  categories!category_id(id, name, slug),
+  product_categories(category_id, position, categories(id, name, slug))
+`;
+
+const fetchAdminProducts = async (): Promise<Product[]> => {
   try {
-    const supabase = supabaseAdmin;
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('products')
-      .select('*, product_images(*), product_variants(*), categories!category_id(*), product_categories(*, categories(*))')
+      .select(ADMIN_LIST_SELECT)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-
-    return (data ?? []).map(mapProduct);
+    return (data ?? []).map((row) => mapProduct(row as unknown as DBProductRow));
   } catch (error) {
     console.error('[products] getAllProductsAdmin failed, returning empty fallback list:', error);
     return [];
+  }
+};
+
+export const getAllProductsAdmin = async (): Promise<Product[]> => {
+  if (typeof window !== 'undefined') return fetchAdminProducts();
+  try {
+    const { unstable_cache } = await import('next/cache');
+    const cachedFn = unstable_cache(fetchAdminProducts, ['admin-products-list-v1'], {
+      tags: ['products-admin'],
+      revalidate: 60,
+    });
+    return await cachedFn();
+  } catch {
+    return fetchAdminProducts();
   }
 };
 
@@ -241,7 +269,7 @@ export const getProductsPickerAdmin = async (): Promise<Product[]> => {
     const { data, error } = await supabaseAdmin
       .from('products')
       .select(
-        'id,name,slug,price,compare_price,cost,sku,stock,has_variants,is_service,is_active,created_at,updated_at,product_images(id,product_id,url,sort_order,is_primary),product_variants(id,product_id,color,size,material,custom_option,custom_value,color_hex,price,compare_price,stock,sku,image_url,active,sort_order)'
+        'id,name,slug,price,compare_price,cost,sku,barcode,stock,has_variants,is_service,is_active,created_at,updated_at,product_images(id,product_id,url,sort_order,is_primary),product_variants(id,product_id,color,size,material,custom_option,custom_value,color_hex,price,compare_price,stock,sku,image_url,active,sort_order)'
       )
       .is('deleted_at', null)
       .order('created_at', { ascending: false });

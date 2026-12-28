@@ -10,6 +10,7 @@ interface UseProductVariantsStateProps {
   initialProduct?: Product | null;
   price: string;
   comparePrice: string;
+  cost: string;
   sku: string;
   stock: string;
   inventoryThreshold: string;
@@ -19,6 +20,7 @@ export function useProductVariantsState({
   initialProduct,
   price,
   comparePrice,
+  cost,
   sku,
   stock,
   inventoryThreshold,
@@ -34,6 +36,7 @@ export function useProductVariantsState({
       color_hex: v.color_hex,
       price: v.price,
       compare_price: v.compare_price,
+      cost: v.cost,
       stock: v.stock,
       sku: v.sku,
       image_url: v.image_url,
@@ -75,6 +78,11 @@ export function useProductVariantsState({
   const handleComparePriceChange = (val: string) => {
     const newCompare = val.trim() ? parseFloat(val) : undefined;
     setVariants(prev => prev.map(v => ({ ...v, compare_price: newCompare })));
+  };
+
+  const handleCostChange = (val: string) => {
+    const newCost = val.trim() ? parseFloat(val) : undefined;
+    setVariants(prev => prev.map(v => ({ ...v, cost: newCost })));
   };
 
   const initAxes = (): VariantAxis[] => {
@@ -237,7 +245,8 @@ export function useProductVariantsState({
       parseInt(stock) || 0,
       sku.trim(),
       parseInt(inventoryThreshold) || 0,
-      variants
+      variants,
+      cost.trim() ? parseFloat(cost) : undefined
     );
 
     setVariants(newVariants);
@@ -264,6 +273,7 @@ export function useProductVariantsState({
     filteredVariants,
     handlePriceChange,
     handleComparePriceChange,
+    handleCostChange,
     variantAxes,
     setVariantAxes,
     axisInputs,
@@ -299,7 +309,8 @@ export function buildVariantCombinations(
   baseStock: number = 0,
   baseSku: string = '',
   baseThreshold: number = 0,
-  existingVariants: Omit<ProductVariant, 'id' | 'product_id'>[] = []
+  existingVariants: Omit<ProductVariant, 'id' | 'product_id'>[] = [],
+  baseCost?: number
 ): Omit<ProductVariant, 'id' | 'product_id'>[] {
   const validAxes = variantAxes.filter(a => a.values && a.values.length > 0);
   if (validAxes.length === 0) return [];
@@ -335,6 +346,7 @@ export function buildVariantCombinations(
     if (existing) {
       return {
         ...existing,
+        cost: existing.cost ?? baseCost,
         color_hex: colorVal?.hex || existing.color_hex,
         image_url: colorVal?.imageUrl || existing.image_url,
         show_image_swatch: colorVal?.showImageSwatch ?? existing.show_image_swatch ?? false,
@@ -353,6 +365,7 @@ export function buildVariantCombinations(
       show_image_swatch: colorVal?.showImageSwatch ?? false,
       price: basePrice,
       compare_price: baseComparePrice,
+      cost: baseCost,
       stock: baseStock,
       sku: varSku,
       active: true,

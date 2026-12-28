@@ -34,6 +34,7 @@ export const TABS = [
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, href: '/admin/settings?tab=whatsapp' },
   { id: 'shipping', label: 'Shipping & Pay', icon: ShoppingBag, href: '/admin/settings?tab=shipping' },
   { id: 'courier', label: 'Courier Manager', icon: Truck, href: '/admin/settings/courier' },
+  { id: 'pos-sync', label: 'POS Sync', icon: Truck, href: '/admin/settings?tab=pos-sync' },
   { id: 'coupons', label: 'Coupons', icon: CreditCard, href: '/admin/settings?tab=coupons' },
   { id: 'policies', label: 'Policies & FAQ', icon: HelpCircle, href: '/admin/settings?tab=policies' },
   { id: 'profile', label: 'Profile & Account', icon: User, href: '/admin/settings/profile' },

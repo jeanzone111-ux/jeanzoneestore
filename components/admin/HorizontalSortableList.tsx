@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { arrayMove } from '@/lib/utils/arrayMove';
 import {
@@ -80,6 +80,7 @@ export default function HorizontalSortableList<T extends SortableItem>({
   getId = (item) => item.id,
   className = 'flex flex-wrap gap-1.5 min-h-[28px]',
 }: HorizontalSortableListProps<T>) {
+  const dndId = useId();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
@@ -139,6 +140,7 @@ export default function HorizontalSortableList<T extends SortableItem>({
 
   return (
     <DndContext
+      id={dndId}
       sensors={sensors}
       collisionDetection={pointerWithin}
       onDragStart={handleDragStart}

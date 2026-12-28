@@ -124,3 +124,13 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
 2. **Server is the pricing authority:** `lib/services/orders/create.ts` recomputes the subtotal from cart lines, fetches `getSettings()` for live volume-discount rules, re-validates the submitted coupon (`discountCode`, legacy fallback from notes) against live `coupons` via `supabaseAdmin` (`active = true`, `min_cart_amount` enforced), recomputes volume + coupon discounts and final total, and overrides any client-submitted `subtotal`/`total`/`discountAmount`. Invalid/expired coupons throw a user-facing error and block the order.
 3. **Persisted split:** orders store `discount_code`, `coupon_id` (FK to `coupons(id) ON DELETE SET NULL`), `coupon_discount_amount`, `volume_discount_amount`; `discount_amount = coupon_discount_amount + volume_discount_amount`. Migration: `supabase/migrations/20261217000000_order_coupon_tracking.sql`. Older orders default to `0` (columns NOT NULL DEFAULT 0); never backfill by guessing from notes.
 4. **Reporting:** Admin Reporting's **Coupons** tab derives coupon usage (orders, coupon discount, volume discount, total discount, revenue) from non-cancelled/refunded orders using the persisted fields, never by re-parsing notes. Trashed orders stay excluded (RULE E3).
+
+> **POS sync cache rule:** sync endpoints must use targeted batch revalidation only (`revalidateSyncBatch`), never full-site/layout purge — see RULE C21 in [08-caching-isr-ssr.md](08-caching-isr-ssr.md).
+
+
+## RULE E8 — Store ↔ POS Variant-Level Stock Parity (All IN/OUT Conditions, MANDATORY)
+- **Catalog stays 1-way Store → POS ONLY:** products, variants, prices, cost, images, and descriptions are edited in Store and pushed non-blocking (`after()`) to POS `store-sync` — POS never overwrites Store catalog metadata.
+- **Stock IN/OUT stays 100% synced variant-wise in BOTH directions when paired ON:**
+  - **Store → POS:** Order create (`-qty`), cancel/refund/return/trash (`+qty`), order item edit (`±delta`), and admin inventory edits push non-blocking stock deltas via `pushOrderStockDeltaToPos` → POS `store-sync` (`action: 'stock_delta'` → `apply_store_stock_delta` RPC + `inventory_ledger`).
+  - **POS → Store:** POS sale (`-qty`), return (`+qty`), refund (`+qty`), sale edit/void (`±delta`), restock, and manual stock adjustment push non-blocking deltas via `stockSyncToStore.ts` → `POST /api/sync/stock` (idempotent `operation_id`, updates variant + parent stock ONLY, targeted `product-<slug>` tag invalidation only).
+- **100% Independence when OFF:** If POS sync is disabled or unconfigured, both apps work independently with zero blocking or errors.

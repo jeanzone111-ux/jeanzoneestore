@@ -83,7 +83,6 @@ export const deleteCategory = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    
     revalidateTagSafe('categories');
     if (catData?.slug) {
       await revalidateAfterResponse(() => revalidateCategory(catData.slug, 'DELETED'));
@@ -110,7 +109,6 @@ export const restoreCategory = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-
     revalidateTagSafe('categories');
     if (catData?.slug) {
       await revalidateAfterResponse(() => revalidateCategory(catData.slug));

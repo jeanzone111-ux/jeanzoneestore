@@ -11,6 +11,7 @@ interface VariantMobileCardProps {
   isSelected: boolean;
   price: string;
   comparePrice: string;
+  cost?: string;
   onToggleSelect: (idx: number, checked: boolean) => void;
   handleUpdateVariant: (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => void;
   handleRemoveVariant: (index: number) => void;
@@ -22,6 +23,7 @@ export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
   isSelected,
   price,
   comparePrice,
+  cost,
   onToggleSelect,
   handleUpdateVariant,
   handleRemoveVariant,
@@ -116,6 +118,16 @@ export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
             value={variant.compare_price || ''}
             placeholder={comparePrice || '0'}
             onChange={(e) => handleUpdateVariant(idx, { compare_price: parseFloat(e.target.value) || undefined })}
+            className={inputCls}
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Cost</label>
+          <input
+            type="number"
+            value={variant.cost ?? ''}
+            placeholder={cost || '0'}
+            onChange={(e) => handleUpdateVariant(idx, { cost: e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0) })}
             className={inputCls}
           />
         </div>

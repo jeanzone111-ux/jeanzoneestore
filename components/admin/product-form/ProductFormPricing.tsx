@@ -69,7 +69,7 @@ export const ProductFormPricing: React.FC<ProductFormPricingProps> = ({
         </div>
 
         <div>
-          <label className="block text-[10px] sm:text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">Purchase Cost</label>
+          <label className="block text-[10px] sm:text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">Cost Price</label>
           <input
             type="number"
             value={cost}

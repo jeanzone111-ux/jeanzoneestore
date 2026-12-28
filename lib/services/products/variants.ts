@@ -29,6 +29,9 @@ export const updateProductVariantFields = async (
 
     if (error) throw error;
 
+    const { syncStoreVariantToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreVariantToPos(variantId, fields.active === false ? 'delete' : 'upsert');
+
     if (varData?.product_id) {
       const { data: prodData } = await supabase
         .from('products')

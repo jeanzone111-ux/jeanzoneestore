@@ -54,6 +54,10 @@ export interface Order {
   cancel_reason?: string;
   customer_email?: string;
   refund_amount?: number;
+  channel?: 'online' | 'pos' | string;
+  pos_sale_id?: string | null;
+  pos_invoice_number?: string | null;
+  stock_deducted_at?: string | null;
   access_token?: string;
   idempotency_key?: string;
   deleted_at?: string;

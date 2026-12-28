@@ -59,7 +59,8 @@ export function computeMetrics(filteredOrders: Order[]) {
     totalSales += order.total;
     totalDeliveryCost += order.shipping_amount || 0;
     order.items.forEach(item => {
-      const cost = item.product.cost ? parseFloat(item.product.cost.toString()) : 0;
+      const rawCost = item.selected_variant?.cost ?? item.product.cost;
+      const cost = rawCost ? parseFloat(rawCost.toString()) : 0;
       totalCOGS += cost * item.quantity;
     });
   });

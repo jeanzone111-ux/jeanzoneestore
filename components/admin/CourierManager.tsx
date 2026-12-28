@@ -83,8 +83,10 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
           postex_auto_download_label: autoDownloadLabel,
         });
         toast.success('Courier settings saved successfully');
-      } catch {
-        toast.error('Failed to save courier settings');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to save courier settings';
+        console.error('[CourierManager] save failed:', err);
+        toast.error(msg);
       }
     });
   };

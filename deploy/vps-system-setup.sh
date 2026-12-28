@@ -50,13 +50,66 @@ if ! command -v caddy >/dev/null 2>&1; then
   apt-get install -y caddy
 fi
 
+# 3b. Caddy rate_limit module (xcaddy) — required by the Caddyfile `rate_limit` zones.
+if ! caddy list-modules 2>/dev/null | grep -q '^http.handlers.rate_limit$'; then
+  apt-get install -y golang-go
+  export GOPATH=/root/go
+  export PATH="$PATH:/root/go/bin:/usr/local/go/bin"
+  command -v xcaddy >/dev/null 2>&1 || go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+  xcaddy build --with github.com/mholt/caddy-ratelimit --output /usr/bin/caddy
+fi
+if getent passwd caddy >/dev/null 2>&1; then
+  install -d -m 750 -o caddy -g caddy /var/log/caddy
+else
+  install -d -m 750 /var/log/caddy
+fi
+
 # 4. Firewall — SSH/HTTP/HTTPS only.
 ufw allow OpenSSH
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
 
-# 5. fail2ban for sshd.
+# 5. fail2ban: sshd + Caddy HTTP (401/403/429 + scanner 400/404/405 bursts).
+cat > /etc/fail2ban/filter.d/caddy-http-auth.conf <<'EOF'
+[Definition]
+failregex = ^.*"remote_ip":"<HOST>".*"status":(401|403|429)[,}].*$
+ignoreregex =
+EOF
+cat > /etc/fail2ban/filter.d/caddy-http-scan.conf <<'EOF'
+[Definition]
+failregex = ^.*"remote_ip":"<HOST>".*"status":(400|404|405)[,}].*$
+ignoreregex =
+EOF
+cat > /etc/fail2ban/jail.d/99-caddy-http.local <<'EOF'
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1
+
+[sshd]
+enabled = true
+
+[caddy-http-auth]
+enabled = true
+port = http,https
+filter = caddy-http-auth
+logpath = /var/log/caddy/*-access.log
+maxretry = 10
+findtime = 60
+bantime = 3600
+bantime.increment = true
+banaction = iptables-allports
+
+[caddy-http-scan]
+enabled = true
+port = http,https
+filter = caddy-http-scan
+logpath = /var/log/caddy/*-access.log
+maxretry = 30
+findtime = 60
+bantime = 1800
+bantime.increment = true
+banaction = iptables-allports
+EOF
 systemctl enable --now fail2ban
 
 # 6. deploy user: docker group + key-only SSH (key installed by access bootstrap).

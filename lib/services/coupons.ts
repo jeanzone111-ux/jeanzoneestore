@@ -58,8 +58,9 @@ export const createCoupon = async (coupon: Omit<Coupon, 'id' | 'created_at' | 'u
       .single();
 
     if (error) throw error;
+    const mappedCoupon = mapCoupon(data);
     await revalidateStorefrontEdge('coupons');
-    return mapCoupon(data);
+    return mappedCoupon;
   } catch (error) {
     console.error('[coupons] createCoupon failed:', error);
     throw error;
@@ -84,8 +85,9 @@ export const updateCoupon = async (id: string, coupon: Partial<Coupon>): Promise
       .single();
 
     if (error) throw error;
+    const mappedCoupon = mapCoupon(data);
     await revalidateStorefrontEdge('coupons');
-    return mapCoupon(data);
+    return mappedCoupon;
   } catch (error) {
     console.error('[coupons] updateCoupon failed:', error);
     throw error;

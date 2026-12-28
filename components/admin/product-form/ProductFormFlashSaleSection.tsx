@@ -80,7 +80,7 @@ export const ProductFormFlashSaleSection: React.FC<ProductFormFlashSaleSectionPr
               applyPreset(7);
             }
           }}
-          className={`relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all duration-200 border-2 cursor-pointer ${
+          className={`relative inline-flex shrink-0 whitespace-nowrap items-center gap-2 px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all duration-200 border-2 cursor-pointer ${
             flashSaleEnabled
               ? 'bg-green-500 border-green-500 text-white shadow-lg shadow-green-500/30'
               : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400'

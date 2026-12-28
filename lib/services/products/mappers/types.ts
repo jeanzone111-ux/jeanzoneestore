@@ -95,6 +95,7 @@ export interface DBProductRow {
   compare_price?: string | number | null;
   cost?: string | number | null;
   sku?: string | null;
+  barcode?: string | null;
   category_id?: string | null;
   categories?: DBCategory | null;
   stock?: number | null;

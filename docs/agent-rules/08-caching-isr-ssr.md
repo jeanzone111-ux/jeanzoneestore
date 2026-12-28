@@ -131,7 +131,7 @@ Result: price change visible to customers in < 1 second, zero DB hits per page l
 Manual "Purge Cache" button sirf **emergency** ke liye hai. **Normal save ke baad kabhi bhi manual purge zaroori na ho** — har admin write khud saari cache layers invalidate kare, ek hi **shared utility** (`lib/revalidate.ts`) ke through.
 - **Ek shared invalidation utility** (`lib/revalidate.ts`) har write path me call ho.
 - **Dual Platform Standard (Cloudflare Workers/Pages & Vercel)**: Chahe store Cloudflare Workers/Pages pe deploy ho ya Vercel pe, cache invalidation dono environments me seamlessly trigger hogi.
-- **Full Catalog Scope**: Admin manual purge (`purgeAllCache`) aur entity revalidation me sabhi core tags (`products`, `categories`, `collections`, `reviews`, `banners`, `homepage_sections`, `verticals`) aur paths (`/`, `/shop`, `/admin`) comprehensively revalidate honge.
+- **Targeted-Only Entity Revalidation (No Global Wipe):** Routine product/category/customizer saves ONLY invalidate their targeted tags/URLs (`product-<slug>`, `category-<slug>`, changed paths) — NEVER wipe global `/` or `/shop` on routine product edits, and NEVER call `revalidatePath('/admin', 'layout')` inside Server Actions. Full catalog/zone purge (`purgeAllCache` / `purgeCloudflareEverything`) is reserved strictly for global theme/settings changes (`revalidateSettings`), deploys, and manual emergency purge.
 - **Two-Pass Edge Purge Standard (Eliminates SWR Stale Lock)**:
   Next.js App Router ISR invalidation par pehli request pe stale HTML serve karta hai jabki background me fresh page regenerate hota hai. Cloudflare edge us pehle stale response ko dubara cache na kare, is liye har purge/revalidation ke baad **3.5 seconds** delay ke saath `revalidateAfterResponse` me 2nd-pass Cloudflare edge purge chalega. Is se edge hamesha origin ka 100% fresh HTML hi cache karega.
 - **No stale-data leakage**: save ke turant baad koi bhi layer purani value serve na kare.
@@ -152,12 +152,11 @@ Manual "Purge Cache" button sirf **emergency** ke liye hai. **Normal save ke baa
 |------|--------|-------|
 | `no-cache-dynamic` | cache:false (bypass) | cart, checkout, account, api, admin, wishlist, order, login, signup |
 | `static-assets` | cache:true + edge_ttl:1yr | `/_next/static/*` — hash filenames, never stale |
-| `html-pages` | **cache:true + edge_ttl:300s (5 min)** | HTML cached at CF edge (55ms TTFB in PK) — Cloudflare full purge on admin writes |
-| `supabase-images` | cache:true + edge_ttl:30d | supabase.co images |
+| `html-pages` | **cache:true + edge_ttl:300s (5 min)** | HTML cached at CDN edge — targeted URL/tag purge on routine saves; full purge only on settings/deploy |
+| `supabase-images` | cache:true + edge_ttl:30d | media/images (`img.<domain>` preferred over supabase.co) |
 
-> ⚡ **html-pages = cache:true, edge_ttl: 300s (5 min) + Webhook Full Purge (RULE C10 RESTORED)**:
-> HTML is cached at the Cloudflare edge for blazing-fast ~55ms TTFB in Pakistan. Whenever ANY admin change or DB webhook fires (products, prices, banners, categories, sections, settings), the webhook calls `purgeCloudflareEverything()` (`purge_everything: true`).
-> **Why full purge is mandatory:** Single-URL purge (`files: [url]`) does NOT reliably invalidate across regional Cloudflare POPs (Karachi, Singapore, Muscat). `purge_everything: true` guarantees instant (<1s) global cache invalidation while preserving 5-minute edge caching between writes!
+> ⚡ **Targeted Edge Purge Standard (RULE C9 + C10):**
+> Public HTML pages are cached at the CDN edge for blazing-fast TTFB. Routine saves (product, variant, category, customizer) purge **ONLY the changed URLs/tags** in the background (`after()`) so unrelated pages stay 100% HOT at the edge and never stampede the origin VPS or DB. Full zone purge (`purgeCloudflareEverything`) is strictly reserved for global settings/theme changes, deploys, and manual emergency purge.
 
 Page Rules (legacy fallback): `cart*`, `checkout*`, `my-account*` → `cache_level: bypass`.
 
@@ -339,3 +338,14 @@ Every admin manual purge (`purgeAllCache` in `lib/services/cache.ts`) and multi-
 1. **Capability guard SSOT:** `lib/device/capability.ts` (`detectDeviceCapability`, `isLowPowerDevice`) is the only device-capability detector. Seasonal effects and other non-essential visual layers must skip rendering on `prefers-reduced-motion`, `navigator.connection.saveData`, `deviceMemory <= 2` GB or `hardwareConcurrency <= 2` — never ship heavy canvases to budget phones.
 2. **Canvas resilience:** `SeasonalEffectsLayer` / `SeasonalEffectCanvas` wrap dynamic import, init and destroy in try/catch with cleanup so a failed canvas can never crash the page; the engine is never imported when disabled or on checkout.
 3. **Service worker media cache (`public/sw.js`):** cache `/_next/static/*` cache-first and versioned images stale-while-revalidate only. Never cache HTML, `?_rsc`/`RSC: 1`, `/admin`, `/api`, or non-GET requests. Media handling must dedupe in-flight requests, cap freshness at 24h (via `Date` header) with at most one background refresh for stale entries, and throttle `trimCache` (not on every write). Bump `VERSION` whenever cache semantics change so `activate` drops old caches.
+
+## RULE C21 — Simple One-Way Store → POS Sync & Targeted Cache Invalidation (MANDATORY)
+1. **Catalog 1-Way + Stock-Delta 2-Way Sync ONLY:** Store and POS are 100% independent by default. When paired ON, catalog/prices/descriptions push 1-way Store → POS ONLY (`e-store` → POS `store-sync`, non-blocking via `after()`), while stock deltas sync both ways (`POST /api/sync/stock` for POS sale/return/refund/void/restock with targeted `product-<slug>` tag invalidation; `store-sync action='stock_delta'` via `after()` for Store order/cancel/edit). Zero POS→store catalog overwrites, zero customer/coupon/order mirroring, zero checkout blocking.
+2. **No full/layout purge in entity or save paths:** single entity revalidation (`revalidateProduct`/`revalidateCategory`/`revalidateBanner`/`revalidateHomepage`) uses targeted tags + URLs only. NEVER call `revalidatePath('/admin', 'layout')` inside Server Actions, and never wipe `/` or `/shop` on routine product edits; full-zone purge stays strictly for settings/layout/deploy/manual purge (RULE C9/C19).
+3. **Admin caches are isolated & fast:** admin product list cache uses tag `products-admin` (60s revalidate), refreshed on admin writes via targeted `revalidateProduct`; POS sync never touches storefront cache.
+4. **Regression test:** after any sync/caching change, run `tsc --noEmit`, `eslint` on touched files, and verify a product save does NOT cold-start unrelated cached pages.
+
+## RULE C22 — Zero Direct Browser Supabase Calls & CDN / Origin Protection (MANDATORY)
+1. **No direct browser → `supabase.co` calls on storefront:** Public storefront pages and components MUST NEVER call `supabase.co` directly from the browser (Pakistan ISPs like Jazz intermittently reset `supabase.co` and expose origin architecture). Always proxy dynamic storefront reads (e.g., live variant stock `/api/products/[id]/stock`) through Next.js API routes.
+2. **CDN-first edge caching, zero user-data caching:** Public HTML (`/` `/shop` `/product/*` `/category/*`), `/_next/static/*`, and `img.<domain>` are cached at the CDN edge (Bunny/Cloudflare verified on Jazz/Zong/PTCL). `/cart`, `/checkout`, `/account`, `/admin`, and `/api/*` carrying user/order data MUST ALWAYS be `Cache-Control: no-store` / CDN bypass.
+3. **Real-user-safe rate limits & origin firewall:** Rate limits stay strict on abuse targets (login/OTP/contact/review/track) and burst-tolerant on normal storefront browsing so real shoppers are never falsely blocked. Origin VPS ports 80/443 accept traffic ONLY from CDN edge IPs (or secret origin header) with SSH key-only access.

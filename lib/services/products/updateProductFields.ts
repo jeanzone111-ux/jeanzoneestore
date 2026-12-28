@@ -29,6 +29,7 @@ export function buildProductUpdatePayload(
   }
   if (fields.cost !== undefined) updatePayload.cost = fields.cost;
   if (fields.sku !== undefined) updatePayload.sku = fields.sku || null;
+  if (fields.barcode !== undefined) updatePayload.barcode = fields.barcode || null;
   if (fields.category_id !== undefined) updatePayload.category_id = fields.category_id || null;
   if (fields.stock !== undefined) updatePayload.stock = fields.stock;
   if (fields.has_variants !== undefined) updatePayload.has_variants = fields.has_variants;
@@ -109,6 +110,8 @@ export const updateProductFields = async (
       }
     }
 
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert');
     if (prodData?.slug) {
       const slug = prodData.slug;
       revalidateTagSafe('products');

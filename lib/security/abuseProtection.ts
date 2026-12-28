@@ -1,4 +1,7 @@
 import { headers } from 'next/headers';
+import { extractClientIp } from './rateLimit';
+
+export { checkRateLimit, tooManyRequests, type RateLimitResult } from './rateLimit';
 
 interface RateLimitRecord {
   count: number;
@@ -29,22 +32,35 @@ if (typeof setInterval !== 'undefined') {
 export async function getClientIp(): Promise<string> {
   try {
     const headersList = await headers();
-    const cfIp = headersList.get('cf-connecting-ip');
-    if (cfIp) return cfIp.trim();
-
-    // Caddy sets X-Real-IP from {remote_host} (not client-spoofable); prefer it before X-Forwarded-For
-    const xReal = headersList.get('x-real-ip');
-    if (xReal) return xReal.trim();
-
-    const xForwarded = headersList.get('x-forwarded-for');
-    if (xForwarded) {
-      const parts = xForwarded.split(',');
-      if (parts[0]) return parts[0].trim();
-    }
+    return extractClientIp((name) => headersList.get(name));
   } catch {
     // Edge/SSR fallback
   }
   return 'unknown';
+}
+
+/**
+ * Shared invisible bot shield (SSOT): honeypot + minimum human interaction time.
+ * Used by checkout, contact and review submit. Fail-open on bad/missing fields so
+ * real humans are never blocked; callers decide the response when `allowed` is false.
+ */
+export function verifyBotShield(options: { honeypot?: string; renderedAt?: number }): { allowed: boolean; reason?: string } {
+  try {
+    if (options.honeypot && options.honeypot.trim().length > 0) {
+      console.warn('[Security] Bot detected via honeypot trap');
+      return { allowed: false, reason: 'Automated submission detected.' };
+    }
+    if (options.renderedAt && options.renderedAt > 0) {
+      const duration = Date.now() - options.renderedAt;
+      if (duration > 0 && duration < 700) {
+        console.warn(`[Security] Automated submission detected via speed threshold: ${duration}ms`);
+        return { allowed: false, reason: 'Please wait a moment before submitting.' };
+      }
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
+  }
 }
 
 export interface SecurityCheckOptions {
@@ -62,25 +78,11 @@ export interface SecurityCheckOptions {
  */
 export async function verifyOrderSecurity(options: SecurityCheckOptions): Promise<{ allowed: boolean; reason?: string }> {
   try {
-    // 1. Silent Honeypot Trap
-    // Bots and scrapers auto-fill all inputs. If filled, instantly block before touching DB!
-    if (options.honeypot && options.honeypot.trim().length > 0) {
-      console.warn('[Security] Bot detected via honeypot trap');
-      return { allowed: false, reason: 'Automated submission detected.' };
-    }
+    // 1-2. Silent honeypot trap + minimum human interaction threshold (shared SSOT shield)
+    const shield = verifyBotShield({ honeypot: options.honeypot, renderedAt: options.renderedAt });
+    if (!shield.allowed) return shield;
 
     const now = Date.now();
-
-    // 2. Minimum human interaction threshold (entropy check)
-    // Real humans take at least ~700ms to load checkout and submit. Headless bots submit in <200ms.
-    if (options.renderedAt && options.renderedAt > 0) {
-      const duration = now - options.renderedAt;
-      if (duration > 0 && duration < 700) {
-        console.warn(`[Security] Automated submission detected via speed threshold: ${duration}ms`);
-        return { allowed: false, reason: 'Please wait a moment before confirming your order.' };
-      }
-    }
-
     const windowMs = options.windowMs || 5 * 60 * 1000; // 5 minutes
     const maxAllowed = options.maxPerWindow || 15; // Max 15 orders per 5 min (generous for real buyers & families)
 
@@ -136,47 +138,5 @@ export async function verifyOrderSecurity(options: SecurityCheckOptions): Promis
   }
 }
 
-// ── Generic per-IP rate limiter (SSOT) ──────────────────────────────────────
-// Used by public write endpoints (contact, reviews, abandoned cart, tracking)
-// so bots cannot spam rows or burn third-party quota. In-memory per instance:
-// good enough as a first wall, never a substitute for RLS.
-const windowLimiter = new Map<string, { count: number; resetAt: number }>();
-
-if (typeof setInterval !== 'undefined') {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, val] of windowLimiter.entries()) {
-      if (now > val.resetAt) windowLimiter.delete(key);
-    }
-  }, 5 * 60 * 1000);
-}
-
-export interface RateLimitResult {
-  allowed: boolean;
-  retryAfter: number;
-}
-
-export function checkRateLimit(
-  key: string,
-  { max = 30, windowMs = 60_000 }: { max?: number; windowMs?: number } = {}
-): RateLimitResult {
-  const now = Date.now();
-  const rec = windowLimiter.get(key);
-  if (!rec || now > rec.resetAt) {
-    windowLimiter.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, retryAfter: 0 };
-  }
-  if (rec.count >= max) {
-    return { allowed: false, retryAfter: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
-  }
-  rec.count += 1;
-  return { allowed: true, retryAfter: 0 };
-}
-
-/** Helper for route handlers: 429 response with Retry-After. */
-export function tooManyRequests(retryAfter: number): Response {
-  return new Response(JSON.stringify({ success: false, error: 'Too many requests. Please try again later.' }), {
-    status: 429,
-    headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfter) },
-  });
-}
+// Generic per-IP rate limiter (SSOT) lives in ./rateLimit so the edge middleware
+// and route handlers share one implementation without pulling in next/headers.

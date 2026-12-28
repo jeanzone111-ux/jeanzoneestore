@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+// Report-only first (never breaks checkout/auth); switch to enforcing after
+// reviewing reports. Supabase auth/rest goes same-origin via /api proxy or https.
+const CONTENT_SECURITY_POLICY_REPORT_ONLY = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "form-action 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
+  "style-src 'self' 'unsafe-inline' https:",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "font-src 'self' data: https:",
+  "connect-src 'self' https: wss:",
+  "frame-src 'self' https:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+].join('; ');
+
+const PERMISSIONS_POLICY =
+  'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()';
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone' as const } : {}),
@@ -57,6 +79,14 @@ const nextConfig: NextConfig = {
           {
             key: 'X-Frame-Options',
             value: 'SAMEORIGIN',
+          },
+          {
+            key: 'Permissions-Policy',
+            value: PERMISSIONS_POLICY,
+          },
+          {
+            key: 'Content-Security-Policy-Report-Only',
+            value: CONTENT_SECURITY_POLICY_REPORT_ONLY,
           },
         ],
       },

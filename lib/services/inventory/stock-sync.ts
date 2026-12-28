@@ -22,6 +22,78 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { CartItem } from '@/lib/types';
+import { getPosSyncConfig } from './pos-sync-config';
+
+/** Non-blocking background push of order stock deltas (Store -> POS). Never stalls checkout/cancel. */
+export async function pushOrderStockDeltaToPos(
+  orderId: string,
+  deltas: Array<{ product_id: string; variant_id?: string | null; delta: number; notes?: string }>
+): Promise<void> {
+  const clean = deltas.filter((d) => d.product_id && Number.isFinite(d.delta) && d.delta !== 0);
+  if (clean.length === 0) return;
+  const run = async () => {
+    try {
+      const cfg = await getPosSyncConfig();
+      if (!cfg.enabled || !cfg.pos_sync_url || !cfg.pos_sync_secret) return;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12_000);
+      try {
+        await fetch(cfg.pos_sync_url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-sync-secret': cfg.pos_sync_secret },
+          body: JSON.stringify({ action: 'stock_delta', order_id: orderId, items: clean }),
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      console.error('[inventory] pushOrderStockDeltaToPos failed:', err);
+    }
+  };
+  try {
+    const { after } = await import('next/server');
+    after(run);
+  } catch {
+    void run();
+  }
+}
+
+/** Deduct (or re-deduct) stock for an order via local atomic RPC. */
+export async function deductStockOnOrder(
+  order_id: string,
+  items: CartItem[],
+  _operationSuffix?: string
+): Promise<number> {
+  void _operationSuffix;
+  if (!items || items.length === 0) return 0;
+  const items_payload = items.map((i) => ({
+    product_id: i.product?.id ?? null,
+    variant_id: i.selected_variant?.id ?? null,
+    quantity: -(i.quantity ?? 1),
+  }));
+  const { data, error } = await supabaseAdmin.rpc('restore_stock_on_cancel', {
+    p_order_id: order_id,
+    p_items: items_payload,
+  });
+  if (error) {
+    console.error('[inventory] deductStockOnOrder RPC failed:', error);
+    throw error;
+  }
+  await pushOrderStockDeltaToPos(
+    order_id,
+    items
+      .filter((i) => i.product?.id)
+      .map((i) => ({
+        product_id: i.product.id,
+        variant_id: i.selected_variant?.id ?? null,
+        delta: -(i.quantity ?? 1),
+        notes: 'Store order stock deduction',
+      }))
+  );
+  return (data as number) ?? 0;
+}
 
 
 /**
@@ -54,6 +126,17 @@ export async function restoreStockOnCancel(
     console.error('[inventory] restoreStockOnCancel RPC failed:', error);
     throw error; // surface to caller — D15: caller must handle rollback
   }
+  await pushOrderStockDeltaToPos(
+    order_id,
+    items
+      .filter((i) => i.product?.id)
+      .map((i) => ({
+        product_id: i.product.id,
+        variant_id: i.selected_variant?.id ?? null,
+        delta: i.quantity ?? 1,
+        notes: 'Store order cancel/refund restock',
+      }))
+  );
 
   return (data as number) ?? 0;
 }
@@ -91,6 +174,24 @@ export async function adjustStockOnOrderEdit(
     console.error('[inventory] adjustStockOnOrderEdit RPC failed:', error);
     throw error; // surface to caller — D15
   }
+
+  // Push net per-variant/product delta to POS in background
+  const deltaMap = new Map<string, { product_id: string; variant_id: string | null; delta: number }>();
+  for (const it of old_items || []) {
+    if (!it.product?.id) continue;
+    const key = `${it.product.id}:${it.selected_variant?.id ?? ''}`;
+    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: it.selected_variant?.id ?? null, delta: 0 };
+    cur.delta += it.quantity ?? 1;
+    deltaMap.set(key, cur);
+  }
+  for (const it of new_items || []) {
+    if (!it.product?.id) continue;
+    const key = `${it.product.id}:${it.selected_variant?.id ?? ''}`;
+    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: it.selected_variant?.id ?? null, delta: 0 };
+    cur.delta -= it.quantity ?? 1;
+    deltaMap.set(key, cur);
+  }
+  await pushOrderStockDeltaToPos(order_id, Array.from(deltaMap.values()).map((d) => ({ ...d, notes: 'Store order edit stock adjustment' })));
 
   return (data as number) ?? 0;
 }

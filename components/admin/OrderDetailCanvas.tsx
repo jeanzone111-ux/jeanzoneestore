@@ -213,6 +213,14 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
               <span className="text-lg font-black text-gray-900 dark:text-white leading-none tracking-tight whitespace-nowrap">
                 {order.order_number}
               </span>
+              {order.channel === 'pos' && (
+                <span
+                  title={order.pos_invoice_number ? `POS invoice: ${order.pos_invoice_number}` : 'Source: POS'}
+                  className="inline-flex items-center rounded-[4px] bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shrink-0"
+                >
+                  POS{order.pos_invoice_number ? ` · ${order.pos_invoice_number}` : ''}
+                </span>
+              )}
             </div>
 
             {/* Inline Status Badges */}

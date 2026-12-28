@@ -6,6 +6,8 @@ import { pingIndexNow } from '@/lib/indexNow';
 type RevalidateTagFn = (tag: string) => void;
 type RevalidatePathFn = (path: string, type?: 'layout' | 'page') => void;
 
+let cacheMethodsPromise: Promise<{ revalidateTag: RevalidateTagFn; revalidatePath: RevalidatePathFn }> | null = null;
+
 async function getCacheMethods(): Promise<{ revalidateTag: RevalidateTagFn; revalidatePath: RevalidatePathFn }> {
   if (typeof window !== 'undefined') {
     return {
@@ -13,42 +15,47 @@ async function getCacheMethods(): Promise<{ revalidateTag: RevalidateTagFn; reva
       revalidatePath: () => {},
     };
   }
-  try {
-    let mod: { revalidateTag?: (tag: string, ...args: unknown[]) => void; revalidatePath?: RevalidatePathFn };
-    try {
-      mod = (await import('next/cache')) as unknown as typeof mod;
-    } catch {
-      // In Node ESM runtime Next.js exports next/cache.js
-      mod = (await import('next/cache.js' as string)) as unknown as typeof mod;
-    }
-    const safeTag: RevalidateTagFn = (tag: string) => {
+  if (!cacheMethodsPromise) {
+    cacheMethodsPromise = (async () => {
       try {
-        if (typeof mod?.revalidateTag === 'function') {
-          mod.revalidateTag(tag);
+        let mod: { revalidateTag?: (tag: string, ...args: unknown[]) => void; revalidatePath?: RevalidatePathFn };
+        try {
+          mod = (await import('next/cache')) as unknown as typeof mod;
+        } catch {
+          // In Node ESM runtime Next.js exports next/cache.js
+          mod = (await import('next/cache.js' as string)) as unknown as typeof mod;
         }
-      } catch (err) {
-        console.warn(`[revalidateTag] Failed for tag ${tag}:`, err);
+        const safeTag: RevalidateTagFn = (tag: string) => {
+          try {
+            if (typeof mod?.revalidateTag === 'function') {
+              mod.revalidateTag(tag);
+            }
+          } catch (err) {
+            console.warn(`[revalidateTag] Failed for tag ${tag}:`, err);
+          }
+        };
+        const safePath: RevalidatePathFn = (path: string, type?: 'layout' | 'page') => {
+          try {
+            if (typeof mod?.revalidatePath === 'function') {
+              mod.revalidatePath(path, type);
+            }
+          } catch (err) {
+            console.warn(`[revalidatePath] Failed for path ${path}:`, err);
+          }
+        };
+        return {
+          revalidateTag: safeTag,
+          revalidatePath: safePath,
+        };
+      } catch {
+        return {
+          revalidateTag: () => {},
+          revalidatePath: () => {},
+        };
       }
-    };
-    const safePath: RevalidatePathFn = (path: string, type?: 'layout' | 'page') => {
-      try {
-        if (typeof mod?.revalidatePath === 'function') {
-          mod.revalidatePath(path, type);
-        }
-      } catch (err) {
-        console.warn(`[revalidatePath] Failed for path ${path}:`, err);
-      }
-    };
-    return {
-      revalidateTag: safeTag,
-      revalidatePath: safePath,
-    };
-  } catch {
-    return {
-      revalidateTag: () => {},
-      revalidatePath: () => {},
-    };
+    })();
   }
+  return cacheMethodsPromise;
 }
 
 interface R2BucketBinding {
@@ -82,11 +89,15 @@ export function getCloudflareRuntimeContext(): {
   return null;
 }
 
+let cachedSiteUrl: string | null = null;
+
 async function resolveSiteUrl(): Promise<string> {
+  if (cachedSiteUrl) return cachedSiteUrl;
   const cfCtx = getCloudflareRuntimeContext();
   const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || cfCtx?.env?.NEXT_PUBLIC_SITE_URL;
   if (rawSiteUrl) {
-    return String(rawSiteUrl).replace(/\/+$/, '').replace(/^http:\/\//, 'https://');
+    cachedSiteUrl = String(rawSiteUrl).replace(/\/+$/, '').replace(/^http:\/\//, 'https://');
+    return cachedSiteUrl;
   }
   try {
     const { supabaseAdmin } = await import('@/lib/supabase/admin');
@@ -95,11 +106,17 @@ async function resolveSiteUrl(): Promise<string> {
       .select('store_url')
       .eq('id', STORE_SETTINGS_ID)
       .maybeSingle();
-    if (data?.store_url) return data.store_url.replace(/\/+$/, '').replace(/^http:\/\//, 'https://');
+    if (data?.store_url) {
+      const resolved = String(data.store_url).replace(/\/+$/, '').replace(/^http:\/\//, 'https://');
+      cachedSiteUrl = resolved;
+      return resolved;
+    }
   } catch (e) {
     console.warn('Failed to resolve dynamic siteUrl via admin:', e);
   }
-  return getSiteUrl();
+  const fallbackUrl = await getSiteUrl();
+  cachedSiteUrl = fallbackUrl;
+  return fallbackUrl;
 }
 
 /**
@@ -175,14 +192,19 @@ async function purgeOriginRamCache(urls: string[] = []): Promise<void> {
   const endpoint = (process.env.VPS_RAM_CACHE_PURGE_URL || '').trim();
   const secret = (process.env.REVALIDATE_SECRET || '').trim();
   if (!endpoint || !secret) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2_500);
   try {
     await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-revalidate-secret': secret },
       body: JSON.stringify({ urls }),
+      signal: controller.signal,
     });
   } catch (err) {
     console.warn('[revalidate] VPS RAM cache purge warning:', err);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -236,6 +258,8 @@ export async function purgeCloudflareTargeted({
     const MAX_RETRIES = 3;
     while (attempts < MAX_RETRIES) {
       attempts++;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4_000);
       try {
         const res = await fetch(
           `https://api.cloudflare.com/client/v4/zones/${cfg.zoneId}/purge_cache`,
@@ -246,6 +270,7 @@ export async function purgeCloudflareTargeted({
               'Content-Type': 'application/json',
             },
             body: JSON.stringify(payload),
+            signal: controller.signal,
           }
         );
         const data = await res.json();
@@ -267,6 +292,8 @@ export async function purgeCloudflareTargeted({
           err
         );
         if (attempts < MAX_RETRIES) await new Promise((r) => setTimeout(r, 800 * attempts));
+      } finally {
+        clearTimeout(timer);
       }
     }
   }
@@ -412,20 +439,13 @@ export async function revalidateProduct(
   }
 
   try {
-    // 1. Next.js cache refresh FIRST (RULE C10 — strictly synchronous within server action)
+    // 1. Targeted Next.js cache refresh ONLY for the changed product + its categories.
     const { revalidateTag, revalidatePath } = await getCacheMethods();
     const safeTag = slug.replace(/[^a-zA-Z0-9-_]/g, '_');
     revalidateTag(`product-${slug}`);
     revalidateTag(`product-${safeTag}`);
     revalidateTag('products');
-    revalidateTag('categories');
-    revalidateTag('homepage');
-    revalidateTag('reviews');
-    revalidateTag('meta-catalog');
-
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/api/meta/catalog.xml');
+    revalidateTag('products-admin');
     if (action !== 'DELETED') {
       revalidatePath(`/product/${slug}`);
     }
@@ -442,38 +462,31 @@ export async function revalidateProduct(
     const siteUrl = await resolveSiteUrl();
     const productUrl = `${siteUrl}/product/${slug}`;
 
-    const purgeUrls = [productUrl, `${siteUrl}/`, `${siteUrl}/shop`, `${siteUrl}/api/meta/catalog.xml`];
+    const purgeUrls = [productUrl];
+    const purgeTags = [`product-${slug}`, `product-${safeTag}`];
     if (resolvedCategorySlugs.length > 0) {
       for (const cat of resolvedCategorySlugs) {
-        if (cat) purgeUrls.push(`${siteUrl}/category/${cat}`);
+        if (cat) {
+          purgeUrls.push(`${siteUrl}/category/${cat}`);
+          purgeTags.push(`category-${cat}`);
+        }
       }
     }
 
-    // 2. Wipe R2 cache & Cloudflare targeted purge SECOND (Next.js is already fresh)
-    await purgeR2IncrementalCache();
-    await purgeCloudflareTargeted({
-      tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage', 'meta-catalog'],
-      urls: purgeUrls,
-    });
-
-    // 3. Delayed follow-up purge: Next.js ISR serves stale HTML on the first request while
-    // background regenerating. Purge Cloudflare edge again after 3.5s so Cloudflare re-caches
-    // the newly regenerated FRESH HTML rather than being stuck on the stale SWR payload.
+    // 2. Single targeted Cloudflare purge in background (never blocks save, never wipes whole site).
     await revalidateAfterResponse(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 3500));
-      await purgeCloudflareTargeted({
-        tags: ['product', 'products', `product-${slug}`, 'categories', 'homepage', 'meta-catalog'],
-        urls: purgeUrls,
-      });
+      await purgeCloudflareTargeted({ tags: purgeTags, urls: purgeUrls });
     });
 
     if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
-      if (action === 'DELETED') {
-        await notifyGoogleIndexing(productUrl, 'URL_DELETED');
-      } else {
-        await notifyGoogleIndexing(productUrl, 'URL_UPDATED');
-      }
-      await pingIndexNow([productUrl], siteUrl);
+      await revalidateAfterResponse(async () => {
+        if (action === 'DELETED') {
+          await notifyGoogleIndexing(productUrl, 'URL_DELETED');
+        } else {
+          await notifyGoogleIndexing(productUrl, 'URL_UPDATED');
+        }
+        await pingIndexNow([productUrl], siteUrl);
+      });
     }
     console.log(`[revalidate] Product ${action}: ${slug}`);
   } catch (error) {
@@ -502,12 +515,14 @@ export async function revalidateAllProducts() {
     revalidatePath('/api/meta/catalog.xml');
 
     const siteUrl = await resolveSiteUrl();
-    await purgeR2IncrementalCache();
-    await purgeCloudflareTargeted({
-      tags: ['products', 'homepage', 'shop', 'meta-catalog'],
-      urls: [`${siteUrl}/`, `${siteUrl}/shop`, `${siteUrl}/api/meta/catalog.xml`],
+    await revalidateAfterResponse(async () => {
+      await purgeR2IncrementalCache();
+      await purgeCloudflareTargeted({
+        tags: ['products', 'homepage', 'shop', 'meta-catalog'],
+        urls: [`${siteUrl}/`, `${siteUrl}/shop`, `${siteUrl}/api/meta/catalog.xml`],
+      });
     });
-    console.log('[revalidate] All product tags refreshed via targeted CF purge');
+    console.log('[revalidate] All product tags refreshed (edge purge scheduled in background)');
   } catch (error) {
     console.error('Error in revalidateAllProducts:', error);
   }
@@ -523,10 +538,9 @@ export async function revalidateBanner() {
     revalidateTag('products');
     revalidateTag('verticals');
 
-    // Purge canonical page routing cache
+    // Purge canonical page routing cache (never revalidate /admin layout synchronously on save)
     revalidatePath('/');
     revalidatePath('/shop');
-    revalidatePath('/admin', 'layout');
 
     const siteUrl = await resolveSiteUrl();
     const purgeUrls = [`${siteUrl}/`];
@@ -536,11 +550,12 @@ export async function revalidateBanner() {
       purgeUrls.push(siteUrl.replace('://', '://www.') + '/');
     }
 
-    // 2. Cloudflare targeted purge SECOND (with R2 cache wipe)
-    await purgeR2IncrementalCache();
-    await purgeCloudflareTargeted({
-      tags: ['homepage', 'banners'],
-      urls: purgeUrls,
+    // 2. Cloudflare targeted purge in background (never blocks the save)
+    await revalidateAfterResponse(async () => {
+      await purgeCloudflareTargeted({
+        tags: ['homepage', 'banners'],
+        urls: purgeUrls,
+      });
     });
 
     console.log('[revalidate] Banners & homepage revalidated');
@@ -551,45 +566,33 @@ export async function revalidateBanner() {
 
 export async function revalidateCategory(slug: string, action: 'UPDATED' | 'DELETED' = 'UPDATED') {
   try {
-    // 1. Next.js refresh FIRST
+    // 1. Targeted Next.js refresh ONLY for this category (never wipe / or /shop globally)
     const { revalidateTag, revalidatePath } = await getCacheMethods();
     revalidateTag(`category-${slug}`);
     revalidateTag('categories');
-    revalidateTag('products');
-    revalidateTag('meta-catalog');
-
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/api/meta/catalog.xml');
-    revalidatePath('/admin', 'layout');
     if (action !== 'DELETED') revalidatePath(`/category/${slug}`);
 
     const siteUrl = await resolveSiteUrl();
     const categoryUrl = `${siteUrl}/category/${slug}`;
 
-    // 2. Cloudflare targeted purge SECOND (with R2 cache wipe)
-    await purgeR2IncrementalCache();
-    await purgeCloudflareTargeted({
-      tags: ['category', 'categories', `category-${slug}`, 'meta-catalog'],
-      urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`, `${siteUrl}/api/meta/catalog.xml`],
-    });
-
-    // 3. Delayed follow-up purge for SWR re-cached responses
+    // 2. Single targeted Cloudflare purge in background (never blocks save)
+    const catPurgePayload = {
+      tags: ['categories', `category-${slug}`],
+      urls: [categoryUrl],
+    };
     await revalidateAfterResponse(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 3500));
-      await purgeCloudflareTargeted({
-        tags: ['category', 'categories', `category-${slug}`, 'meta-catalog'],
-        urls: [categoryUrl, `${siteUrl}/shop`, `${siteUrl}/`, `${siteUrl}/api/meta/catalog.xml`],
-      });
+      await purgeCloudflareTargeted(catPurgePayload);
     });
 
     if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
-      if (action === 'DELETED') {
-        await notifyGoogleIndexing(categoryUrl, 'URL_DELETED');
-      } else {
-        await notifyGoogleIndexing(categoryUrl, 'URL_UPDATED');
-      }
-      await pingIndexNow([categoryUrl], siteUrl);
+      await revalidateAfterResponse(async () => {
+        if (action === 'DELETED') {
+          await notifyGoogleIndexing(categoryUrl, 'URL_DELETED');
+        } else {
+          await notifyGoogleIndexing(categoryUrl, 'URL_UPDATED');
+        }
+        await pingIndexNow([categoryUrl], siteUrl);
+      });
     }
     console.log(`[revalidate] Category ${action}: ${slug}`);
   } catch (error) {
@@ -614,18 +617,21 @@ export async function revalidateHomepage() {
       `${dynamicSiteUrl}/shop`,
     ];
 
-    // 2. Cloudflare targeted purge SECOND (with R2 cache wipe)
-    await purgeR2IncrementalCache();
-    await purgeCloudflareTargeted({
-      tags: ['homepage', 'banners'],
-      urls: [`${dynamicSiteUrl}/`],
+    // 2. Cloudflare targeted purge in background (never blocks the save)
+    await revalidateAfterResponse(async () => {
+      await purgeCloudflareTargeted({
+        tags: ['homepage', 'banners'],
+        urls: [`${dynamicSiteUrl}/`],
+      });
     });
 
     if (process.env.AUTO_INDEXING_ON_SAVE === 'true') {
-      for (const url of urls) {
-        await notifyGoogleIndexing(url, 'URL_UPDATED');
-      }
-      await pingIndexNow(urls, dynamicSiteUrl);
+      await revalidateAfterResponse(async () => {
+        for (const url of urls) {
+          await notifyGoogleIndexing(url, 'URL_UPDATED');
+        }
+        await pingIndexNow(urls, dynamicSiteUrl);
+      });
     }
     console.log('[revalidate] Homepage revalidated');
   } catch (error) {
@@ -645,10 +651,15 @@ export async function revalidateVertical(slug: string) {
     revalidatePath(`/store/${slug}`);
     revalidatePath(`/store/${slug}/shop`);
     revalidatePath('/');
-    revalidatePath('/admin', 'layout');
 
-    // Reliable complete Cloudflare zone purge on vertical save (RULE C10)
-    await purgeCloudflareEverything();
+    // Targeted Cloudflare purge for this vertical only — never wipe whole site
+    const siteUrl = await resolveSiteUrl();
+    await revalidateAfterResponse(async () => {
+      await purgeCloudflareTargeted({
+        tags: ['verticals', `vertical-${slug}`],
+        urls: [`${siteUrl}/store`, `${siteUrl}/store/${slug}`, `${siteUrl}/store/${slug}/shop`],
+      });
+    });
 
     console.log(`[revalidate] Vertical revalidated: ${slug}`);
   } catch (error) {
@@ -676,18 +687,68 @@ export async function revalidateTagSafe(tag: string) {
  */
 export async function revalidateStorefrontEdge(...tags: string[]): Promise<void> {
   try {
-    const { revalidateTag, revalidatePath } = await getCacheMethods();
+    const { revalidateTag } = await getCacheMethods();
     for (const tag of tags) revalidateTag(tag);
-    revalidatePath('/', 'layout');
-    revalidatePath('/shop');
-    revalidatePath('/admin', 'layout');
 
-    // Reliable complete Cloudflare zone purge on storefront-visible admin saves (RULE C10)
-    await purgeCloudflareEverything();
+    const cleanTags = Array.from(new Set(tags.filter(Boolean)));
+    if (cleanTags.length > 0) {
+      await revalidateAfterResponse(async () => {
+        await purgeCloudflareTargeted({ tags: cleanTags });
+      });
+    }
 
-    console.log(`[revalidate] Storefront edge purge for tags: ${tags.join(', ')}`);
+    console.log(`[revalidate] Targeted edge purge for tags: ${tags.join(', ')}`);
   } catch (error) {
     console.error(`Error in revalidateStorefrontEdge for tags ${tags.join(', ')}:`, error);
+  }
+}
+
+/**
+ * Lightweight batch revalidation for POS sync (catalog + stock).
+ * Only invalidates the data tags touched by one sync batch — never layout paths,
+ * never full zone/R2 wipes — so unrelated storefront/admin pages stay hot.
+ */
+export async function revalidateSyncBatch(input: {
+  productSlugs?: string[];
+  categorySlugs?: string[];
+}): Promise<void> {
+  try {
+    const productSlugs = Array.from(
+      new Set((input.productSlugs ?? []).map((s) => (s || '').trim()).filter(Boolean))
+    );
+    const categorySlugs = Array.from(
+      new Set((input.categorySlugs ?? []).map((s) => (s || '').trim()).filter(Boolean))
+    );
+    if (productSlugs.length === 0 && categorySlugs.length === 0) return;
+
+    const { revalidateTag } = await getCacheMethods();
+    for (const slug of productSlugs) {
+      const safe = slug.replace(/[^a-zA-Z0-9-_]/g, '_');
+      revalidateTag(`product-${slug}`);
+      revalidateTag(`product-${safe}`);
+    }
+    if (categorySlugs.length > 0) {
+      for (const slug of categorySlugs) {
+        revalidateTag(`category-${slug}`);
+      }
+    }
+
+    const siteUrl = await resolveSiteUrl();
+    const urls = [
+      ...productSlugs.slice(0, 100).map((slug) => `${siteUrl}/product/${slug}`),
+      ...categorySlugs.slice(0, 100).map((slug) => `${siteUrl}/category/${slug}`),
+    ];
+    const tags = [
+      ...productSlugs.flatMap((slug) => [`product-${slug}`]),
+      ...categorySlugs.map((slug) => `category-${slug}`),
+    ];
+    if (urls.length > 0 || tags.length > 0) {
+      await revalidateAfterResponse(async () => {
+        await purgeCloudflareTargeted({ tags, urls });
+      });
+    }
+  } catch (error) {
+    console.error('[revalidateSyncBatch] error:', error);
   }
 }
 
@@ -704,13 +765,14 @@ export async function revalidateSettings() {
     revalidateTag('collections');
     revalidateTag('meta-catalog');
 
-    // Revalidate the entire site (including layout metadata, favicon, titles)
+    // Revalidate storefront layout (never block admin layout synchronously on save)
     revalidatePath('/', 'layout');
     revalidatePath('/api/meta/catalog.xml');
-    revalidatePath('/admin', 'layout');
 
-    await purgeCloudflareEverything();
-    console.log('[revalidate] Settings revalidated + complete Cloudflare cache purged');
+    await revalidateAfterResponse(async () => {
+      await purgeCloudflareEverything();
+    });
+    console.log('[revalidate] Settings revalidated (complete Cloudflare purge scheduled in background)');
   } catch (error) {
     console.error('Error in revalidateSettings:', error);
     throw error;
@@ -797,5 +859,6 @@ export async function revalidateAfterResponse(task: () => Promise<void>): Promis
     // next/server after() unavailable or outside request scope
   }
 
-  await task();
+  // Never block the admin save on network cache purges — run in background and log failures.
+  void task().catch((err) => console.error('[revalidate] background task failed:', err));
 }

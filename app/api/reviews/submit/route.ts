@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { normalizePkPhone } from '@/lib/phone';
-import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { checkRateLimit, getClientIp, tooManyRequests, verifyBotShield } from '@/lib/security/abuseProtection';
 
 export async function POST(request: Request) {
   try {
@@ -11,6 +11,15 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const { productId, customerName, contact, customerPhone, customerEmail, rating, comment, images } = body;
+
+    // Invisible bot shield (honeypot + minimum-time), same SSOT as checkout.
+    const shield = verifyBotShield({
+      honeypot: typeof body.honeypot === 'string' ? body.honeypot : typeof body.website_url_hp === 'string' ? body.website_url_hp : undefined,
+      renderedAt: typeof body.renderedAt === 'number' ? body.renderedAt : undefined,
+    });
+    if (!shield.allowed) {
+      return NextResponse.json({ error: shield.reason || 'Automated submission detected.' }, { status: 400 });
+    }
 
     if (!productId || !customerName || !rating) {
       return NextResponse.json({ error: 'Missing required review fields' }, { status: 400 });

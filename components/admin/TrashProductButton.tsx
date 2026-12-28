@@ -49,6 +49,7 @@ export default function TrashProductButton({ productId, onSuccess }: TrashProduc
       disabled={isDeleting}
       onClick={handleTrash}
       leftIcon={<Trash2 className="h-4 w-4" />}
+      className="!h-9 !rounded-xl !px-3.5 !text-xs whitespace-nowrap"
     >
       {isDeleting ? 'Moving…' : 'Move to Trash'}
     </Button>

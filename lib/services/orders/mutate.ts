@@ -7,6 +7,7 @@ import { safeAction } from '@/lib/utils/serverAction';
 import {
   restoreStockOnCancel,
   adjustStockOnOrderEdit,
+  deductStockOnOrder,
 } from '@/lib/services/inventory/stock-sync';
 import {
   shouldRestoreStock,
@@ -85,15 +86,7 @@ export const updateOrderStatus = async (id: string, status: Order['status']): Pr
             .eq('id', id)
             .single();
           if (fullOrder?.items?.length) {
-            // Restore with negative qty = deduct
-            await supabaseAdmin.rpc('restore_stock_on_cancel', {
-              p_order_id: id,
-              p_items: (fullOrder.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
-                product_id:  i.product?.id ?? i.product_id ?? null,
-                variant_id:  i.selected_variant?.id ?? i.variant_id ?? null,
-                quantity:    -(i.quantity ?? 1), // negative = deduct
-              })),
-            });
+            await deductStockOnOrder(id, fullOrder.items as CartItem[], 'uncancel');
           }
         } catch (invErr) {
           console.error('[inventory] re-deduct stock failed after un-cancel:', invErr);
@@ -354,14 +347,7 @@ export const restoreOrder = async (id: string): Promise<void> => {
         .eq('id', id)
         .single();
       if (orderSnap && !['cancelled', 'refunded'].includes(orderSnap.status) && orderSnap.items?.length) {
-        await supabaseAdmin.rpc('restore_stock_on_cancel', {
-          p_order_id: id,
-          p_items: (orderSnap.items as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
-            product_id: i.product?.id ?? i.product_id ?? null,
-            variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
-            quantity: -Math.abs(i.quantity || 1), // negative = deduct
-          })),
-        });
+        await deductStockOnOrder(id, orderSnap.items as CartItem[], 'restore-order');
       }
     } catch (invErr) {
       console.error('[inventory] re-deduct stock failed in restoreOrder:', invErr);

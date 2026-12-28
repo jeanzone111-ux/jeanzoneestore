@@ -52,6 +52,8 @@ export default function ProductForm({ categories, initialProduct, aiEnabled }: P
                 setSlug={p.setSlug}
                 sku={p.sku}
                 setSku={p.setSku}
+                barcode={p.barcode}
+                setBarcode={p.setBarcode}
                 categorySearchQuery={p.categorySearchQuery}
                 setCategorySearchQuery={p.setCategorySearchQuery}
                 flattenedCategories={p.flattenedCategories}
@@ -126,6 +128,7 @@ export default function ProductForm({ categories, initialProduct, aiEnabled }: P
               filteredVariants={p.filteredVariants}
               price={p.price}
               comparePrice={p.comparePrice}
+              cost={p.cost}
               images={p.images}
               activeImageSelector={p.activeImageSelector}
               setActiveImageSelector={p.setActiveImageSelector}
@@ -138,6 +141,7 @@ export default function ProductForm({ categories, initialProduct, aiEnabled }: P
               handleBulkDelete={p.handleBulkDelete}
               handleBulkUpdatePrice={p.handleBulkUpdatePrice}
               handleBulkUpdateComparePrice={p.handleBulkUpdateComparePrice}
+              handleBulkUpdateCost={p.handleBulkUpdateCost}
               handleBulkUpdateStock={p.handleBulkUpdateStock}
               handleBulkUpdateSku={p.handleBulkUpdateSku}
               handleBulkUpdateThreshold={p.handleBulkUpdateThreshold}

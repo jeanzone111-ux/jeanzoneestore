@@ -6,6 +6,8 @@ export default function ContactPage() {
   const [formData, setFormData] = React.useState({ name: '', email: '', subject: '', message: '' });
   const [status, setStatus] = React.useState<'idle' | 'sending' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = React.useState('');
+  const [honeypot, setHoneypot] = React.useState('');
+  const renderedAtRef = React.useRef<number>(Date.now());
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -19,7 +21,7 @@ export default function ContactPage() {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, honeypot, renderedAt: renderedAtRef.current }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -54,6 +56,22 @@ export default function ContactPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Invisible anti-bot honeypot (offscreen, hidden from humans) */}
+            <div
+              aria-hidden="true"
+              style={{ position: 'absolute', opacity: 0, zIndex: -1, pointerEvents: 'none', height: 0, width: 0, overflow: 'hidden' }}
+            >
+              <label htmlFor="contact_website_url_hp">Website URL</label>
+              <input
+                id="contact_website_url_hp"
+                type="text"
+                name="website_url_hp"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
             <div>
               <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Name *</label>
               <input

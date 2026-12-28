@@ -8,6 +8,12 @@
 	key_type rsa2048
 	servers {
 		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 30s
+			idle 2m
+		}
 	}
 }
 
@@ -19,17 +25,33 @@ __APEX__ {
 (__STORE___app) {
 	encode zstd gzip
 
+	log {
+		output file /var/log/caddy/__STORE__-access.log {
+			roll_size 50mb
+			roll_keep 10
+			roll_keep_for 168h
+		}
+		format console
+	}
+
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "SAMEORIGIN"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), interest-cohort=()"
+		Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'"
 		-Server
 	}
 
 	@admin_paths path /admin /admin/* /api/admin/*
 	header @admin_paths {
 		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+		Cache-Control "no-store, no-cache, must-revalidate"
+	}
+
+	@api_paths path /api/*
+	header @api_paths {
 		Cache-Control "no-store, no-cache, must-revalidate"
 	}
 
@@ -45,11 +67,27 @@ __APEX__ {
 }
 
 __DOMAIN__ {
+	rate_limit {
+		zone __STORE___domain_per_ip {
+			key {remote_host}
+			events 120
+			window 10s
+			ipv6_prefix 64
+		}
+	}
 	import __STORE___app
 }
 
 # Pre-cutover staging hostname (DNS-only record, no proxy)
 __STAGING_HOST__ {
+	rate_limit {
+		zone __STORE___staging_per_ip {
+			key {remote_host}
+			events 120
+			window 10s
+			ipv6_prefix 64
+		}
+	}
 	import __STORE___app
 }
 

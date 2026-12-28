@@ -19,6 +19,7 @@ import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
 import { isLocalMediaEnabled, saveLocalMedia } from '@/lib/platform/localMedia';
 import { compressImageBufferToWebp, STRICT_IMAGE_MAX_DIM, STRICT_IMAGE_MAX_KB } from '@/lib/platform/imageOptimize';
 import { revalidateStorefrontEdge } from '@/lib/revalidate';
+import { validateUploadedFile } from '@/lib/security/uploadGuard';
 
 const MAX_KB = STRICT_IMAGE_MAX_KB;
 const MAX_DIM = STRICT_IMAGE_MAX_DIM;
@@ -186,27 +187,27 @@ export async function POST(request: NextRequest) {
 
     const arrayBuffer = await file.arrayBuffer();
     const inputBuffer = Buffer.from(arrayBuffer);
+
+    // Strict magic-byte + extension + size check BEFORE any processing (blocks selfie.jpg.php, .svg, etc.)
+    const validation = validateUploadedFile(file.name, inputBuffer);
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error || 'Invalid file upload.' }, { status: 400 });
+    }
+
     const isFavicon = type === 'favicon';
-    const isVideo =
-      file.type.startsWith('video/') ||
-      /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(file.name);
-    // Real .ico files are stored as-is (Sharp cannot reliably decode ICO);
-    // raster/SVG favicons still convert to PNG ≤128px below.
-    const isIcoFavicon =
-      isFavicon &&
-      /\.ico$/i.test(file.name) &&
-      inputBuffer.length >= 4 &&
-      inputBuffer[0] === 0 &&
-      inputBuffer[1] === 0 &&
-      inputBuffer[2] === 1 &&
-      inputBuffer[3] === 0;
+    const isVideo = validation.kind === 'video';
+    const isIcoFavicon = isFavicon && validation.kind === 'ico';
 
     const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-z0-9_\-]/gi, '_');
     const stamp = Date.now();
 
     let outputBuffer: Buffer = inputBuffer;
-    let outputFormat = isIcoFavicon ? 'ico' : extensionOf(file.name);
-    let contentType = isIcoFavicon ? 'image/x-icon' : file.type || 'application/octet-stream';
+    let outputFormat = validation.detectedExt || (isIcoFavicon ? 'ico' : 'webp');
+    let contentType = isIcoFavicon
+      ? 'image/x-icon'
+      : isVideo
+        ? (outputFormat === 'webm' ? 'video/webm' : 'video/mp4')
+        : `image/${outputFormat === 'jpg' ? 'jpeg' : outputFormat}`;
     let processed = false;
 
     if (!isVideo && !isIcoFavicon) {

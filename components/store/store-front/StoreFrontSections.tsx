@@ -148,9 +148,9 @@ export function CategoryGridSection({ section, refEntities = [] }: CategoryGridS
   const tileMode: 'auto' | 'manual' = section.settings?.columns_mode === 'auto' ? 'auto' : 'manual';
   const grid = getCatalogGridStyle({
     mode: tileMode,
-    mobile: tileMode === 'auto' ? prefMobile : evenFillColumns(prefMobile, tileCount, 3),
-    tablet: tileMode === 'auto' ? prefTablet : evenFillColumns(prefTablet, tileCount, 4),
-    desktop: tileMode === 'auto' ? prefDesktop : evenFillColumns(prefDesktop, tileCount, 8),
+    mobile: prefMobile,
+    tablet: prefTablet,
+    desktop: prefDesktop,
     wide: section.settings?.wide_columns,
     // Bigger default tile min widths that step up by breakpoint so tiles grow on
     // large screens (tablet ~200, laptop ~240, 1440 ~280, 1920 ~320).

@@ -14,6 +14,7 @@ interface ProductSubmitPayloadParams {
   name: string;
   slug: string;
   sku: string;
+  barcode: string;
   price: string;
   comparePrice: string;
   cost: string;
@@ -88,7 +89,8 @@ export function useProductFormSubmit() {
             parseInt(params.stock) || 0,
             params.sku.trim(),
             parseInt(params.inventoryThreshold) || 0,
-            []
+            [],
+            params.cost.trim() ? parseFloat(params.cost) : undefined
           );
         }
 
@@ -103,12 +105,28 @@ export function useProductFormSubmit() {
         ? finalVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
         : parseInt(params.stock) || 0;
 
+      const parsedParentPrice = parseFloat(params.price) || 0;
+      const variantPositivePrices = finalVariants
+        .map((v) => Number(v.price))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      const resolvedParentPrice = parsedParentPrice > 0
+        ? parsedParentPrice
+        : (variantPositivePrices.length > 0 ? Math.min(...variantPositivePrices) : 0);
+      const parsedParentCompare = params.comparePrice.trim() ? parseFloat(params.comparePrice) : null;
+      const variantPositiveCompare = finalVariants
+        .map((v) => Number(v.compare_price))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      const resolvedParentCompare = parsedParentCompare && parsedParentCompare > 0
+        ? parsedParentCompare
+        : (variantPositiveCompare.length > 0 ? Math.min(...variantPositiveCompare) : null);
+
       const productPayload = {
         name: params.name.trim(),
         slug: slugify(params.slug.trim()) || params.slug.trim(),
         sku: params.sku.trim() || null,
-        price: parseFloat(params.price) || 0,
-        compare_price: params.comparePrice.trim() ? parseFloat(params.comparePrice) : null,
+        barcode: params.barcode.trim().toUpperCase() || null,
+        price: resolvedParentPrice,
+        compare_price: resolvedParentCompare,
         cost: parseFloat(params.cost) || 0,
         category_id: params.selectedCategoryIds[0] || null,
 
@@ -167,7 +185,6 @@ export function useProductFormSubmit() {
           return;
         }
         toast.success('Product updated successfully!');
-        router.refresh();
       } else {
         const result = await createProductSafe(
           productPayload,

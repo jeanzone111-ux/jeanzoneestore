@@ -5,6 +5,7 @@ import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import Link from 'next/link';
 import { FolderOpen, Edit, Trash2, Loader2 } from '@/components/common/Icons';
 import { Category } from '@/lib/types';
+import { sanitizeHtml } from '@/lib/security/sanitizeHtml';
 
 interface CategoryCardProps {
   cat: Category & { _level: number };
@@ -82,7 +83,7 @@ export default function CategoryCard({
           </span>
         </div>
         {cat.description && (
-          <div className="text-sm text-gray-600 dark:text-gray-400 mt-2.5 line-clamp-2" dangerouslySetInnerHTML={{ __html: cat.description }} />
+          <div className="text-sm text-gray-600 dark:text-gray-400 mt-2.5 line-clamp-2" dangerouslySetInnerHTML={{ __html: sanitizeHtml(cat.description) }} />
         )}
       </div>
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { getCourierCredentials } from '@/lib/services/settings/server-secrets';
 
 // Always use production API for token validation (get-merchant-address, get-order-types)
 // — matches Zaynahs Courier Manger behaviour exactly (postexApi.ts always uses POSTEX_HOST = 'https://api.postex.pk')
@@ -43,17 +44,24 @@ export async function POST(req: NextRequest) {
   if (_denied) return _denied;
   try {
     const body = await req.json().catch(() => ({}));
-    const apiToken = (body.apiToken || body.token || '').trim();
+    let apiToken = (body.apiToken || body.token || '').trim();
+    if (!apiToken) {
+      const saved = await getCourierCredentials();
+      apiToken = (saved.token || '').trim();
+    }
 
     if (!apiToken) {
       return NextResponse.json({ success: false, error: 'API token is required' }, { status: 400 });
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     // Fetch merchant addresses (always production API — matches Zaynahs project behaviour)
     const addrRes = await fetch(`${POSTEX_BASE}/order/v1/get-merchant-address`, {
       method: 'GET',
       headers: headers(apiToken),
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
 
     const addrData = await addrRes.json() as Record<string, unknown>;
 

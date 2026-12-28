@@ -41,6 +41,11 @@ interface DbProductRow {
   deleted_at: string | null;
   is_service: boolean | null;
   is_preorder?: boolean | null;
+  flash_sale_enabled?: boolean | null;
+  flash_sale_start_date?: string | null;
+  flash_sale_end_date?: string | null;
+  flash_sale_discount_type?: string | null;
+  flash_sale_discount_value?: number | null;
   product_variants?: DbVariantRow[] | null;
 }
 
@@ -73,22 +78,23 @@ function getItemVariantLabel(item: CartItem): string | null {
 export async function validateCartItemsStock(items: CartItem[]): Promise<{
   issues: StockIssue[];
   availableItems: CartItem[];
+  productMap: Map<string, DbProductRow>;
 }> {
   if (!Array.isArray(items) || items.length === 0) {
-    return { issues: [], availableItems: [] };
+    return { issues: [], availableItems: [], productMap: new Map() };
   }
 
   const productIds = Array.from(
     new Set(items.map(getItemProductId).filter((id): id is string => Boolean(id)))
   );
   if (productIds.length === 0) {
-    return { issues: [], availableItems: items };
+    return { issues: [], availableItems: items, productMap: new Map() };
   }
 
   const { data: dbProducts, error } = await supabaseAdmin
     .from('products')
     .select(
-      'id, name, price, stock, is_active, deleted_at, is_service, is_preorder, product_variants(id, stock, price, active, size, color, custom_value)'
+      'id, name, price, stock, is_active, deleted_at, is_service, is_preorder, flash_sale_enabled, flash_sale_start_date, flash_sale_end_date, flash_sale_discount_type, flash_sale_discount_value, product_variants(id, stock, price, active, size, color, custom_value)'
     )
     .in('id', productIds);
 
@@ -96,7 +102,7 @@ export async function validateCartItemsStock(items: CartItem[]): Promise<{
     // Fail open on transient DB lookup error? No — let order insert handle or log cleanly;
     // returning empty issues here preserves availability if read replica blipped, unless caller strictly checks.
     console.warn('[stockCheck] validateCartItemsStock query failed:', error?.message);
-    return { issues: [], availableItems: items };
+    return { issues: [], availableItems: items, productMap: new Map() };
   }
 
   const productMap = new Map<string, DbProductRow>(
@@ -204,7 +210,7 @@ export async function validateCartItemsStock(items: CartItem[]): Promise<{
     availableItems.push(item);
   }
 
-  return { issues, availableItems };
+  return { issues, availableItems, productMap };
 }
 
 export function formatStockIssueMessage(issues: StockIssue[]): string {

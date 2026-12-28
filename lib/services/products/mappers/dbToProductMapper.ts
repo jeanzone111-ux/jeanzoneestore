@@ -93,6 +93,7 @@ function mapProductInternal(row: DBProductRow, light = false): Product {
     compare_price: row.compare_price ? parseFloat(row.compare_price.toString()) : undefined,
     cost: row.cost ? parseFloat(row.cost.toString()) : undefined,
     sku: row.sku || undefined,
+    barcode: row.barcode || undefined,
     category_id: row.category_id || undefined,
     category,
     stock: row.stock || 0,

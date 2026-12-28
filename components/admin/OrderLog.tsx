@@ -14,12 +14,13 @@ import { OrderLogStatsBar } from './order-log/OrderLogStatsBar';
 import { OrderLogBulkActions } from './order-log/OrderLogBulkActions';
 import { OrderLogTable } from './order-log/OrderLogTable';
 import { FailedAttemptsModal } from './order-log/FailedAttemptsModal';
-import { useOrderLogState } from './order-log/hooks/useOrderLogState';
+import { useOrderLogState, type OrderLogTab } from './order-log/hooks/useOrderLogState';
 
 interface OrderLogProps {
   initialOrders: Order[];
   initialTotalRows?: number;
   initialDateFilter?: string;
+  initialTab?: string;
   settings: StoreSettings;
   initialFailedAttempts?: FailedOrderAttempt[];
 }
@@ -28,11 +29,20 @@ export default function OrderLog({
   initialOrders,
   initialTotalRows,
   initialDateFilter,
+  initialTab,
   settings,
   initialFailedAttempts = [],
 }: OrderLogProps) {
   const router = useRouter();
-  const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, settings });
+  const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, initialTab, settings });
+  const orderTabs: { key: OrderLogTab; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'unfulfilled', label: 'Unfulfilled' },
+    { key: 'fulfilled', label: 'Fulfilled' },
+    { key: 'unpaid', label: 'Unpaid' },
+    { key: 'open', label: 'Open' },
+    { key: 'archived', label: 'Archived' },
+  ];
   const [isFailedModalOpen, setIsFailedModalOpen] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState<FailedOrderAttempt[]>(initialFailedAttempts);
   const { scrollRef: mobileTabsRef, scrollIntoView: scrollMobileTabIntoView } = useHorizontalScroll<HTMLDivElement>();
@@ -232,14 +242,7 @@ export default function OrderLog({
             className="filter-tabs-scroll flex items-center gap-1.5 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-1 px-1 pr-10 cursor-grab active:cursor-grabbing select-none"
             style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
           >
-            {([
-              { key: 'all', label: 'All' },
-              { key: 'unfulfilled', label: 'Unfulfilled' },
-              { key: 'fulfilled', label: 'Fulfilled' },
-              { key: 'unpaid', label: 'Unpaid' },
-              { key: 'open', label: 'Open' },
-              { key: 'archived', label: 'Archived' },
-            ] as const).map((tab) => {
+            {orderTabs.map((tab) => {
               const isActive = o.activeTab === tab.key;
               return (
                 <button
@@ -270,14 +273,7 @@ export default function OrderLog({
             ref={desktopTabsRef}
             className="filter-tabs-scroll flex items-center flex-1 min-w-0 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden cursor-grab active:cursor-grabbing select-none pr-4"
           >
-            {([
-              { key: 'all', label: 'All' },
-              { key: 'unfulfilled', label: 'Unfulfilled' },
-              { key: 'fulfilled', label: 'Fulfilled' },
-              { key: 'unpaid', label: 'Unpaid' },
-              { key: 'open', label: 'Open' },
-              { key: 'archived', label: 'Archived' },
-            ] as const).map((tab) => (
+            {orderTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"

@@ -39,6 +39,7 @@ export interface ProductFormVariantsSectionProps {
   filteredVariants: Omit<ProductVariant, 'id' | 'product_id'>[];
   price: string;
   comparePrice: string;
+  cost?: string;
   images: Omit<ProductImage, 'id' | 'product_id' | 'created_at'>[];
   activeImageSelector: { axisIdx: number; valIdx: number } | null;
   setActiveImageSelector: React.Dispatch<React.SetStateAction<{ axisIdx: number; valIdx: number } | null>>;
@@ -51,6 +52,7 @@ export interface ProductFormVariantsSectionProps {
   handleBulkDelete: () => void;
   handleBulkUpdatePrice: (price: number) => void;
   handleBulkUpdateComparePrice: (comparePrice: number) => void;
+  handleBulkUpdateCost: (cost: number) => void;
   handleBulkUpdateStock: (stock: number) => void;
   handleBulkUpdateSku: (skuPrefix: string) => void;
   handleBulkUpdateThreshold: (threshold: number) => void;
@@ -85,6 +87,7 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
     filteredVariants,
     price,
     comparePrice,
+    cost,
     images,
     activeImageSelector,
     setActiveImageSelector,
@@ -97,6 +100,7 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
     handleBulkDelete,
     handleBulkUpdatePrice,
     handleBulkUpdateComparePrice,
+    handleBulkUpdateCost,
     handleBulkUpdateStock,
     handleBulkUpdateSku,
     handleBulkUpdateThreshold,
@@ -309,19 +313,20 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
             handleBulkDelete={handleBulkDelete}
             handleBulkUpdatePrice={handleBulkUpdatePrice}
             handleBulkUpdateComparePrice={handleBulkUpdateComparePrice}
+            handleBulkUpdateCost={handleBulkUpdateCost}
             handleBulkUpdateStock={handleBulkUpdateStock}
             handleBulkUpdateSku={handleBulkUpdateSku}
             handleBulkUpdateThreshold={handleBulkUpdateThreshold}
             handleBulkUpdateActive={handleBulkUpdateActive}
           />
 
-          {/* Variants Table - desktop */}
+          {/* Variants Table - desktop (fixed width, zero horizontal scroll/wobble) */}
           {variants.length > 0 && (
-            <div className="hidden md:block overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl shadow-xs">
-              <table className="w-full text-left text-xs text-gray-700 dark:text-gray-300">
+            <div className="hidden md:block overflow-hidden border border-gray-200 dark:border-gray-800 rounded-xl shadow-xs">
+              <table className="w-full table-fixed text-left text-xs text-gray-700 dark:text-gray-300">
                 <thead>
-                  <tr className="bg-gray-100 dark:bg-[#1a1a30] border-b border-gray-200 dark:border-gray-800 font-bold uppercase text-gray-500 dark:text-gray-400 tracking-wider">
-                    <th className="py-3 px-3 w-10">
+                  <tr className="bg-gray-100 dark:bg-[#1a1a30] border-b border-gray-200 dark:border-gray-800 font-bold uppercase text-[10px] text-gray-500 dark:text-gray-400 tracking-wider">
+                    <th className="py-2.5 px-2 w-[4%]">
                       <input
                         type="checkbox"
                         checked={filteredVariants.length > 0 && filteredVariants.every(v => selectedVariantIndices.includes(variants.indexOf(v)))}
@@ -337,15 +342,16 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                         className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-4 w-4 cursor-pointer"
                       />
                     </th>
-                    <th className="py-3 px-3 w-[21%]">Variant</th>
-                    <th className="py-3 px-3 w-[10%]">Color</th>
-                    <th className="py-3 px-3 w-[11%]">Price</th>
-                    <th className="py-3 px-3 w-[11%]">Compare</th>
-                    <th className="py-3 px-3 w-[10%]">Stock *</th>
-                    <th className="py-3 px-3 w-[13%]">Threshold</th>
-                    <th className="py-3 px-3 w-[16%]">SKU</th>
-                    <th className="py-3 px-3 w-[10%] text-center">Active</th>
-                    <th className="py-3 px-3 w-[5%] text-center">Del</th>
+                    <th className="py-2.5 px-1.5 w-[15%]">Variant</th>
+                    <th className="py-2.5 px-1.5 w-[7%]">Color</th>
+                    <th className="py-2.5 px-1.5 w-[10%]">Price</th>
+                    <th className="py-2.5 px-1.5 w-[10%]">Compare</th>
+                    <th className="py-2.5 px-1.5 w-[10%]">Cost</th>
+                    <th className="py-2.5 px-1.5 w-[8%]">Stock *</th>
+                    <th className="py-2.5 px-1.5 w-[8%]">Alert</th>
+                    <th className="py-2.5 px-1.5 w-[17%]">SKU</th>
+                    <th className="py-2.5 px-1 w-[6%] text-center">Active</th>
+                    <th className="py-2.5 px-1 w-[5%] text-center">Del</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800/70">
@@ -360,6 +366,7 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                         isSelected={isSelected}
                         price={price}
                         comparePrice={comparePrice}
+                        cost={cost}
                         onToggleSelect={(i, checked) => {
                           if (checked) setSelectedVariantIndices(prev => [...prev, i]);
                           else setSelectedVariantIndices(prev => prev.filter(x => x !== i));
@@ -408,6 +415,7 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                     isSelected={isSelected}
                     price={price}
                     comparePrice={comparePrice}
+                    cost={cost}
                     onToggleSelect={(i, checked) => {
                       if (checked) setSelectedVariantIndices(prev => [...prev, i]);
                       else setSelectedVariantIndices(prev => prev.filter(x => x !== i));

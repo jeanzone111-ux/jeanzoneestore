@@ -280,3 +280,30 @@ storageWrite 400 CLOSED
 A security change is **not** done until all 5 stores show `failed: 0`. Then smoke-test
 the storefront (home / shop / product / reviews / cart / track = 200, a product image
 = 200) so the lock never breaks a real customer.
+
+---
+
+## SEC14 — Server-side DB pricing & strict quantity integrity (STRICT)
+
+- **Never trust client prices or totals** (`unit_price`, `total`, `shippingCost`). Every order in `lib/services/orders/create.ts` MUST re-price items from live DB `products` / `product_variants` (and active flash sale rules) via `lib/services/orders/priceCalc.ts`.
+- **Positive integer quantities only:** reject `-1`, `0`, fractions, `NaN`, or `> 100` with HTTP 400 (`validateOrderQuantities`). Reject negative `shippingCost`.
+- **Single coupon per order + limit checks:** reject multi-coupon payloads, expired coupons (`expires_at`), and exhausted coupons (`used_count >= max_uses`).
+
+## SEC15 — Upload magic-byte & extension guard (STRICT)
+
+- Every server-side file upload (`app/api/upload-image/route.ts`) MUST validate the file through `lib/security/uploadGuard.ts` BEFORE processing or saving: verify real magic bytes, reject executable/script/double extensions (`selfie.jpg.php`, `.svg`, `.html`, `.js`), and enforce max byte size.
+
+## SEC16 — Customer password hashing & brute-force lockout (STRICT)
+
+- Hash customer passwords with memory-hard `crypto.scryptSync` (`lib/utils/customer-auth.ts`, `scrypt:<salt>:<hash>`) and constant-time comparison (`crypto.timingSafeEqual`); transparently rehash legacy PBKDF2 hashes on login.
+- Enforce per-account brute-force lockout in `lib/services/customers/auth.ts` (max 5 attempts / 15 min via shared `checkRateLimit`).
+
+## SEC17 — Sanitize all rendered HTML (STRICT)
+
+- Any CMS/description HTML rendered via `dangerouslySetInnerHTML` MUST pass through `lib/security/sanitizeHtml.ts` (strips `<script>`, `<iframe>`, `on*=` handlers, and `javascript:`/`vbscript:` URIs).
+
+## SEC18 — Sonic-speed saves & targeted-only cache purge (STRICT)
+
+- Never call `revalidatePath('/admin', 'layout')` inside Server Actions (it synchronously re-renders the entire `/admin` tree on every save).
+- Product/category saves MUST purge ONLY the changed slug/category (never global `/`, `/shop`, `homepage`, or double 3.5s purges) and run Cloudflare edge purges + POS product sync non-blocking via `after()`.
+- Automated security regression suite: `node --test __tests__/security/securityGuards.test.mjs` must stay green.

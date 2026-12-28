@@ -31,10 +31,15 @@ export interface CustomerFilter {
   name?: string;
 }
 
+export type OrderLogTab = 'all' | 'unfulfilled' | 'fulfilled' | 'unpaid' | 'open' | 'archived' | 'pos';
+
+const BASE_TABS: readonly OrderLogTab[] = ['all', 'unfulfilled', 'fulfilled', 'unpaid', 'open', 'archived'];
+
 interface UseOrderLogStateProps {
   initialOrders: Order[];
   initialTotalRows?: number;
   initialDateFilter?: string;
+  initialTab?: string;
   settings: StoreSettings;
 }
 
@@ -42,15 +47,21 @@ export function useOrderLogState({
   initialOrders,
   initialTotalRows,
   initialDateFilter = 'today',
+  initialTab,
   settings,
 }: UseOrderLogStateProps) {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const initialResolvedTab: OrderLogTab =
+    initialTab && (BASE_TABS as readonly string[]).includes(initialTab)
+      ? (initialTab as OrderLogTab)
+      : 'all';
+
   // Layout and view states
   const [isFullWidth, setIsFullWidth] = useState(false);
-  const [activeTab, setActiveTab] = useState<'all' | 'unfulfilled' | 'fulfilled' | 'unpaid' | 'open' | 'archived'>('all');
+  const [activeTab, setActiveTab] = useState<OrderLogTab>(initialResolvedTab);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
@@ -351,8 +362,8 @@ export function useOrderLogState({
     if (typeof window === 'undefined') return;
 
     const validDates = ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'];
-    const validTabs = ['all', 'unfulfilled', 'fulfilled', 'unpaid', 'open', 'archived'] as const;
-    type TabKey = typeof validTabs[number];
+    const validTabs: readonly OrderLogTab[] = BASE_TABS;
+    type TabKey = OrderLogTab;
 
     const params = new URLSearchParams(window.location.search);
     const hasUrlParams =
@@ -570,7 +581,7 @@ export function useOrderLogState({
   // Seed SSR orders into cache on mount so initial render skips redundant refetch/skeleton
   useEffect(() => {
     if (initialOrders.length > 0 || (initialTotalRows ?? 0) === 0) {
-      const ssrKey = buildOrdersCacheKey(initialDateFilter, undefined, undefined, 1, 50, 'all', 'all');
+      const ssrKey = buildOrdersCacheKey(initialDateFilter, undefined, undefined, 1, 50, initialResolvedTab, 'all');
       if (!getCachedOrders(ssrKey)) {
         setCachedOrders(ssrKey, initialOrders, initialTotalRows ?? initialOrders.length);
       }
@@ -675,6 +686,8 @@ export function useOrderLogState({
   };
 
   // Realtime subscription setup
+  const activeTabRef = useRef<OrderLogTab>(activeTab);
+  activeTabRef.current = activeTab;
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -686,6 +699,11 @@ export function useOrderLogState({
           if (payload.eventType === 'INSERT') {
             const newOrder = mapOrderRow(payload.new as unknown as OrderRow);
             if (newOrder.deleted_at || (newOrder.status as string) === 'trash' || (newOrder.status as string) === 'deleted') {
+              return;
+            }
+            // Keep channel isolation: POS bills only join the POS tab view.
+            if ((newOrder.channel === 'pos') !== (activeTabRef.current === 'pos')) {
+              invalidateOrdersCache();
               return;
             }
             const candidate = payload.new as unknown as OrderRealtimeCandidate;
@@ -708,9 +726,10 @@ export function useOrderLogState({
               (updatedOrder.status as string) === 'trash' ||
               (updatedOrder.status as string) === 'deleted'
             );
+            const matchesTab = (updatedOrder.channel === 'pos') === (activeTabRef.current === 'pos');
             setOrders(prev => {
               const existed = prev.some(o => o.id === updatedOrder.id);
-              if (isTrashed) {
+              if (isTrashed || !matchesTab) {
                 if (existed) setTotalRows(t => Math.max(0, t - 1));
                 return prev.filter(o => o.id !== updatedOrder.id);
               }
@@ -742,6 +761,10 @@ export function useOrderLogState({
   // Filter & Search Logic
   const filteredOrders = orders.filter(o => {
     if (o.deleted_at || (o.status as string) === 'trash' || (o.status as string) === 'deleted') return false;
+
+    // Channel isolation: POS bills only show under the POS tab, never under online tabs.
+    const isPosOrder = o.channel === 'pos';
+    if (activeTab === 'pos' ? !isPosOrder : isPosOrder) return false;
 
     if (selectedCustomer) {
       const matchId = selectedCustomer.id && o.customer_id === selectedCustomer.id;

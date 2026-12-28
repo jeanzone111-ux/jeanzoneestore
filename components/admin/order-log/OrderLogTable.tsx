@@ -245,6 +245,14 @@ export function OrderLogTable({
                       <span className="text-[#2c6ecb] font-semibold hover:underline">
                         {order.order_number}
                       </span>
+                      {order.channel === 'pos' && (
+                        <span
+                          title={order.pos_invoice_number ? `Source: POS · ${order.pos_invoice_number}` : 'Source: POS'}
+                          className="inline-flex items-center rounded-[4px] bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shrink-0"
+                        >
+                          POS
+                        </span>
+                      )}
                       {isOpening && (
                         <span className="inline-block h-3 w-3 rounded-full border-2 border-[#2c6ecb] border-t-transparent animate-spin shrink-0" />
                       )}

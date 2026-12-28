@@ -1,11 +1,61 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isAdminUser } from '@/lib/auth/admin';
+import { checkRateLimit, extractClientIp } from '@/lib/security/rateLimit';
 import {
   isAdminWorkerEntry,
   isBlockedOnStoreWorker,
   resolveWorkerRole,
 } from '@/lib/config/worker-role';
+
+// Global /api/* protection (first wall, per IP, in-memory single-process on VPS).
+// Route handlers keep their stricter per-route budgets (RULE ABUSE2); this closes
+// every other public API route + obvious floods with a 429 + Retry-After.
+const API_GLOBAL_LIMIT = { max: 240, windowMs: 60_000 };
+
+const API_STRICT_LIMITS: Array<{ name: string; match: (path: string, method: string) => boolean; max: number; windowMs: number }> = [
+  { name: 'login', match: (p, m) => p === '/api/admin/login' && m === 'POST', max: 10, windowMs: 60_000 },
+  { name: 'contact', match: (p) => p === '/api/contact', max: 10, windowMs: 60_000 },
+  { name: 'review', match: (p) => p === '/api/reviews/submit', max: 10, windowMs: 60_000 },
+  { name: 'checkout', match: (p) => p === '/api/checkout', max: 20, windowMs: 60_000 },
+  { name: 'track', match: (p) => p === '/api/track', max: 60, windowMs: 60_000 },
+  {
+    name: 'share',
+    match: (p) => p.startsWith('/api/cart/share') || p.startsWith('/api/wishlist/share') || p.includes('/restore'),
+    max: 30,
+    windowMs: 60_000,
+  },
+];
+
+function enforceApiRateLimit(req: NextRequest, pathname: string): NextResponse | null {
+  if (!pathname.startsWith('/api/')) return null;
+  const ip = extractClientIp((name) => req.headers.get(name));
+  const method = req.method.toUpperCase();
+
+  const checks: Array<{ key: string; max: number; windowMs: number }> = [
+    { key: `mw:api:${ip}`, ...API_GLOBAL_LIMIT },
+  ];
+  for (const rule of API_STRICT_LIMITS) {
+    if (rule.match(pathname, method)) checks.push({ key: `mw:${rule.name}:${ip}`, max: rule.max, windowMs: rule.windowMs });
+  }
+
+  for (const check of checks) {
+    const rl = checkRateLimit(check.key, { max: check.max, windowMs: check.windowMs });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many requests. Please try again later.' },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(rl.retryAfter),
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+    }
+  }
+  return null;
+}
 
 /**
  * Server-side gate for the admin UI.
@@ -33,6 +83,10 @@ export async function middleware(req: NextRequest) {
       },
     });
   }
+
+  // --- Global API rate limit (per IP, fail-closed 429 only when exceeded) ----
+  const limited = enforceApiRateLimit(req, pathname);
+  if (limited) return limited;
 
   // --- Worker role gate (universal separation) -------------------------------
   // WORKER_ROLE is set per deployment in the generated Wrangler config.
@@ -157,12 +211,11 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Host canonicalization is handled at the Vercel domain layer, so middleware
-  // only needs to run on the admin UI (auth gate + Supabase session refresh).
-  // Scoping to /admin avoids running the edge auth check on every storefront
-  // request and removes any chance of a middleware-emitted host/redirect loop.
+  // Middleware runs on the admin UI (auth gate + Supabase session refresh) and
+  // on /api/* for the global per-IP rate limit. Storefront pages stay untouched
+  // and there is no middleware-emitted host/redirect loop.
   //
   // `/` is included solely so the admin Worker can redirect the bare admin host
   // to /admin. In `all` mode (Vercel) it is a plain pass-through.
-  matcher: ['/', '/admin', '/admin/:path*'],
+  matcher: ['/', '/admin', '/admin/:path*', '/api/:path*'],
 };

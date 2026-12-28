@@ -12,23 +12,45 @@ export interface CustomerSession {
 }
 
 /**
- * Hash a password using PBKDF2 with a random salt
+ * Hash a password using Node's native memory-hard scrypt (N=16384, r=8, p=1) with random 16-byte salt.
  */
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-  return `${salt}:${hash}`;
+  const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return `scrypt:${salt}:${hash}`;
+}
+
+export function needsPasswordRehash(storedHash: string): boolean {
+  return !storedHash.startsWith('scrypt:');
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Verify a password against a stored PBKDF2 hash
+ * Verify a password against a stored scrypt hash or legacy PBKDF2 hash (constant-time).
  */
 export function verifyPassword(password: string, storedHash: string): boolean {
   try {
+    if (!storedHash) return false;
+    if (storedHash.startsWith('scrypt:')) {
+      const parts = storedHash.split(':');
+      const salt = parts[1];
+      const originalHash = parts[2];
+      if (!salt || !originalHash) return false;
+      const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+      return timingSafeHexEqual(hash, originalHash);
+    }
     const [salt, originalHash] = storedHash.split(':');
     if (!salt || !originalHash) return false;
     const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-    return hash === originalHash;
+    return timingSafeHexEqual(hash, originalHash);
   } catch {
     return false;
   }
@@ -54,7 +76,7 @@ export function verifySession(token: string): CustomerSession | null {
     if (!payloadStr || !signature) return null;
     
     const expectedSig = crypto.createHmac('sha256', SECRET).update(payloadStr).digest('hex');
-    if (expectedSig !== signature) return null;
+    if (!timingSafeHexEqual(expectedSig, signature)) return null;
     
     const payload: CustomerSession = JSON.parse(
       Buffer.from(payloadStr, 'base64').toString('utf8')

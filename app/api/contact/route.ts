@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { checkRateLimit, getClientIp, tooManyRequests, verifyBotShield } from '@/lib/security/abuseProtection';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +10,15 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { name, email, subject, message } = body;
+
+    // Invisible bot shield (honeypot + minimum-time), same SSOT as checkout.
+    const shield = verifyBotShield({
+      honeypot: typeof body.honeypot === 'string' ? body.honeypot : typeof body.website_url_hp === 'string' ? body.website_url_hp : undefined,
+      renderedAt: typeof body.renderedAt === 'number' ? body.renderedAt : undefined,
+    });
+    if (!shield.allowed) {
+      return NextResponse.json({ success: false, error: shield.reason || 'Automated submission detected.' }, { status: 400 });
+    }
 
     if (!name || !email || !message) {
       return NextResponse.json({ success: false, error: 'Name, email, and message are required.' }, { status: 400 });

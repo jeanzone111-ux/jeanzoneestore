@@ -102,45 +102,42 @@ export default function StoreFront({
   // the FIRST render. ScrollRestorer's useIsomorphicLayoutEffect fires before any useEffect,
   // so if limits start as {} and are restored asynchronously the clicked card won't be in
   // the DOM yet, causing the scroll restore to fall back to a clamped scrollY.
-  //
-  // Safety: useState initializer only runs client-side. No SSR/hydration mismatch.
-  const [loadMoreLimits, setLoadMoreLimits] = useState<Record<string, number>>(() => {
-    if (typeof window === 'undefined' || isPreview) return {};
+  // Initialize empty so SSR and initial client hydration match 100% (no hydration mismatch),
+  // then restore saved Load More limits on mount when returning via Back navigation.
+  const [loadMoreLimits, setLoadMoreLimits] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (isPreview) return;
     try {
-      // Detect back/forward navigation using performance API (available synchronously)
       const navEntries = performance?.getEntriesByType?.('navigation') as PerformanceNavigationTiming[];
       const isBackForward =
         navEntries?.[0]?.type === 'back_forward' ||
         (window.performance?.navigation?.type === 2);
 
-      // Check for a saved snapshot for this path
       const currentPath = window.location.pathname + (window.location.search || '');
       const snap = getNavigationSnapshot(currentPath);
       const hasPendingCard = Boolean(snap?.clickedCardId && isSameStorePath(snap?.path ?? '', currentPath));
       const isPopNav = isPopNavigation();
-
       const isNavBack = isBackForward || isPopNav || hasPendingCard;
 
       if (isNavBack) {
-        // Try snapshot first (most reliable)
         if (snap?.loadMoreLimits && Object.keys(snap.loadMoreLimits).length > 0) {
-          return snap.loadMoreLimits;
+          setLoadMoreLimits(snap.loadMoreLimits);
+          return;
         }
-        // Fallback to sessionStorage
         const rawLimits = sessionStorage.getItem(LOAD_MORE_KEY);
         if (rawLimits) {
           const parsed = JSON.parse(rawLimits);
           if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-            return parsed;
+            setLoadMoreLimits(parsed);
+            return;
           }
         }
       } else {
-        // Fresh / intentional navigation: clear stale limits so customizer values take effect immediately
         sessionStorage.removeItem(LOAD_MORE_KEY);
       }
     } catch {}
-    return {};
-  });
+  }, [isPreview]);
 
   // When in customizer preview, reset loadMoreLimits whenever sections change so slider values reflect immediately
   useEffect(() => {

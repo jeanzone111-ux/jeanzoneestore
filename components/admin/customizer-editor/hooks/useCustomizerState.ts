@@ -374,30 +374,23 @@ export function useCustomizerState({
           return;
         }
 
-        // Persist the FULL draft layout in one reconcile call (insert new,
-        // update changed, delete removed, write sort_order) — then settings.
-        await saveHomepageSections(sections);
-        await updateSettings(storeSettings);
-
+        // Persist sections + settings + edited products in parallel for fast saves.
         const productUpdates = Object.entries(editedProducts).map(([id, updates]) =>
           updateProductFields(id, updates)
         );
-        await Promise.all(productUpdates);
+        await Promise.all([
+          saveHomepageSections(sections),
+          updateSettings(storeSettings),
+          ...productUpdates,
+        ]);
 
         setEditedProducts({});
         // New saved baseline — clears the dirty indicator.
         setSavedSnapshot(JSON.stringify({ sections, settings: storeSettings }));
 
-        try {
-          const res = await fetch('/api/revalidate-customizer', { method: 'POST' });
-          if (res.ok) {
-            toast.success('Customizer settings saved & Edge cache purged successfully!');
-          } else {
-            toast.warning('Settings saved. Edge cache will update in background.');
-          }
-        } catch {
-          toast.success('Customizer settings saved successfully.');
-        }
+        // Targeted homepage/customizer revalidation (non-blocking)
+        void fetch('/api/revalidate-customizer', { method: 'POST' }).catch(() => {});
+        toast.success('Customizer settings saved!');
       } catch (err: unknown) {
         console.error('[useCustomizerState] handleSaveLayout failed:', err);
         const msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : 'Failed to save layout adjustments and settings');

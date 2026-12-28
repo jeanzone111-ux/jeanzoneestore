@@ -42,6 +42,12 @@ export function useProductVariantBulkActions({
     toast.success(`Updated compare price for ${selectedVariantIndices.length} variant(s)`);
   };
 
+  const handleBulkUpdateCost = (val: number) => {
+    if (selectedVariantIndices.length === 0) return;
+    setVariants(prev => prev.map((v, idx) => selectedVariantIndices.includes(idx) ? { ...v, cost: val } : v));
+    toast.success(`Updated cost price for ${selectedVariantIndices.length} variant(s)`);
+  };
+
   const handleBulkUpdateStock = (val: number) => {
     if (selectedVariantIndices.length === 0) return;
     setVariants(prev => prev.map((v, idx) => selectedVariantIndices.includes(idx) ? { ...v, stock: val } : v));
@@ -76,6 +82,7 @@ export function useProductVariantBulkActions({
     handleBulkDelete,
     handleBulkUpdatePrice,
     handleBulkUpdateComparePrice,
+    handleBulkUpdateCost,
     handleBulkUpdateStock,
     handleBulkUpdateSku,
     handleBulkUpdateThreshold,
