@@ -577,18 +577,39 @@ export function useCartContainerState(
       clearCart();
       invalidateClientSearchCatalog();
       router.replace('/cart?step=success');
-      router.refresh();
 
-      // WhatsApp Redirect (fast 150ms transition)
+      // WhatsApp Redirect — in iOS/Android standalone PWA, NEVER navigate the PWA WebView itself
+      // via window.location.assign (that leaves the PWA stuck on a blank white screen after handoff).
       if (settings.enable_whatsapp_redirect !== false) {
-        toast.success('Order placed! Redirecting to WhatsApp...');
-        setTimeout(() => {
-          try {
-            window.location.assign(whatsappUrl);
-          } catch {
-            window.location.href = whatsappUrl;
-          }
-        }, 150);
+        const isStandalonePwa =
+          typeof window !== 'undefined' &&
+          (window.matchMedia?.('(display-mode: standalone)').matches ||
+            Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone));
+
+        if (isStandalonePwa) {
+          toast.success('Order placed! Opening WhatsApp...');
+          setTimeout(() => {
+            const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+            if (!opened) {
+              const a = document.createElement('a');
+              a.href = whatsappUrl;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }
+          }, 300);
+        } else {
+          toast.success('Order placed! Redirecting to WhatsApp...');
+          setTimeout(() => {
+            try {
+              window.location.assign(whatsappUrl);
+            } catch {
+              window.location.href = whatsappUrl;
+            }
+          }, 250);
+        }
       } else {
         toast.success('Order placed successfully! Thank you.');
       }
