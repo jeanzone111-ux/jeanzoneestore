@@ -162,14 +162,18 @@ html[data-keyboard-open="true"] .toast-safe {
 }
 
 /* Typography Scale */
-h1 {
-  @apply font-heading tracking-tight;
-  text-wrap: balance;
+@layer base {
+  h1 {
+    @apply font-heading tracking-tight;
+  }
+
+  h2 {
+    @apply font-heading tracking-tight;
+  }
 }
 
-h2 {
-  @apply font-heading tracking-tight;
-  text-wrap: balance;
+.product-title-clean {
+  text-wrap: wrap;
 }
 
 .text-balance,
