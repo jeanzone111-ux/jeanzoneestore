@@ -43,13 +43,17 @@ export const updateOrderStatus = async (id: string, status: Order['status']): Pr
       updatedLogs = [...currentLogs, logEntry];
     }
 
-    // 3. Update order in database
+    // 3. Update order in database (shipped / out_for_delivery / delivered always implies fulfilled)
+    const statusUpdatePayload: Record<string, unknown> = {
+      status,
+      status_logs: updatedLogs,
+    };
+    if (['shipped', 'out_for_delivery', 'delivered'].includes(status)) {
+      statusUpdatePayload.fulfillment_status = 'fulfilled';
+    }
     const { data, error } = await supabase
       .from('orders')
-      .update({ 
-        status,
-        status_logs: updatedLogs
-      })
+      .update(statusUpdatePayload)
       .eq('id', id)
       .select('*')
       .single();
@@ -208,7 +212,12 @@ export const updateOrderDetails = async (
     if (updates.shippingAmount !== undefined) payload.shipping_amount = updates.shippingAmount;
     if (updates.shippingMethodName !== undefined) payload.shipping_method_name = updates.shippingMethodName;
     if (updates.discountCode !== undefined) payload.discount_code = updates.discountCode;
-    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.status !== undefined) {
+      payload.status = updates.status;
+      if (['shipped', 'out_for_delivery', 'delivered'].includes(updates.status)) {
+        payload.fulfillment_status = 'fulfilled';
+      }
+    }
     if (updates.staffNotes !== undefined) payload.staff_notes = updates.staffNotes;
     if (updates.statusLogs !== undefined) payload.status_logs = updates.statusLogs;
     if (updates.deliveredAt !== undefined) payload.delivered_at = updates.deliveredAt;

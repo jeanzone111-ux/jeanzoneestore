@@ -460,7 +460,7 @@ export function useOrderDetailState(initialOrder: Order) {
   }, [navigateToOrder]);
 
   const paymentMethod = extractPaymentMethodFromNotes(order.notes, 'Cash on Delivery');
-  const isPaid = isPrepaidPaymentMethod(paymentMethod);
+  const isPaid = order.payment_status ? order.payment_status === 'paid' : isPrepaidPaymentMethod(paymentMethod);
 
   useEffect(() => {
     if (isEditingOrder && allProducts.length === 0) {

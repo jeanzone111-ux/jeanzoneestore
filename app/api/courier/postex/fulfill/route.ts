@@ -291,6 +291,7 @@ export async function POST(req: NextRequest) {
       .from('orders')
       .update({
         status: 'shipped',
+        fulfillment_status: 'fulfilled',
         tracking_number: trackingNumber,
         courier_name: 'PostEx',
         tracking_url: trackingUrl,

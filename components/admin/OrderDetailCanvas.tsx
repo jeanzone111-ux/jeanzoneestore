@@ -726,14 +726,17 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                         <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
                         UPDATING...
                       </span>
-                    ) : (
-                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${order.fulfillment_status === 'fulfilled'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
-                          : 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
-                        }`}>
-                        {(order.fulfillment_status || 'unfulfilled').toUpperCase()}
-                      </span>
-                    )}
+                    ) : (() => {
+                        const isFulfilled = order.fulfillment_status === 'fulfilled' || ['shipped', 'out_for_delivery', 'delivered'].includes(order.status);
+                        return (
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${isFulfilled
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                              : 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
+                            }`}>
+                            {isFulfilled ? 'FULFILLED' : 'UNFULFILLED'}
+                          </span>
+                        );
+                      })()}
                   </div>
 
                   {/* Action buttons: smart-fit on desktop, proportional on mobile */}
@@ -746,27 +749,32 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                       <Package className="w-3.5 h-3.5" />
                       Book at PostEx
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetFulfillment(order.fulfillment_status === 'fulfilled' ? 'unfulfilled' : 'fulfilled')}
-                      disabled={isUpdating}
-                      aria-busy={pendingKey?.startsWith('fulfillment:') || undefined}
-                      className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${order.fulfillment_status === 'fulfilled'
-                          ? 'border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
-                          : 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                        }`}
-                    >
-                      {pendingKey?.startsWith('fulfillment:') ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Check className="w-3.5 h-3.5" />
-                      )}
-                      {pendingKey?.startsWith('fulfillment:')
-                        ? 'Updating...'
-                        : order.fulfillment_status === 'fulfilled'
-                          ? 'Mark Unfulfilled'
-                          : 'Mark Fulfilled'}
-                    </button>
+                    {(() => {
+                      const isFulfilled = order.fulfillment_status === 'fulfilled' || ['shipped', 'out_for_delivery', 'delivered'].includes(order.status);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleSetFulfillment(isFulfilled ? 'unfulfilled' : 'fulfilled')}
+                          disabled={isUpdating}
+                          aria-busy={pendingKey?.startsWith('fulfillment:') || undefined}
+                          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer active:scale-95 transition-all shadow-xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${isFulfilled
+                              ? 'border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                              : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                            }`}
+                        >
+                          {pendingKey?.startsWith('fulfillment:') ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5" />
+                          )}
+                          {pendingKey?.startsWith('fulfillment:')
+                            ? 'Updating...'
+                            : isFulfilled
+                              ? 'Mark Unfulfilled'
+                              : 'Mark Fulfilled'}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
 
