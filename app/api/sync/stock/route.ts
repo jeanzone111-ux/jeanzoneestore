@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401, headers: cors });
   }
 
-  let body: { product_id?: string; variant_id?: string | null; delta?: number; operation_id?: string; reason?: string };
+  let body: { product_id?: string; variant_id?: string | null; store_slug?: string | null; delta?: number; operation_id?: string; reason?: string };
   try {
     body = await req.json();
   } catch {
@@ -70,6 +70,7 @@ export async function POST(req: NextRequest) {
   const variantId = body.variant_id ? String(body.variant_id).trim() : null;
   const delta = Math.trunc(Number(body.delta));
   const opId = String(body.operation_id || '').trim();
+  const storeSlug = body.store_slug ? String(body.store_slug).trim().slice(0, 200) : '';
 
   if (!UUID_RE.test(productId) || (variantId && !UUID_RE.test(variantId)) || !Number.isFinite(delta) || delta === 0) {
     return NextResponse.json({ ok: false, error: 'Invalid stock delta payload' }, { status: 400, headers: cors });
@@ -114,11 +115,18 @@ export async function POST(req: NextRequest) {
       .reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0);
     await supabaseAdmin.from('products').update({ stock: totalStock }).eq('id', vRow.product_id);
   } else {
-    const { data: prod, error: pErr } = await supabaseAdmin
+    let { data: prod, error: pErr } = await supabaseAdmin
       .from('products')
       .select('id, slug, stock')
       .eq('id', productId)
       .maybeSingle();
+    if (!prod && storeSlug) {
+      ({ data: prod, error: pErr } = await supabaseAdmin
+        .from('products')
+        .select('id, slug, stock')
+        .eq('slug', storeSlug)
+        .maybeSingle());
+    }
 
     if (pErr || !prod) {
       return NextResponse.json({ ok: false, error: 'Product not found in store' }, { status: 404, headers: cors });
@@ -128,7 +136,7 @@ export async function POST(req: NextRequest) {
     const { error: uErr } = await supabaseAdmin
       .from('products')
       .update({ stock: updatedStock })
-      .eq('id', productId);
+      .eq('id', prod.id);
 
     if (uErr) {
       return NextResponse.json({ ok: false, error: uErr.message }, { status: 500, headers: cors });

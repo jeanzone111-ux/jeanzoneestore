@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ProductVariant, StoreSettings } from '@/lib/types';
 import { getSwatchStyle, extractColorsFromName } from '@/lib/utils/swatch';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
@@ -15,6 +15,10 @@ interface VariantSelectorProps {
   settings?: StoreSettings | null;
   variationOrder?: string[];
   onPreviewImage?: (url: string) => void;
+  /** Briefly highlights/blinks unselected required option groups when shopper taps Add to Cart early. */
+  highlightMissing?: boolean;
+  /** Reports which required option labels are still unselected (e.g. ['Size']). */
+  onMissingAxesChange?: (missingLabels: string[]) => void;
 }
 
 const DEFAULT_AXIS_ORDER = ['color', 'size', 'material', 'custom'];
@@ -28,6 +32,8 @@ export default function VariantSelector({
   settings,
   variationOrder,
   onPreviewImage,
+  highlightMissing = false,
+  onMissingAxesChange,
 }: VariantSelectorProps) {
   const {
     activeVariants,
@@ -382,17 +388,72 @@ export default function VariantSelector({
     },
   };
 
+  const activeAxes = order.filter((axisType) => sectionMap[axisType]?.hasValues);
+  const missingKey = activeAxes
+    .filter((axisType) => !sectionMap[axisType]?.selectedLabel)
+    .map((axisType) => sectionMap[axisType].label)
+    .join('|');
+
+  useEffect(() => {
+    if (!onMissingAxesChange) return;
+    onMissingAxesChange(missingKey ? missingKey.split('|') : []);
+  }, [missingKey, onMissingAxesChange]);
+
+  const isMultiAxis = activeAxes.length > 1;
+  const firstMissingAxis = activeAxes.find((axisType) => !sectionMap[axisType]?.selectedLabel);
+
   return (
-    <div className="space-y-5">
-      {order.map(axisType => {
+    <div className="space-y-4">
+      {activeAxes.map((axisType, idx) => {
         const section = sectionMap[axisType];
-        if (!section || !section.hasValues) return null;
+        const isSelected = Boolean(section.selectedLabel);
+        const isMissing = !isSelected;
+        const shouldBlink = Boolean(highlightMissing && isMissing);
+        const isNextToPick = isMultiAxis && axisType === firstMissingAxis;
+
         return (
-          <div key={axisType} className={labelAlignClass}>
-            <div className={`flex items-center gap-2 mb-2.5 ${rowAlignClass}`}>
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-500">{section.label}</span>
-              {section.selectedLabel && (
-                <span className="text-xs font-bold text-[#1a1a2e] dark:text-white">: {section.selectedLabel}</span>
+          <div
+            key={axisType}
+            data-missing-variant={axisType === firstMissingAxis ? 'true' : undefined}
+            className={`${labelAlignClass} transition-all duration-300 ${
+              shouldBlink
+                ? 'rounded-2xl p-3 -mx-3 ring-2 ring-[#e94560] bg-[#e94560]/[0.06] animate-pulse'
+                : isNextToPick
+                  ? 'rounded-2xl p-2.5 -mx-2.5 ring-1 ring-amber-400/70 bg-amber-50/40 dark:bg-amber-500/[0.06]'
+                  : ''
+            }`}
+          >
+            <div className={`flex flex-wrap items-center gap-2 mb-2.5 ${rowAlignClass}`}>
+              {isMultiAxis && (
+                <span
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black shrink-0 ${
+                    isSelected
+                      ? 'bg-emerald-500 text-white'
+                      : shouldBlink
+                        ? 'bg-[#e94560] text-white'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  }`}
+                >
+                  {isSelected ? '✓' : idx + 1}
+                </span>
+              )}
+              <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                {section.label}
+              </span>
+              {section.selectedLabel ? (
+                <span className="text-xs font-bold text-[#1a1a2e] dark:text-white">
+                  : {section.selectedLabel}
+                </span>
+              ) : (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    shouldBlink
+                      ? 'bg-[#e94560] text-white'
+                      : 'bg-amber-100/90 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  }`}
+                >
+                  {shouldBlink ? `Please choose ${section.label}` : `Choose ${section.label}`}
+                </span>
               )}
             </div>
             {section.render()}

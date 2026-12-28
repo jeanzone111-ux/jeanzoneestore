@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSearchStore } from '@/lib/store/searchStore';
 import { Product } from '@/lib/types';
@@ -55,8 +55,10 @@ export function useNavbarSearch() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const deferredQuery = useDeferredValue(searchQuery);
+
   const suggestions = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
+    const q = deferredQuery.toLowerCase().trim();
     if (!q || products.length === 0) return [];
 
     // Multi-word + synonym-aware match (same logic as /shop), then rank by the
@@ -91,13 +93,22 @@ export function useNavbarSearch() {
       return wordVariants.every((variants) => variants.some((term) => matchesTerm(term)));
     });
 
-    return rankProducts(matched, q).slice(0, 5);
-  }, [products, searchQuery]);
+    return rankProducts(matched, q).slice(0, 6);
+  }, [products, deferredQuery]);
 
   useEffect(() => {
-    if (searchOpen && searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
+    if (!searchOpen) return;
+    const raf = requestAnimationFrame(() => {
+      setShowSuggestions(true);
+      searchInputRef.current?.focus();
+    });
+    const timer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, [searchOpen]);
 
   useEffect(() => {

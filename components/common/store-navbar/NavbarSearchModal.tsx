@@ -40,6 +40,27 @@ function flattenNav(items: NavigationItem[] = [], acc: NavigationItem[] = []): N
   return acc;
 }
 
+/** Highlight matched query characters in search suggestions for instant visual scanning. */
+function highlightMatch(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const words = q.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length === 0) return text;
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const re = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(re);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark key={idx} className="bg-[#e94560]/12 text-[#e94560] font-extrabold rounded-[3px] px-0.5">
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 /** Find the first variant field (color/size/material/sku) that matches the query — for an inline hint. */
 function matchedVariantHint(product: Product, q: string): string | null {
   if (!q || !product.variants) return null;
@@ -113,66 +134,86 @@ export default function NavbarSearchModal({
       size="md"
       showClose={false}
       ariaLabel="Search"
-      className="!rounded-3xl self-start mt-20 sm:mt-24"
+      className="!rounded-3xl self-start mt-16 sm:mt-24"
     >
-      {/* Header + input (fixed) */}
-      <div className="p-5 sm:p-6 pb-3 sm:pb-4 border-b border-gray-100 dark:border-gray-800/70 shrink-0">
-        <div className="flex items-start justify-between mb-4 pr-8">
-          <div>
-            <h3 className="text-base font-black text-gray-900 dark:text-white">Search</h3>
-            <p className="text-xs text-gray-400 dark:text-gray-500 font-semibold mt-0.5">
-              Products, collections, categories &amp; variations
-            </p>
+      {/* Modern single-pill search header (fixed) */}
+      <div className="p-4 sm:p-5 pb-3.5 border-b border-gray-100 dark:border-gray-800/70 shrink-0">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#e94560]/10 text-[#e94560]">
+              <Search className="h-3.5 w-3.5" />
+            </span>
+            <h3 className="text-sm font-black tracking-tight text-gray-900 dark:text-white">
+              Search Store
+            </h3>
           </div>
           <button
             type="button"
             onClick={handleCloseSearch}
-            className="absolute top-5 right-5 sm:top-6 sm:right-6 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 dark:bg-white/5 text-gray-500 hover:text-gray-800 dark:hover:text-white transition-colors cursor-pointer"
             title="Close"
+            aria-label="Close search"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Single search control — input + one primary button (no duplicate magnifier) */}
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setShowSuggestions(true);
+        {/* Sleek unified search pill — auto-focuses keyboard immediately */}
+        <div
+          onClick={() => searchInputRef.current?.focus()}
+          className="flex items-center gap-2 rounded-2xl border border-gray-200 dark:border-gray-700/80 bg-gray-50/90 dark:bg-[#0f0f1b] pl-3.5 pr-1.5 py-1.5 focus-within:border-[#e94560] focus-within:bg-white dark:focus-within:bg-[#16162a] focus-within:ring-4 focus-within:ring-[#e94560]/10 transition-all duration-200"
+        >
+          <Search className="h-4 w-4 text-gray-400 shrink-0 pointer-events-none" aria-hidden="true" />
+          <input
+            ref={searchInputRef}
+            data-autofocus
+            autoFocus
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setShowSuggestions(true);
+            }}
+            onFocus={() => setShowSuggestions(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchQuery.trim()) {
+                e.preventDefault();
+                goToShop();
+              }
+            }}
+            placeholder="Search products, sizes, colors..."
+            className="w-full min-w-0 bg-transparent py-2 text-base sm:text-sm font-semibold text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSearchQuery('');
+                searchInputRef.current?.focus();
               }}
-              onFocus={() => setShowSuggestions(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchQuery.trim()) {
-                  e.preventDefault();
-                  goToShop();
-                }
-              }}
-              placeholder="Search products, collections, categories..."
-              className="w-full rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/90 dark:bg-[#0f0f1b] py-3.5 pl-4 pr-10 text-sm font-semibold text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none focus:ring-4 focus:ring-[#e94560]/10 transition-all duration-200"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+              className="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 hover:bg-gray-200/70 dark:hover:bg-white/10 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer shrink-0"
+              aria-label="Clear search"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => searchQuery.trim() && goToShop()}
-            className="rounded-2xl bg-[#e94560] hover:bg-[#d8344f] px-5 flex items-center justify-center text-white transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (searchQuery.trim()) goToShop();
+              else searchInputRef.current?.focus();
+            }}
+            className="rounded-xl bg-[#e94560] hover:bg-[#d8344f] h-9 px-3.5 flex items-center justify-center gap-1.5 text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer shrink-0"
             title="Search"
             aria-label="Search"
           >
-            <Search className="h-5 w-5" />
+            <Search className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Search</span>
           </button>
         </div>
       </div>
@@ -234,7 +275,7 @@ export default function NavbarSearchModal({
                           </div>
                           <div className="flex-1 min-w-0">
                             <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
-                              {product.name}
+                              {highlightMatch(product.name, searchQuery)}
                             </h4>
                             <p className="text-[10px] font-black text-gray-900 dark:text-white mt-0.5 flex items-baseline gap-1.5 flex-wrap">
                               <span>
@@ -306,7 +347,7 @@ export default function NavbarSearchModal({
                         </div>
                         <div className="flex-1 min-w-0">
                           <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
-                            {item.label}
+                            {highlightMatch(item.label, searchQuery)}
                           </h4>
                           <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5">Collection / Category</p>
                         </div>
@@ -343,7 +384,7 @@ export default function NavbarSearchModal({
                           </div>
                           <div className="flex-1 min-w-0">
                             <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
-                              {product.name}
+                              {highlightMatch(product.name, searchQuery)}
                             </h4>
                             <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5 flex items-center gap-1.5 flex-wrap">
                               <span>{product.category?.name || 'Uncategorized'}</span>

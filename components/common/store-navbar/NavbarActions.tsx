@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePrefetchOnIntent } from '@/lib/hooks/useIntentPrefetch';
+import { getCachedSearchCatalog } from '@/lib/services/product-search/catalog-cache';
 import { ShoppingCart, Search, Heart, User, Truck } from '@/components/common/Icons';
 import type { CustomerSession } from '@/lib/utils/customer-auth';
 
@@ -26,9 +27,13 @@ export function NavSearchButton({
   return (
     <button
       key="search"
+      type="button"
+      onPointerEnter={() => { void getCachedSearchCatalog({ forceRefresh: false }).catch(() => {}); }}
+      onTouchStart={() => { void getCachedSearchCatalog({ forceRefresh: false }).catch(() => {}); }}
       onClick={() => setSearchOpen(true)}
       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-[#1a1a2e] dark:hover:text-white transition-all cursor-pointer animate-fade-in"
       title="Search Store"
+      aria-label="Search Store"
     >
       <Search className="h-5 w-5" style={customTextColorStyle} />
     </button>

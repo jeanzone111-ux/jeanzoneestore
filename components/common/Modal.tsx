@@ -183,8 +183,13 @@ export function Modal({
     const t = setTimeout(() => {
       const panel = panelRef.current;
       if (!panel) return;
+      const autoTarget = panel.querySelector<HTMLElement>('[data-autofocus], input[autofocus]');
+      if (autoTarget) {
+        autoTarget.focus();
+        return;
+      }
       const focusable = panel.querySelector<HTMLElement>(
- 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
       );
       (focusable || panel).focus();
     }, 20);

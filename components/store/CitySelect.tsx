@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Search, X } from '@/components/common/Icons';
+import { Check, ChevronDown, Search, X } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { PK_CITIES } from '@/lib/data/pk-cities';
 
@@ -179,12 +179,41 @@ export default function CitySelect({
     ? cities.some((c) => c.toLowerCase() === trimmedQuery.toLowerCase())
     : false;
 
+  const renderHighlightedCity = (city: string, q: string) => {
+    if (!q) return city;
+    const lowerCity = city.toLowerCase();
+    const lowerQ = q.toLowerCase();
+    const parts: React.ReactNode[] = [];
+    let cursor = 0;
+    let idx = lowerCity.indexOf(lowerQ, cursor);
+    let key = 0;
+    while (idx !== -1) {
+      if (idx > cursor) {
+        parts.push(<span key={key++}>{city.slice(cursor, idx)}</span>);
+      }
+      parts.push(
+        <mark
+          key={key++}
+          className="bg-[#e94560]/12 text-[#e94560] font-extrabold rounded-[4px] px-0.5"
+        >
+          {city.slice(idx, idx + q.length)}
+        </mark>
+      );
+      cursor = idx + q.length;
+      idx = lowerCity.indexOf(lowerQ, cursor);
+    }
+    if (cursor < city.length) {
+      parts.push(<span key={key++}>{city.slice(cursor)}</span>);
+    }
+    return parts.length > 0 ? parts : city;
+  };
+
   const renderOptions = (isSheet: boolean) => (
     <div
       className={
         isSheet
-          ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-1.5'
-          : 'overflow-y-auto overscroll-contain p-1.5'
+          ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2 space-y-0.5'
+          : 'overflow-y-auto overscroll-contain p-1.5 space-y-0.5'
       }
       style={
         isSheet
@@ -193,7 +222,7 @@ export default function CitySelect({
       }
     >
       {isSheet && !trimmedQuery && (
-        <div className="px-2 pt-1.5 pb-2.5 mb-1 border-b border-gray-100 dark:border-gray-800">
+        <div className="px-2 pt-1.5 pb-3 mb-1.5 border-b border-gray-100 dark:border-gray-800">
           <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">
             Popular Cities
           </span>
@@ -205,9 +234,9 @@ export default function CitySelect({
                   key={c}
                   type="button"
                   onClick={() => select(c)}
-                  className={`min-h-[36px] px-3.5 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
                     selected
-                      ? 'bg-[#e94560] text-white border-[#e94560]'
+                      ? 'bg-[#e94560] text-white border-[#e94560] shadow-xs'
                       : 'bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-[#e94560]/50'
                   }`}
                 >
@@ -218,17 +247,6 @@ export default function CitySelect({
           </div>
         </div>
       )}
-        {!loading && !error && trimmedQuery && !exactMatch && (
-          <button
-            type="button"
-            role="option"
-            aria-selected={false}
-            onClick={() => select(trimmedQuery)}
-            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-[#e94560] hover:bg-[#e94560]/10 active:scale-[0.99] cursor-pointer"
-          >
-            Use &ldquo;{trimmedQuery}&rdquo;
-          </button>
-        )}
         {!loading && !error && visible.map((c) => {
           const selected = c.toLowerCase() === value.trim().toLowerCase();
           return (
@@ -238,16 +256,33 @@ export default function CitySelect({
               role="option"
               aria-selected={selected}
               onClick={() => select(c)}
-              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 text-left px-3.5 py-2.5 rounded-xl text-sm transition-all cursor-pointer active:scale-[0.99] ${
                 selected
                   ? 'bg-[#e94560]/10 text-[#e94560] font-bold'
-                  : 'text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-white/5'
+                  : 'text-gray-800 dark:text-gray-200 font-medium hover:bg-gray-100/80 dark:hover:bg-white/5'
               }`}
             >
-              {c}
+              <span className="min-w-0 truncate">{renderHighlightedCity(c, trimmedQuery)}</span>
+              {selected && <Check className="h-4 w-4 shrink-0 text-[#e94560]" aria-hidden="true" />}
             </button>
           );
         })}
+        {!loading && !error && trimmedQuery && !exactMatch && (
+          <div className="pt-1.5 mt-1 border-t border-gray-100 dark:border-gray-800">
+            <button
+              type="button"
+              role="option"
+              aria-selected={false}
+              onClick={() => select(trimmedQuery)}
+              className="w-full flex items-center justify-between gap-2 text-left px-3.5 py-2.5 rounded-xl text-sm font-bold text-[#e94560] bg-[#e94560]/[0.05] hover:bg-[#e94560]/10 active:scale-[0.99] cursor-pointer transition-colors"
+            >
+              <span className="truncate">Use &ldquo;{trimmedQuery}&rdquo;</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#e94560]/12 text-[#e94560] shrink-0">
+                Custom
+              </span>
+            </button>
+          </div>
+        )}
         {!loading && !error && hiddenCount > 0 && (
           <span className="block text-[11px] text-gray-400 italic text-center py-2 border-t border-gray-100 dark:border-gray-800 mt-1">
             +{hiddenCount} more — type city name to filter
@@ -351,7 +386,9 @@ export default function CitySelect({
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
               <input
                 ref={searchRef}
-                type="text"
+                data-autofocus
+                type="search"
+                inputMode="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {

@@ -76,11 +76,22 @@ export default function ProductDetailInfo({
   onPreviewImage,
 }: ProductDetailInfoProps) {
   const [mounted, setMounted] = useState(false);
+  const [missingAxes, setMissingAxes] = useState<string[]>([]);
+  const [highlightMissing, setHighlightMissing] = useState(false);
   const sizeGuide = product.size_guide;
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const showMissingHighlight = highlightMissing && !selectedVariant;
+
+  const handlePromptMissingVariant = () => {
+    setHighlightMissing(true);
+    const el = document.querySelector<HTMLElement>('[data-missing-variant="true"]');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => setHighlightMissing(false), 1800);
+  };
 
   return (
     <div className="flex flex-col justify-between space-y-6">
@@ -199,6 +210,8 @@ export default function ProductDetailInfo({
               settings={settings}
               variationOrder={product.variation_order}
               onPreviewImage={onPreviewImage}
+              highlightMissing={showMissingHighlight}
+              onMissingAxesChange={setMissingAxes}
             />
           </div>
         )}
@@ -313,20 +326,35 @@ export default function ProductDetailInfo({
             {/* Add to Cart & Wishlist buttons */}
             <div className="flex gap-3">
               <div className="flex-1 min-w-0">
-                <AddToCartButton
-                  animation={settings.add_to_cart_animation || 'none'}
-                  isOutOfStock={product.is_preorder ? false : stockAvailable <= 0}
-                  disabled={Boolean(product.has_variants && product.variants?.length && !selectedVariant) || (!isExempt && (stockAvailable <= 0 || isMaxInCart))}
-                  isFaded={Boolean(product.has_variants && product.variants?.length && !selectedVariant)}
-                  label={Boolean(product.has_variants && product.variants?.length && !selectedVariant) 
-                    ? 'Select an Option' 
-                    : isMaxInCart
+                {Boolean(product.has_variants && product.variants?.length && !selectedVariant) ? (
+                  <button
+                    type="button"
+                    onClick={handlePromptMissingVariant}
+                    style={{
+                      backgroundColor: 'var(--btn-primary-bg, #e94560)',
+                      color: 'var(--btn-primary-text, #ffffff)',
+                      borderRadius: 'var(--border-radius-btn, 12px)',
+                    }}
+                    className="w-full py-3.5 px-5 font-bold text-sm flex items-center justify-center gap-2 opacity-85 hover:opacity-100 active:scale-[0.98] transition-all cursor-pointer shadow-sm"
+                  >
+                    <span>
+                      {missingAxes.length > 0 ? `Select ${missingAxes.join(' & ')}` : 'Select an Option'}
+                    </span>
+                  </button>
+                ) : (
+                  <AddToCartButton
+                    animation={settings.add_to_cart_animation || 'none'}
+                    isOutOfStock={product.is_preorder ? false : stockAvailable <= 0}
+                    disabled={!isExempt && (stockAvailable <= 0 || isMaxInCart)}
+                    isFaded={false}
+                    label={isMaxInCart
                       ? `Max in Cart (${stockAvailable})`
                       : (product.is_preorder ? 'Pre-Book Now' : 'Add to Cart')}
-                  addedLabel={product.is_preorder ? 'Pre-Booked!' : 'Added to Cart'}
-                  onAddToCart={onAddToCart}
-                  className="py-3.5"
-                />
+                    addedLabel={product.is_preorder ? 'Pre-Booked!' : 'Added to Cart'}
+                    onAddToCart={onAddToCart}
+                    className="py-3.5"
+                  />
+                )}
               </div>
 
           {mounted && (
