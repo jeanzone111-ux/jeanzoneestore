@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { StoreSettings } from '@/lib/types';
 import { updateSettings } from '@/lib/services/settings/mutations';
 import { toast } from 'sonner';
@@ -53,6 +53,29 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [addresses, setAddresses] = useState<MerchantAddress[]>([]);
   const [orderTypes, setOrderTypes] = useState<string[]>([]);
+
+  // Auto-load PostEx merchant addresses on mount when a token is already saved
+  // so refresh keeps the full address dropdown instead of falling back to raw code text.
+  useEffect(() => {
+    if (!initialSettings.postex_api_token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/courier/postex/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiToken: initialSettings.postex_api_token, token: initialSettings.postex_api_token, mode: initialSettings.postex_mode || 'sandbox' }),
+        });
+        const data = await res.json();
+        if (cancelled || !res.ok || !data.success) return;
+        if (Array.isArray(data.addresses)) setAddresses(data.addresses);
+        if (Array.isArray(data.orderTypes)) setOrderTypes(data.orderTypes);
+      } catch {
+        // Non-blocking background hydration
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [initialSettings.postex_api_token, initialSettings.postex_mode]);
 
   const handleSave = async () => {
     await run('save', async () => {
@@ -205,6 +228,8 @@ export default function CourierManager({ settings: initialSettings }: CourierMan
               setPickupCode={setPickupCode}
               returnCode={returnCode}
               setReturnCode={setReturnCode}
+              pickupDisplay={pickupDisplay}
+              returnDisplay={returnDisplay}
               returnCity={returnCity}
               setReturnCity={setReturnCity}
               orderType={orderType}

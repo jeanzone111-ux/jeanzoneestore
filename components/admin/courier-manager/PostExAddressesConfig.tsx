@@ -9,6 +9,8 @@ interface PostExAddressesConfigProps {
   setPickupCode: (val: string) => void;
   returnCode: string;
   setReturnCode: (val: string) => void;
+  pickupDisplay?: string;
+  returnDisplay?: string;
   returnCity: string;
   setReturnCity: (val: string) => void;
   orderType: string;
@@ -27,6 +29,8 @@ export default function PostExAddressesConfig({
   setPickupCode,
   returnCode,
   setReturnCode,
+  pickupDisplay,
+  returnDisplay,
   returnCity,
   setReturnCity,
   orderType,
@@ -66,6 +70,9 @@ export default function PostExAddressesConfig({
             placeholder="Address code from PostEx"
             className="w-full border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
           />
+          {pickupDisplay && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{pickupDisplay}</p>
+          )}
         </div>
       )}
 
@@ -96,6 +103,9 @@ export default function PostExAddressesConfig({
             placeholder="Return address code"
             className="w-full border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
           />
+          {returnDisplay && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{returnDisplay}</p>
+          )}
         </div>
       )}
 

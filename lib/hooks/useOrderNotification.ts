@@ -89,8 +89,8 @@ export function useOrderNotification() {
                 const title = 'New Order';
                 const opts: NotificationOptions & { renotify?: boolean } = {
                   body: `A new order has been received${suffix}`,
-                  icon: '/icons/icon-192x192.png',
-                  badge: '/icons/icon-192x192.png',
+                  icon: '/api/pwa-icon/192',
+                  badge: '/api/pwa-icon/192',
                   tag: `order-${orderId}`,
                   renotify: false,
                 };
