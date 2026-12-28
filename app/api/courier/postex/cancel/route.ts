@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'PostEx is not configured' }, { status: 200 });
     }
 
-    const baseUrl = s?.postex_mode === 'production' ? POSTEX_HOST : 'https://staging-api.postex.pk';
+    const baseUrl = POSTEX_HOST;
 
     const res = await fetch(`${baseUrl}/services/integration/api/order/v1/cancel-order`, {
       method: 'PUT',

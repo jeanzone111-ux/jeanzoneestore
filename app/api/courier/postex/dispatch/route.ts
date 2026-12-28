@@ -5,7 +5,6 @@ import { updateOrderDetails } from '@/lib/services/orders';
 import { decryptSecret } from '@/lib/utils/secret-crypto';
 
 const POSTEX_BASE = 'https://api.postex.pk/services/integration/api';
-const POSTEX_STAGING = 'https://staging-api.postex.pk/services/integration/api';
 
 interface MerchantAddress {
   addressCode?: string;
@@ -84,7 +83,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'PostEx is not configured. Set up API credentials in Settings > Courier Manager.' }, { status: 200 });
     }
 
-    const baseUrl = s.postex_mode === 'production' ? POSTEX_BASE : POSTEX_STAGING;
+    const baseUrl = POSTEX_BASE;
     const token = decryptSecret(s.postex_api_token);
 
     // Order details

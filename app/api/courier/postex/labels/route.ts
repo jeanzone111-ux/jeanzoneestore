@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'PostEx not configured' }, { status: 200 });
   }
 
-  const baseUrl = s?.postex_mode === 'production' ? POSTEX_HOST : 'https://staging-api.postex.pk';
+  const baseUrl = POSTEX_HOST;
 
   const res = await fetch(
     `${baseUrl}/services/reporting/api/report/integration/airway-bill`,
