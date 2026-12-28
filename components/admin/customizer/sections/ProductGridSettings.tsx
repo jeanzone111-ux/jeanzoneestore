@@ -330,6 +330,7 @@ export default function ProductGridSettings({
       <BottomGridActions
         settings={settings}
         handleSettingsChange={handleSettingsChange}
+        onUpdateSettings={(updates) => onUpdateSection({ settings: { ...settings, ...updates } })}
         viewportMode={viewportMode}
         hideProductsPerPage={true}
       />
