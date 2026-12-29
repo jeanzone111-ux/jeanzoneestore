@@ -1,12 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Review } from '@/lib/types';
 import StarRating from './StarRating';
 import ReviewImageZoomModal from './ReviewImageZoomModal';
-import { MessageSquare, ZoomIn } from '@/components/common/Icons';
+import { ChevronDown, MessageSquare, ZoomIn } from '@/components/common/Icons';
 import { sanitizeReviewText } from '@/lib/utils/sanitizeReview';
+
+const INITIAL_REVIEWS_LIMIT = 5;
+const LOAD_MORE_STEP = 6;
+
+function reviewHasPhotos(r: Review): boolean {
+  return Boolean((Array.isArray(r.images) && r.images.length > 0) || r.screenshot_url);
+}
 
 interface ReviewsListProps {
   reviews: Review[];
@@ -15,6 +22,26 @@ interface ReviewsListProps {
 
 export default function ReviewsList({ reviews, loading = false }: ReviewsListProps) {
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_REVIEWS_LIMIT);
+
+  // Always show highest-rated reviews with customer photos first, then remaining by highest rating -> newest.
+  const sortedReviews = useMemo(() => {
+    return [...reviews].sort((a, b) => {
+      const aRating = Number(a.rating) || 0;
+      const bRating = Number(b.rating) || 0;
+      const aTopPhoto = aRating >= 4 && reviewHasPhotos(a) ? 1 : 0;
+      const bTopPhoto = bRating >= 4 && reviewHasPhotos(b) ? 1 : 0;
+      if (bTopPhoto !== aTopPhoto) return bTopPhoto - aTopPhoto;
+      if (bRating !== aRating) return bRating - aRating;
+      const aPhoto = reviewHasPhotos(a) ? 1 : 0;
+      const bPhoto = reviewHasPhotos(b) ? 1 : 0;
+      if (bPhoto !== aPhoto) return bPhoto - aPhoto;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [reviews]);
+
+  const visibleReviews = sortedReviews.slice(0, visibleCount);
+  const remainingCount = Math.max(0, sortedReviews.length - visibleCount);
 
   const getInitials = (name: string) => {
     const parts = name.trim().split(/\s+/);
@@ -88,7 +115,7 @@ export default function ReviewsList({ reviews, loading = false }: ReviewsListPro
   return (
     <>
       <div className="space-y-4">
-        {reviews.map((review) => {
+        {visibleReviews.map((review) => {
           const photoList = Array.isArray(review.images) && review.images.length > 0 
             ? review.images 
             : (review.screenshot_url ? [review.screenshot_url] : []);
@@ -162,6 +189,36 @@ export default function ReviewsList({ reviews, loading = false }: ReviewsListPro
           );
         })}
       </div>
+
+      {/* Modern Load More / Collapse controls so customers can easily reach Related & Recently Viewed */}
+      {sortedReviews.length > INITIAL_REVIEWS_LIMIT && (
+        <div className="flex flex-col items-center gap-2 pt-5">
+          {remainingCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + LOAD_MORE_STEP)}
+              className="group inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] hover:border-[var(--color-primary,#e94560)] hover:text-[var(--color-primary,#e94560)] text-gray-800 dark:text-gray-100 text-xs sm:text-sm font-semibold shadow-2xs hover:shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <span>Load More Reviews</span>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300 group-hover:bg-[var(--color-primary,#e94560)]/10 group-hover:text-[var(--color-primary,#e94560)] transition-colors tabular-nums">
+                +{remainingCount}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-gray-400 group-hover:text-[var(--color-primary,#e94560)] group-hover:translate-y-0.5 transition-all" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVisibleCount(INITIAL_REVIEWS_LIMIT)}
+              className="text-xs font-semibold text-gray-500 hover:text-[var(--color-primary,#e94560)] transition-colors cursor-pointer py-1"
+            >
+              Show fewer reviews
+            </button>
+          )}
+          <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 tabular-nums">
+            Showing {visibleReviews.length} of {sortedReviews.length} reviews
+          </span>
+        </div>
+      )}
 
       {/* Lightbox Modal */}
       <ReviewImageZoomModal

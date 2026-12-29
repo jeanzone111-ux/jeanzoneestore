@@ -104,7 +104,7 @@ export default function ProductDetailInfo({
           )}
           <h1
             style={{ textWrap: 'wrap' }}
-            className="product-title-clean w-full text-[17px] sm:text-xl md:text-2xl font-bold tracking-tight text-gray-900 dark:text-white leading-[1.35] break-words"
+            className="product-title-clean w-full text-[18px] sm:text-[21px] md:text-2xl font-semibold tracking-[-0.015em] text-gray-900 dark:text-white leading-[1.32] break-words"
           >
             {product.name}
           </h1>

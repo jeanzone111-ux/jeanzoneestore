@@ -253,6 +253,21 @@ export function useShopUrlParamsSync({
     });
   }, [currentPage, PAGE_SIZE, effectivePageSize]);
 
+  const urlSearchValue = searchParams.get('search') || '';
+  useEffect(() => {
+    if (!urlSearchValue || typeof window === 'undefined') return;
+    // Ensure landing on /shop?search=... always starts cleanly at top (even if
+    // the search modal closed with body-scroll-lock restoring an old homepage Y).
+    const scrollTop = () => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    scrollTop();
+    const raf = requestAnimationFrame(scrollTop);
+    const t = window.setTimeout(scrollTop, 90);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [urlSearchValue]);
+
   // Numbered pagination: jump to an exact page (classic 1 2 3). Scrolls to top.
   const handleGoToPage = (page: number) => {
     const params = currentParams();

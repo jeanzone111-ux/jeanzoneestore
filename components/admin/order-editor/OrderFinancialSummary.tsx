@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { Tag, Truck } from '@/components/common/Icons';
+import { Tag, Truck, Check, Loader2 } from '@/components/common/Icons';
+import { validateCouponCode } from '@/lib/services/coupons';
+import { toast } from 'sonner';
 
 interface OrderFinancialSummaryProps {
   subtotal: number;
@@ -38,6 +40,47 @@ export default function OrderFinancialSummary({
   setShippingAmount,
   onManualShippingChange,
 }: OrderFinancialSummaryProps) {
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [appliedInfo, setAppliedInfo] = useState<string | null>(null);
+
+  const handleApplyCoupon = async () => {
+    const code = discountCode.trim().toUpperCase();
+    if (!code) {
+      toast.error('Enter a coupon code first');
+      return;
+    }
+    setApplyingCoupon(true);
+    setAppliedInfo(null);
+    try {
+      const res = await validateCouponCode(code, subtotal);
+      if (!res) {
+        toast.error(`Coupon "${code}" is invalid or inactive`);
+        return;
+      }
+      if ('error' in res) {
+        toast.error(res.error);
+        return;
+      }
+      const { coupon } = res;
+      const couponVal = Number(coupon.value) || 0;
+      setDiscountCode(coupon.code);
+      if (coupon.discount_type === 'percentage') {
+        setDiscountType('percentage');
+        setDiscountPercent(couponVal);
+        setAppliedInfo(`${coupon.code} (${couponVal}% off)`);
+      } else {
+        setDiscountType('fixed');
+        setDiscountAmount(couponVal);
+        setAppliedInfo(`${coupon.code} (${formatPrice(couponVal, settings.currency_symbol)} off)`);
+      }
+      toast.success(`Coupon ${coupon.code} applied`);
+    } catch {
+      toast.error('Could not validate coupon');
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
   return (
     <div className="bg-gray-50 dark:bg-gray-900/30 -mx-5 -mb-5 px-5 py-5 border-t border-gray-100 dark:border-gray-800 space-y-4">
       <div className="flex justify-between items-center text-sm">
@@ -45,16 +88,41 @@ export default function OrderFinancialSummary({
         <span className="font-bold text-gray-900 dark:text-white">{formatPrice(subtotal, settings.currency_symbol)}</span>
       </div>
       
-      <div className="flex justify-between items-center text-sm gap-4">
-        <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400 font-medium">
-          <Tag className="w-4 h-4" /> Discount
-          <input 
-            type="text"
-            placeholder="Code (optional)"
-            value={discountCode}
-            onChange={e => setDiscountCode(e.target.value)}
-            className="w-28 text-xs px-2 py-1 bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-md focus:ring-1 focus:ring-indigo-500"
-          />
+      <div className="flex flex-wrap justify-between items-center text-sm gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-gray-600 dark:text-gray-400 font-medium">
+          <Tag className="w-4 h-4 shrink-0" />
+          <span>Discount</span>
+          <div className="flex items-center gap-1">
+            <input 
+              type="text"
+              placeholder="Coupon code"
+              value={discountCode}
+              onChange={e => {
+                setDiscountCode(e.target.value.toUpperCase());
+                setAppliedInfo(null);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleApplyCoupon();
+                }
+              }}
+              className="w-28 text-xs font-semibold uppercase px-2.5 py-1 bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:border-[#e94560] text-gray-900 dark:text-white"
+            />
+            <button
+              type="button"
+              onClick={() => void handleApplyCoupon()}
+              disabled={applyingCoupon || !discountCode.trim()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#1a1a2e] dark:bg-[#e94560] text-white hover:opacity-90 disabled:opacity-40 cursor-pointer transition-opacity"
+            >
+              {applyingCoupon ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Apply'}
+            </button>
+          </div>
+          {appliedInfo && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+              <Check className="w-3 h-3" /> {appliedInfo}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <select 

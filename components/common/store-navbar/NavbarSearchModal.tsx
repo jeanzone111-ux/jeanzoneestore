@@ -119,7 +119,11 @@ export default function NavbarSearchModal({
   const goToShop = () => {
     setShowSuggestions(false);
     setSearchOpen(false);
-    router.push(`/shop?search=${encodeURIComponent(searchQuery)}`);
+    router.push(`/shop?search=${encodeURIComponent(searchQuery)}`, { scroll: true });
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }));
+      window.setTimeout(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }), 80);
+    }
   };
 
   const sectionLabel = 'text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500';
@@ -274,7 +278,7 @@ export default function NavbarSearchModal({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
+                            <h4 className="text-[13px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
                               {highlightMatch(product.name, searchQuery)}
                             </h4>
                             <p className="text-[10px] font-black text-gray-900 dark:text-white mt-0.5 flex items-baseline gap-1.5 flex-wrap">
@@ -383,7 +387,7 @@ export default function NavbarSearchModal({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
+                            <h4 className="text-[13px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-white truncate group-hover:text-[#e94560] transition-colors">
                               {highlightMatch(product.name, searchQuery)}
                             </h4>
                             <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5 flex items-center gap-1.5 flex-wrap">

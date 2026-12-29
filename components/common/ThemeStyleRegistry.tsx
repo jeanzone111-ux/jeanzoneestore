@@ -414,9 +414,11 @@ export default function ThemeStyleRegistry({ settings }: ThemeStyleRegistryProps
       color: var(--color-price) !important;
     }
 
-    /* Product title color bound to appearance textPrimary token & hover to primary */
+    /* Product title color & refined weight bound to appearance textPrimary token & hover to primary */
     .product-card-title {
       color: var(--color-text-primary) !important;
+      font-weight: 600;
+      letter-spacing: -0.012em;
     }
     .group:hover .product-card-title {
       color: var(--color-primary) !important;

@@ -5,6 +5,7 @@ import { Product } from '@/lib/types';
 import type { ProductCategoryRelation } from '@/lib/types';
 import { Trash2, Search, X } from '@/components/common/Icons';
 import Image from 'next/image';
+import { UnifiedSearchInput, highlightSearchMatch } from '@/components/common/UnifiedSearchInput';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 import { SortableList } from '@/components/common/reorder';
 
@@ -71,24 +72,12 @@ export default function ManualProductPicker({
 
   return (
     <div className="space-y-3 p-3 bg-gray-50 dark:bg-white/5 rounded-xl border border-gray-200 dark:border-gray-800">
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Type product name or SKU to add..."
-          value={pickerSearch}
-          onChange={(e) => setPickerSearch(e.target.value)}
-          className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700 rounded-xl text-xs focus:outline-none focus:border-[#e94560] text-gray-900 dark:text-white"
-        />
-        {pickerSearch && (
-          <button
-            onClick={() => setPickerSearch('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-          >
-            <X className="h-3 w-3" />
-          </button>
-        )}
-      </div>
+      <UnifiedSearchInput
+        value={pickerSearch}
+        onChange={setPickerSearch}
+        placeholder="Type product name or SKU to add..."
+        resultCount={filteredPickerProducts.length}
+      />
 
       <div className="border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-[#0f0f1b] divide-y divide-gray-100 dark:divide-gray-800 max-h-40 overflow-y-auto overscroll-contain">
         {displayPickerProducts.map((p) => {
@@ -118,7 +107,7 @@ export default function ManualProductPicker({
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">{p.name}</div>
+                <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">{highlightSearchMatch(p.name, pickerSearch)}</div>
                 {p.sku && <div className="text-[10px] text-gray-400">{p.sku}</div>}
               </div>
             </label>
@@ -154,7 +143,7 @@ export default function ManualProductPicker({
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">{p.name}</div>
+                  <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">{highlightSearchMatch(p.name, pickerSearch)}</div>
                   <div className="text-[10px] text-gray-400">{p.sku || 'No SKU'}</div>
                 </div>
                 <button

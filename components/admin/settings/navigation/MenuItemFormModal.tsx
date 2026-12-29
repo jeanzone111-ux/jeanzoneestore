@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { X, ChevronDown, Search } from '@/components/common/Icons';
 import { Modal } from '@/components/common/Modal';
 import { Category, Product, NavigationItem } from '@/lib/types';
+import { UnifiedSearchInput, highlightSearchMatch } from '@/components/common/UnifiedSearchInput';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 
 interface MenuItemFormModalProps {
@@ -230,17 +231,12 @@ export default function MenuItemFormModal({
               {isProductDropdownOpen && (
                 <div className="absolute z-50 w-full mt-1 bg-white dark:bg-[#1a1a2e] border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl flex flex-col overflow-hidden">
                   <div className="p-2 border-b border-gray-100 dark:border-gray-800 shrink-0 bg-white dark:bg-[#1a1a2e] z-10">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-                      <input
-                        type="text"
-                        placeholder="Search products..."
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#0f0f1b] text-xs focus:outline-none focus:ring-0 focus:border-[#e94560] text-gray-900 dark:text-white"
-                      />
-                    </div>
+                    <UnifiedSearchInput
+                      value={productSearch}
+                      onChange={setProductSearch}
+                      placeholder="Search products or SKU..."
+                      onClick={(e) => e.stopPropagation()}
+                    />
                   </div>
                   <div className="max-h-40 overflow-y-auto py-1 overscroll-contain">
                     <div
@@ -263,7 +259,7 @@ export default function MenuItemFormModal({
                             }}
                             className={`px-3 py-1.5 text-xs cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 transition-colors flex items-center justify-between gap-3 ${menuItemProductId === p.id ? 'bg-[#e94560]/10 text-[#e94560] font-medium' : 'text-gray-700 dark:text-gray-300'}`}
                           >
-                            <span className="truncate">{p.name}</span>
+                            <span className="truncate">{highlightSearchMatch(p.name, productSearch)}</span>
                             {existingLabel && (
                               <span className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded text-[#e94560] shrink-0 border border-[#e94560]/20 flex items-center gap-1">
                                 <span className="w-1 h-1 rounded-full bg-[#e94560]"></span>

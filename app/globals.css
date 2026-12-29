@@ -173,6 +173,8 @@ html[data-keyboard-open="true"] .toast-safe {
 }
 
 .product-title-clean {
+  font-weight: 600;
+  letter-spacing: -0.015em;
   text-wrap: wrap;
 }
 
@@ -193,11 +195,30 @@ p {
   @apply font-body text-base leading-relaxed;
 }
 
-/* Targeted transitions — do NOT use * {} global rule as it destroys scroll perf */
-a,
-button,
-[role="button"] {
-  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+/* Global Reactive Cursor + Tactile Touch Feedback (Storefront & Admin)
+   GPU-only transform/opacity/color transitions — zero JS overhead, instant tap (no 300ms delay). */
+a[href],
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary,
+label[for],
+select:not(:disabled) {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not([data-no-press]):active,
+  [role="button"]:not([aria-disabled="true"]):not([data-no-press]):active {
+    transform: scale(0.97);
+  }
 }
 
 /* Hide scrollbar for Chrome, Safari and Opera */

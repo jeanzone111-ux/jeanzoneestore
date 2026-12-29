@@ -69,10 +69,11 @@
 [data-wishlist=off] .wish,[data-quickview=off] .qv,[data-quickcart=off] .cart,[data-stars=off] .rating,[data-stars=off] .hstars,[data-desc=off] .desc,[data-swatches=off] .swatches{display:none!important}
 .pc-body{display:flex;flex-direction:column;gap:6px;padding-top:14px;align-items:var(--ai,flex-start);text-align:var(--ta,left);min-width:0}
 .el{max-width:100%;min-width:0}.vendor{order:-1}.rating{order:var(--o-rating,10)}.price{order:var(--o-price,20)}.title{order:var(--o-title,30)}.desc{order:var(--o-desc,31)}.swatches{order:var(--o-swatches,40)}
-.ttl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines,2);overflow:hidden;line-height:1.5;overflow-wrap:anywhere}
+.ttl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines,2);overflow:hidden;font-family:var(--font-heading,var(--ff,inherit));font-weight:600;color:var(--color-text-primary,#18181b);letter-spacing:-0.012em;line-height:1.4;overflow-wrap:anywhere;transition:color .18s ease}
+:is(html:not(.touch) .pc:hover,.pc.active,.pc.is-in-focus,.pc:focus-within) .ttl{color:var(--color-primary,var(--color-accent,#e94560))!important}
 .desc{font-size:12px;color:#777;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .stars{position:relative;display:inline-block;color:#ddd;font-size:12px;letter-spacing:2px;line-height:1;vertical-align:middle}.stars::before,.stars i::before{content:'★★★★★'}
-.stars i{position:absolute;left:0;top:0;overflow:hidden;width:calc(var(--r)/5*100%);color:#e8a317;white-space:nowrap}.rating small{font-size:11px;color:#888;margin-left:4px}
+.stars i{position:absolute;left:0;top:0;overflow:hidden;width:calc(var(--r)/5*100%);color:#e8a317;white-space:nowrap;font-style:normal}.rating small{font-size:11px;color:#888;margin-left:4px}
 .price{display:flex;gap:2px 6px;align-items:baseline;flex-wrap:wrap;justify-content:var(--jc,flex-start);font-size:15px}.price .sale{font-weight:600}
 .on-sale .sale{color:var(--salecol,var(--psale))}.old{text-decoration:line-through;color:var(--cmp,#ef4444);font-size:12px;font-weight:400}.from{color:#888;font-size:13px}
 .pct{font-size:11px;color:#fff;background:var(--psale);padding:1px 6px}
@@ -118,7 +119,7 @@
 .pc-grid[data-card="03"] .pc-actions{transform:translateY(10px)}
 @container (max-width:200px){.pc-grid[data-card="03"] .wish{--a:36px;top:18%}.pc-grid[data-card="03"] .cart{top:calc(18% + 46px);height:38px;left:8%;right:8%}.pc-grid[data-card="03"] .cart .lbl{font-size:10px;letter-spacing:.02em}.pc-grid[data-card="03"] .hstars{top:calc(18% + 92px)}.pc-grid[data-card="03"] .hstars .stars{font-size:12px}}
 /* ===== Card 04 ===== */
-.pc-grid[data-card="04"] .vendor{font-size:11px;font-weight:500;text-transform:uppercase}.pc-grid[data-card="04"] .ttl{font-size:12px;color:#555}
+.pc-grid[data-card="04"] .vendor{font-size:11px;font-weight:500;text-transform:uppercase}.pc-grid[data-card="04"] .ttl{font-size:13px;font-weight:600;color:var(--color-text-primary,#18181b)}
 .pc-grid[data-card="04"] .vrow .rating small{display:none}.pc-grid[data-card="04"] .vrow .stars{font-size:10px;letter-spacing:1px}
 
 .pc-grid[data-card="04"] .pc-actions::before{content:'';position:absolute;left:0;right:0;bottom:0;height:84px;background:#fff}
@@ -128,7 +129,7 @@
 .pc-grid[data-card="04"] .pc-actions{transform:translateY(8px)}
 @container (max-width:200px){.pc-grid[data-card="04"] .pc-actions::before{height:72px}.pc-grid[data-card="04"] .cart{bottom:32px;height:34px}.pc-grid[data-card="04"] .cart .lbl{font-size:11px}.pc-grid[data-card="04"] .qv .lbl{display:none}}
 /* ===== Card 05 ===== */
-.pc-grid[data-card="05"]{--psale:#b98a4e}.pc-grid[data-card="05"] .vendor{font-size:13px;letter-spacing:.12em;font-weight:500;text-transform:uppercase}.pc-grid[data-card="05"] .ttl{font-size:15px;color:#444}
+.pc-grid[data-card="05"]{--psale:#b98a4e}.pc-grid[data-card="05"] .vendor{font-size:13px;letter-spacing:.12em;font-weight:500;text-transform:uppercase}.pc-grid[data-card="05"] .ttl{font-size:15px;font-weight:600;color:var(--color-text-primary,#18181b)}
 
 .pc-grid[data-card="05"] .wish{top:12px;right:12px;--a:42px}.pc-grid[data-card="05"] .qv{top:62px;right:12px;--a:42px}
 .pc-grid[data-card="05"] .cart{left:8%;right:8%;bottom:8%;width:auto;height:64px;border-radius:0;background:#fff;box-shadow:none;color:#1f1f1f}.pc-grid[data-card="05"] .cart svg{display:none}.pc-grid[data-card="05"] .cart .lbl{display:block;font-size:13px;letter-spacing:.06em}
@@ -143,13 +144,13 @@
 @media(max-width:639px){.pc-grid[data-card="06"] .pc-body{padding-top:14px}.pc-grid[data-card="06"] .ttl{line-height:1.7}}
 /* ===== Card 07 ===== */
 .pc-grid[data-card="07"]{--psale:#e0607a}
-.pc-grid[data-card="07"] .vendor,.pc-grid[data-card="07"] .pct{display:none}.pc-grid[data-card="07"] .ttl{font-size:12px;font-weight:500}.pc-grid[data-card="07"] .old{font-size:12px}
+.pc-grid[data-card="07"] .vendor,.pc-grid[data-card="07"] .pct{display:none}.pc-grid[data-card="07"] .ttl{font-size:13px;font-weight:600;color:var(--color-text-primary,#18181b)}.pc-grid[data-card="07"] .old{font-size:12px}
 
 .pc-grid[data-card="07"] .act{--a:34px}.pc-grid[data-card="07"] .wish{right:10px;bottom:10px}.pc-grid[data-card="07"] .qv{right:52px;bottom:10px}.pc-grid[data-card="07"] .cart{right:94px;bottom:10px}
 .pc-grid[data-card="07"] .pc-actions{transform:translateY(10px)}
 @container (max-width:200px){.pc-grid[data-card="07"] .act{--a:30px}.pc-grid[data-card="07"] .qv{right:44px}.pc-grid[data-card="07"] .cart{right:78px}}
 /* ===== Card 08 ===== */
-.pc-grid[data-card="08"]{--psale:#c8323c}.pc-grid[data-card="08"] .pc-media,.pc-grid[data-card="08"] .pc-media img{background:#f3f3f3}.pc-grid[data-card="08"] .vendor{font-weight:600;font-size:14px}.pc-grid[data-card="08"] .ttl{font-size:14px;color:#444}
+.pc-grid[data-card="08"]{--psale:#c8323c}.pc-grid[data-card="08"] .pc-media,.pc-grid[data-card="08"] .pc-media img{background:#f3f3f3}.pc-grid[data-card="08"] .vendor{font-weight:600;font-size:14px}.pc-grid[data-card="08"] .ttl{font-size:14px;font-weight:600;color:var(--color-text-primary,#18181b)}
 
 .pc-grid[data-card="08"] .wish{right:14px;bottom:110px}.pc-grid[data-card="08"] .qv{right:14px;bottom:62px}.pc-grid[data-card="08"] .cart{right:14px;bottom:14px}
 .pc-grid[data-card="08"] .pct{background:none;color:#c8323c;padding:0;font-size:13px}.pc-grid[data-card="08"] .pct::before{content:'('}.pc-grid[data-card="08"] .pct::after{content:')'}

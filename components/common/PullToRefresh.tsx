@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from '@/components/common/Icons';
 import { Portal } from '@/components/common/Portal';
 import { triggerPullRefresh } from '@/lib/utils/pullRefresh';
 
@@ -262,11 +261,34 @@ export function PullToRefresh({
     };
   }, [scrollContainerRef, executeRefresh]);
 
+  // Physically translate the active page container down during pull so the page
+  // feels like a real native rubber-band pull-to-refresh (not a floating AI pill).
+  useEffect(() => {
+    const target = scrollContainerRef?.current ?? document.querySelector<HTMLElement>('main');
+    if (!target) return;
+    const offset = isRefreshing ? REFRESHING_HOLD_PX : pullPx;
+    if (offset > 0) {
+      target.style.transition = isPulling ? 'none' : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+      target.style.transform = `translate3d(0, ${offset}px, 0)`;
+      target.style.willChange = 'transform';
+    } else {
+      target.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+      target.style.transform = '';
+      target.style.willChange = '';
+    }
+    return () => {
+      target.style.transform = '';
+      target.style.transition = '';
+      target.style.willChange = '';
+    };
+  }, [pullPx, isPulling, isRefreshing, scrollContainerRef]);
+
   const isVisible = isRefreshing || pullPx > 0;
-  const trayHeight = isRefreshing ? REFRESHING_HOLD_PX : pullPx;
   const progress = Math.min(1, pullTravel / TRIGGER_TRAVEL_PX);
   const isReady = progress >= 1;
-  const rotationDeg = Math.round(progress * 270);
+  const ringRadius = 11;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const strokeOffset = ringCircumference * (1 - (isRefreshing ? 0.72 : progress * 0.85));
 
   return (
     <Portal>
@@ -274,49 +296,57 @@ export function PullToRefresh({
         aria-live="polite"
         aria-hidden={!isVisible}
         data-ptr-pill="true"
-        className={`fixed inset-x-0 top-0 flex justify-center px-4 pointer-events-none select-none ${className}`}
+        className={`fixed inset-x-0 top-0 flex justify-center pointer-events-none select-none ${className}`}
         style={{
           zIndex: 'var(--z-pull-refresh)' as unknown as number,
           paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)',
-          paddingBottom: '8px',
-          transform: isVisible ? 'translateY(0)' : 'translateY(calc(-100% - 8px))',
-          opacity: isVisible ? 1 : 0,
+          transform: isVisible
+            ? `translate3d(0, ${Math.max(0, (isRefreshing ? REFRESHING_HOLD_PX : pullPx) * 0.32)}px, 0)`
+            : 'translate3d(0, -56px, 0)',
+          opacity: isVisible ? Math.min(1, isRefreshing ? 1 : progress * 1.4) : 0,
           transition: isPulling
             ? 'none'
-            : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
+            : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
         }}
       >
         <div
-          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-lg text-xs font-semibold transition-colors ${
+          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition-colors ${
             isRefreshing || isReady
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              : 'bg-white border-gray-200 text-gray-700'
+              ? 'bg-white/95 dark:bg-[#1a1a2e]/95 border-[#e94560]/40 text-[#e94560]'
+              : 'bg-white/90 dark:bg-[#16162a]/90 border-gray-200/80 dark:border-white/10 text-gray-500 dark:text-gray-300'
           }`}
           style={{
-            height: `${Math.max(34, Math.min(trayHeight, REFRESHING_HOLD_PX))}px`,
-            transform: `scale(${isRefreshing ? 1 : 0.88 + progress * 0.12})`,
-            transition: isPulling ? 'none' : 'transform 200ms ease, height 200ms ease',
+            transform: `scale(${isRefreshing ? 1 : 0.78 + progress * 0.22})`,
+            transition: isPulling ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          <span className="inline-flex items-center justify-center w-4 h-4">
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${
-                isRefreshing ? 'animate-spin text-emerald-600' : isReady ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-              style={
-                isRefreshing
-                  ? undefined
-                  : { transform: `rotate(${rotationDeg}deg)` }
-              }
+          <svg
+            viewBox="0 0 28 28"
+            className={`h-6 w-6 ${isRefreshing ? 'animate-spin' : ''}`}
+            style={isRefreshing ? undefined : { transform: `rotate(${Math.round(progress * 210 - 90)}deg)` }}
+            aria-hidden="true"
+          >
+            <circle
+              cx="14"
+              cy="14"
+              r={ringRadius}
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.16"
+              strokeWidth="2.4"
             />
-          </span>
-          <span className="whitespace-nowrap">
-            {isRefreshing
-              ? 'Refreshing...'
-              : isReady
-                ? 'Release to refresh'
-                : 'Pull to refresh'}
-          </span>
+            <circle
+              cx="14"
+              cy="14"
+              r={ringRadius}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={strokeOffset}
+            />
+          </svg>
         </div>
       </div>
     </Portal>

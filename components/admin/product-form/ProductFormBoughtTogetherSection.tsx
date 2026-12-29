@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Trash2, Search, Image as ImageIcon } from '@/components/common/Icons';
+import { Trash2, Image as ImageIcon } from '@/components/common/Icons';
+import { UnifiedSearchInput, highlightSearchMatch } from '@/components/common/UnifiedSearchInput';
 import { Product, ProductImage } from '@/lib/types';
 import { toast } from 'sonner';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
@@ -71,16 +72,12 @@ export const ProductFormBoughtTogetherSection: React.FC<ProductFormBoughtTogethe
         </div>
       )}
 
-      <div className="relative mb-2">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Search products by name or SKU..."
-          value={productSearchQuery}
-          onChange={(e) => setProductSearchQuery(e.target.value)}
-          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50/50 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 focus:bg-white transition-all dark:border-gray-800 dark:bg-[#111124] text-gray-900 dark:text-white"
-        />
-      </div>
+      <UnifiedSearchInput
+        value={productSearchQuery}
+        onChange={setProductSearchQuery}
+        placeholder="Search products by name, SKU, or variant..."
+        className="mb-2"
+      />
 
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg max-h-48 overflow-y-auto p-1.5 space-y-1 bg-gray-50/50 dark:bg-[#0f0f1b] overscroll-contain">
         {(() => {
@@ -136,7 +133,7 @@ export const ProductFormBoughtTogetherSection: React.FC<ProductFormBoughtTogethe
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-[10.5px] sm:text-[11px] font-semibold text-gray-800 dark:text-gray-200 line-clamp-2 leading-tight break-words" title={product.name}>
-                        {(product.name || '').replace(/^[\s*#-]+/, '').replace(/[*_~`]/g, '').trim()}
+                        {highlightSearchMatch((product.name || '').replace(/^[\s*#-]+/, '').replace(/[*_~`]/g, '').trim(), productSearchQuery)}
                       </p>
                       <div className="flex items-center justify-between gap-1 text-[9px] text-gray-400 mt-0.5">
                         <span className="truncate">{product.sku ? `SKU: ${product.sku}` : 'No SKU'}</span>

@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Product, ProductVariant, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { Search, Plus, X } from '@/components/common/Icons';
+import { Plus } from '@/components/common/Icons';
+import { UnifiedSearchInput, highlightSearchMatch } from '@/components/common/UnifiedSearchInput';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 
 interface OrderProductSearchProps {
@@ -26,21 +27,13 @@ export default function OrderProductSearch({
 
   return (
     <div className="relative mt-2">
-      <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2 bg-gray-50/50 dark:bg-gray-800/50 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 transition-shadow">
-        <Search className="w-4 h-4 text-gray-400 mr-2" />
-        <input 
-          type="text"
-          placeholder="Search products to add..."
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          className="flex-1 bg-transparent border-none focus:ring-0 text-sm text-gray-900 dark:text-white placeholder-gray-400 p-0"
-        />
-        {searchQuery && (
-          <button type="button" onClick={() => setSearchQuery('')} className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-md cursor-pointer">
-            <X className="w-3 h-3 text-gray-500" />
-          </button>
-        )}
-      </div>
+      <UnifiedSearchInput
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search products, SKU, or variants to add..."
+        size="md"
+        resultCount={filteredProducts.length}
+      />
 
       {/* Search Dropdown Results */}
       {searchQuery && (
@@ -62,8 +55,8 @@ export default function OrderProductSearch({
                         <img src={product.images[0].url} className="w-8 h-8 rounded object-cover border border-gray-200 dark:border-gray-700" alt="" />
                       ) : <div className="w-8 h-8 rounded bg-gray-100 dark:bg-gray-800" />}
                       <div className="flex flex-col">
-                        <span className="text-sm font-medium text-gray-700 dark:text-gray-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                          {product.name}
+                        <span className="text-sm font-medium text-gray-700 dark:text-gray-300 group-hover:text-[#e94560] transition-colors">
+                          {highlightSearchMatch(product.name, searchQuery)}
                         </span>
                         {product.has_variants && product.variants && product.variants.length > 0 && (
                           <span className="text-xs text-gray-400">

@@ -254,7 +254,7 @@ export default function QuickViewModal({ product, settings, onClose }: QuickView
                   onClick={requestClose}
                   className="block hover:text-[#e94560] transition-colors cursor-pointer"
                 >
-                  <h2 className="product-title-clean text-[16px] sm:text-lg md:text-xl font-bold text-gray-900 dark:text-white leading-[1.35] tracking-tight break-words [text-wrap:balance]">
+                  <h2 className="product-title-clean text-[17px] sm:text-lg md:text-xl font-semibold text-gray-900 dark:text-white leading-[1.32] tracking-[-0.015em] break-words">
                     {product.name}
                   </h2>
                 </Link>
