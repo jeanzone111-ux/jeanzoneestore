@@ -59,9 +59,11 @@
 }
 .pc-actions{position:absolute;inset:0;z-index:25;pointer-events:none;opacity:0;transition:opacity .3s cubic-bezier(.16,1,.3,1),transform .3s cubic-bezier(.16,1,.3,1);will-change:opacity,transform}
 :is(html:not(.touch) .pc:hover,.pc.active,.pc.is-in-focus) .pc-actions{opacity:1;transform:none!important}:is(html:not(.touch) .pc:hover,.pc.active,.pc.is-in-focus) .pc-actions .act{pointer-events:auto}
-.pc-actions .act{position:absolute;width:var(--a,40px);height:var(--a,40px);display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0002;color:#1f1f1f;pointer-events:none;max-width:100%}
-.act svg{width:16px;height:16px;flex:none}.act .lbl{display:none;font-size:12px;font-weight:600;letter-spacing:.05em;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wish.on svg{fill:#e0314b;stroke:#e0314b}
+.pc-actions .act{position:absolute;width:var(--a,40px);height:var(--a,40px);display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0002;color:#1f1f1f;pointer-events:none;max-width:100%;transition:transform .18s cubic-bezier(.22,1,.36,1),background-color .18s ease,color .18s ease,border-color .18s ease,box-shadow .18s ease}
+@media(hover:hover){.pc-actions .act:hover{background:var(--color-primary,var(--color-accent,#1f1f1f))!important;color:#fff!important;border-color:var(--color-primary,var(--color-accent,#1f1f1f))!important;transform:translateY(-2px) scale(1.07);box-shadow:0 6px 16px color-mix(in srgb,var(--color-primary,#000) 28%,transparent)}.pc-actions .act:hover svg{transform:scale(1.08)}}
+.pc-actions .act:active{transform:scale(.91)!important;background:var(--color-primary,var(--color-accent,#1f1f1f))!important;color:#fff!important}
+.act svg{width:16px;height:16px;flex:none;transition:transform .18s cubic-bezier(.22,1,.36,1)}.act .lbl{display:none;font-size:12px;font-weight:600;letter-spacing:.05em;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wish.on svg{fill:#e0314b;stroke:#e0314b}@media(hover:hover){.pc-actions .wish.on:hover svg{fill:#fff;stroke:#fff}}
 [data-icon=minimal] .act{background:#fff;box-shadow:none;border:1px solid #e0e0e0}[data-icon=minimal] .act svg{stroke-width:1.2}
 [data-icon=luxe] .act{background:#1a1a1a;color:#d4af37;border:1px solid #d4af37;box-shadow:none}
 [data-icon=brutalist] .act{background:#fff;border:2px solid #000;border-radius:0;box-shadow:3px 3px 0 #000}
