@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { GoogleReviewConfig } from '@/lib/types';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
-import { Check, Copy, ExternalLink, Star, WhatsAppIcon } from '@/components/common/Icons';
+import { Check, Copy, ExternalLink, Loader2, Star, WhatsAppIcon } from '@/components/common/Icons';
 import { toast } from 'sonner';
 
 export interface SubmittedReviewContext {
@@ -56,6 +56,8 @@ export default function ReviewPostSubmitScreen({
   isPreview = false,
 }: ReviewPostSubmitScreenProps) {
   const [copied, setCopied] = useState(false);
+  const [copyingText, setCopyingText] = useState(false);
+  const [openingGoogle, setOpeningGoogle] = useState(false);
 
   const threshold = config?.min_stars === 5 ? 5 : 4;
   const isHighRating = submitted.rating >= threshold;
@@ -83,28 +85,36 @@ export default function ReviewPostSubmitScreen({
       toast.info('Preview mode: opens Google Review link in a new tab.');
       return;
     }
-    if (reviewText && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(reviewText);
-        setCopied(true);
-        toast.success('Review copied! Just paste & post on Google.');
-      } catch {
-        // Fallback: still open Google link cleanly
+    setOpeningGoogle(true);
+    try {
+      if (reviewText && navigator.clipboard) {
+        try {
+          await navigator.clipboard.writeText(reviewText);
+          setCopied(true);
+          toast.success('Review copied! Just paste & post on Google.');
+        } catch {
+          // Fallback: still open Google link cleanly
+        }
       }
-    }
-    if (hasGoogleLink) {
-      window.open(googleUrl, '_blank', 'noopener,noreferrer');
+      if (hasGoogleLink) {
+        window.open(googleUrl, '_blank', 'noopener,noreferrer');
+      }
+    } finally {
+      setOpeningGoogle(false);
     }
   };
 
   const handleCopyOnly = async () => {
     if (!reviewText || !navigator.clipboard) return;
+    setCopyingText(true);
     try {
       await navigator.clipboard.writeText(reviewText);
       setCopied(true);
       toast.success('Review text copied!');
     } catch {
       toast.error('Please select and copy the text manually.');
+    } finally {
+      setCopyingText(false);
     }
   };
 
@@ -166,9 +176,16 @@ export default function ReviewPostSubmitScreen({
               <button
                 type="button"
                 onClick={handleCopyOnly}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                disabled={copyingText}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-60"
               >
-                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                {copyingText ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : copied ? (
+                  <Check className="w-3 h-3" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
                 <span>{copied ? 'Copied!' : 'Copy Text'}</span>
               </button>
             </div>
@@ -182,9 +199,14 @@ export default function ReviewPostSubmitScreen({
           <button
             type="button"
             onClick={handleCopyAndOpenGoogle}
-            className="w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl text-sm font-bold shadow-sm bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] text-[var(--btn-primary-text,#ffffff)] hover:brightness-95 transition-all cursor-pointer"
+            disabled={openingGoogle}
+            className="w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl text-sm font-bold shadow-sm bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] text-[var(--btn-primary-text,#ffffff)] hover:brightness-95 transition-all cursor-pointer disabled:opacity-60"
           >
-            <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
+            {openingGoogle ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
+            )}
             <span>{reviewText ? 'Copy & Post on Google' : 'Post Review on Google'}</span>
             <ExternalLink className="w-3.5 h-3.5 opacity-90" />
           </button>

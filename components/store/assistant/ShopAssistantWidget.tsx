@@ -1,0 +1,1288 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import { StoreSettings, Product, ProductVariant } from '@/lib/types';
+import { resolveAssistantConfig } from '@/lib/ai/assistant-defaults';
+import type {
+  AssistantProductDTO,
+  AssistantSizeChartDTO,
+  AssistantOrderDTO,
+} from '@/lib/ai/assistant-tools';
+import { useCartStore } from '@/lib/store/cartStore';
+import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import {
+  Sparkles,
+  ShoppingCart,
+  Send,
+  X,
+  Loader2,
+  RefreshCw,
+  MessageCircle,
+  Ruler,
+  Plus,
+  Minus,
+  WhatsAppIcon,
+} from '@/components/common/Icons';
+import { Maximize2, Minimize2, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { toast } from 'sonner';
+
+interface ChatMessage {
+  id: string;
+  serverMessageId?: string | null;
+  role: 'user' | 'assistant';
+  content: string;
+  products?: AssistantProductDTO[];
+  sizeChart?: AssistantSizeChartDTO | null;
+  trackedOrder?: AssistantOrderDTO | null;
+  quickReplies?: string[];
+  whatsappHandoff?: string | null;
+  feedback?: 'up' | 'down' | null;
+}
+
+interface ShopAssistantWidgetProps {
+  settings: StoreSettings;
+}
+
+const STORAGE_KEY = 'store_ai_assistant_v1';
+const NUDGE_DISMISSED_KEY = 'store_ai_nudge_seen_v1';
+
+function getOrCreateVisitorId(): string {
+  try {
+    let id = localStorage.getItem('store_ai_visitor_id');
+    if (!id) {
+      id = `v_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem('store_ai_visitor_id', id);
+    }
+    return id;
+  } catch {
+    return 'v_anon';
+  }
+}
+
+export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetProps) {
+  const pathname = usePathname();
+  const cfg = resolveAssistantConfig(settings);
+  const currency = settings.currency_symbol || 'Rs.';
+
+  const cartItems = useCartStore((s) => s.items);
+  const totalCartItems = useCartStore((s) => s.totalItems());
+  const totalCartPrice = useCartStore((s) => s.totalPrice());
+  const addItem = useCartStore((s) => s.addItem);
+  const updateQuantity = useCartStore((s) => s.updateQuantity);
+
+  const [open, setOpen] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [showMiniCart, setShowMiniCart] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionMemory, setSessionMemory] = useState<Record<string, string>>({});
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [lang, setLang] = useState<'auto' | 'roman' | 'urdu' | 'en'>('auto');
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [showNudge, setShowNudge] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Restore persisted chat history
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+          setMessages(parsed.messages);
+          setSessionId(parsed.sessionId || null);
+          if (parsed.memory && typeof parsed.memory === 'object') {
+            setSessionMemory(parsed.memory);
+          }
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setMessages([
+      {
+        id: 'welcome',
+        role: 'assistant',
+        content: cfg.greeting,
+        quickReplies: cfg.quick_buttons,
+      },
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist history on change
+  useEffect(() => {
+    if (messages.length === 0) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ sessionId, memory: sessionMemory, messages: messages.slice(-24) })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [messages, sessionId, sessionMemory]);
+
+  // Optional proactive nudge (once per visit, dismissible)
+  useEffect(() => {
+    if (!cfg.proactive_nudge_enabled || open) return;
+    try {
+      if (sessionStorage.getItem(NUDGE_DISMISSED_KEY)) return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowNudge(true);
+    }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [cfg.proactive_nudge_enabled, open]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading, open]);
+
+  const dismissNudge = () => {
+    setShowNudge(false);
+    try {
+      sessionStorage.setItem(NUDGE_DISMISSED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const sendMessage = useCallback(
+    async (
+      text: string,
+      opts?: {
+        afterAddProductId?: string;
+        afterAddSize?: string;
+        sizeChartProductId?: string;
+        focusCurrentProduct?: boolean;
+        silentUserBubble?: boolean;
+      }
+    ) => {
+      const trimmed = text.trim();
+      if (!trimmed || loading) return;
+
+      setShowMiniCart(false);
+      if (!opts?.silentUserBubble) {
+        const userMsg: ChatMessage = {
+          id: `u_${Date.now()}`,
+          role: 'user',
+          content: trimmed,
+        };
+        setMessages((prev) => [...prev, userMsg]);
+      }
+      setInput('');
+      setLoading(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const historyPayload = messages.slice(-14).map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+        const shownProductIds = messages
+          .flatMap((m) => (m.products || []).map((p) => p.id))
+          .slice(-24);
+
+        const cartSummary = {
+          items: cartItems.slice(0, 8).map((i) => ({
+            name: i.product.name,
+            variant: [i.selected_variant?.size, i.selected_variant?.color].filter(Boolean).join(' / ') || undefined,
+            qty: i.quantity,
+            total: i.total,
+          })),
+          totalItems: totalCartItems,
+          totalPrice: totalCartPrice,
+        };
+
+        // Read this browser's own recently viewed & recent searches (zero cross-user data)
+        let recentlyViewed: string[] = [];
+        let recentSearches: string[] = [];
+        try {
+          const rvRaw = localStorage.getItem('recently_viewed_products') || localStorage.getItem('recentlyViewed');
+          if (rvRaw) {
+            const parsed = JSON.parse(rvRaw);
+            if (Array.isArray(parsed)) {
+              recentlyViewed = parsed
+                .map((x: unknown) => (typeof x === 'string' ? x : (x as { name?: string })?.name || ''))
+                .filter(Boolean)
+                .slice(0, 4);
+            }
+          }
+          const rsRaw = localStorage.getItem('recent_searches') || localStorage.getItem('store_recent_searches');
+          if (rsRaw) {
+            const parsed = JSON.parse(rsRaw);
+            if (Array.isArray(parsed)) {
+              recentSearches = parsed.filter((s: unknown): s is string => typeof s === 'string').slice(0, 3);
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        // Capture full live page context in 0ms (tab/category/collection/reviews/product + saved page bio/description)
+        const fullSearch = typeof window !== 'undefined' ? window.location.search : '';
+        const params = new URLSearchParams(fullSearch);
+        const catSlug = params.get('category') || (pathname?.startsWith('/category/') ? pathname.replace('/category/', '') : '') || '';
+        const colSlug = params.get('collection') || (pathname?.startsWith('/collections/') ? pathname.replace('/collections/', '') : '') || '';
+        const searchQ = params.get('search') || '';
+        const pageType = pathname?.startsWith('/product/')
+          ? 'product'
+          : catSlug
+          ? 'category'
+          : colSlug
+          ? 'collection'
+          : pathname?.startsWith('/reviews')
+          ? 'reviews'
+          : pathname?.startsWith('/shop')
+          ? 'shop'
+          : pathname?.startsWith('/checkout')
+          ? 'checkout'
+          : pathname === '/'
+          ? 'home'
+          : 'other';
+        const pageHeading =
+          typeof document !== 'undefined'
+            ? (document.querySelector('main h1, h1')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+            : '';
+        const pageDescription =
+          typeof document !== 'undefined'
+            ? (
+                document.querySelector('meta[name="description"]')?.getAttribute('content') ||
+                document.querySelector('main p')?.textContent ||
+                ''
+              )
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 260)
+            : '';
+
+        const res = await fetch('/api/assistant/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: trimmed,
+            history: historyPayload,
+            shownProductIds,
+            clientMemory: sessionMemory,
+            recentlyViewed,
+            recentSearches,
+            cartSummary,
+            sizeChartProductId: opts?.sizeChartProductId,
+            focusCurrentProduct: opts?.focusCurrentProduct,
+            visitorId: getOrCreateVisitorId(),
+            sessionId,
+            pagePath: `${pathname || '/'}${fullSearch}`,
+            pageContext: {
+              pageType,
+              categorySlug: catSlug || undefined,
+              collectionSlug: colSlug || undefined,
+              searchQuery: searchQ || undefined,
+              pageHeading: pageHeading || undefined,
+              pageDescription: pageDescription || undefined,
+            },
+            language: lang,
+            afterAddProductId: opts?.afterAddProductId,
+            afterAddSize: opts?.afterAddSize,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Assistant unavailable');
+        }
+
+        if (data.sessionId) setSessionId(data.sessionId);
+        if (data.memory && typeof data.memory === 'object') {
+          setSessionMemory(data.memory);
+        }
+
+        const aiMsg: ChatMessage = {
+          id: `a_${Date.now()}`,
+          serverMessageId: data.messageId || null,
+          role: 'assistant',
+          content: data.reply || 'Kya main kisi aur cheez mein madad karun?',
+          products: Array.isArray(data.products) ? data.products : [],
+          sizeChart: data.sizeChart || null,
+          trackedOrder: data.trackedOrder || null,
+          quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
+          whatsappHandoff: data.whatsappHandoff || null,
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        const phone = cleanWhatsAppPhone(settings.whatsapp_number || '');
+        const fallbackWa = phone
+          ? `https://wa.me/${phone}?text=${encodeURIComponent(cfg.whatsapp_handoff_message)}`
+          : null;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `e_${Date.now()}`,
+            role: 'assistant',
+            content:
+              'Maaf kijiye, abhi connection mein thora masla aa gaya. Aap dobara try kar sakte hain ya seedha WhatsApp par baat karein.',
+            whatsappHandoff: fallbackWa,
+            quickReplies: ['Try again', 'Insaan se baat'],
+          },
+        ]);
+      } finally {
+        setLoading(false);
+        abortRef.current = null;
+      }
+    },
+    [loading, messages, sessionId, sessionMemory, cartItems, totalCartItems, totalCartPrice, pathname, lang, settings.whatsapp_number, cfg.whatsapp_handoff_message]
+  );
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    setLoading(false);
+  };
+
+  const handleNewChat = () => {
+    abortRef.current?.abort();
+    setLoading(false);
+    setSessionId(null);
+    setSessionMemory({});
+    setShowMiniCart(false);
+    setMessages([
+      {
+        id: `welcome_${Date.now()}`,
+        role: 'assistant',
+        content: cfg.greeting,
+        quickReplies: cfg.quick_buttons,
+      },
+    ]);
+  };
+
+  const handleAddProductToCart = (prod: AssistantProductDTO) => {
+    const chosenVariantId = selectedVariants[prod.id] || prod.variants[0]?.id;
+    const variantDto = prod.variants.find((v) => v.id === chosenVariantId) || prod.variants[0];
+
+    const cartProduct = {
+      id: prod.id,
+      name: prod.name,
+      slug: prod.slug,
+      price: prod.price,
+      compare_at_price: prod.compare_at_price ?? undefined,
+      stock: prod.stock,
+      is_preorder: prod.is_preorder,
+      images: prod.image_url ? [prod.image_url] : [],
+      image_url: prod.image_url,
+    } as unknown as Product;
+
+    const cartVariant = variantDto
+      ? ({
+          id: variantDto.id,
+          product_id: prod.id,
+          size: variantDto.size ?? undefined,
+          color: variantDto.color ?? undefined,
+          price: variantDto.price,
+          compare_at_price: variantDto.compare_at_price ?? undefined,
+          stock: variantDto.stock,
+          active: true,
+          image_url: variantDto.image_url ?? undefined,
+        } as unknown as ProductVariant)
+      : undefined;
+
+    const ok = addItem(cartProduct, cartVariant, [], 1);
+    if (!ok) {
+      toast.error('Maximum available stock already in cart');
+      return;
+    }
+
+    toast.success(`Added ${prod.name} to cart!`);
+    if (sessionId) {
+      fetch('/api/assistant/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'add_to_cart', sessionId }),
+      }).catch(() => {});
+    }
+
+    // Gently suggest 1 same-category / same-size matching item (non-pushy)
+    sendMessage(`Added ${prod.name} (${variantDto?.size || 'standard'}) to cart`, {
+      afterAddProductId: prod.id,
+      afterAddSize: variantDto?.size || undefined,
+      silentUserBubble: true,
+    });
+  };
+
+  const handleFeedback = (msg: ChatMessage, val: 'up' | 'down') => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, feedback: val } : m))
+    );
+    if (msg.serverMessageId) {
+      fetch('/api/assistant/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'feedback', messageId: msg.serverMessageId, feedback: val }),
+      }).catch(() => {});
+    }
+  };
+
+  // Hide on checkout/cart/admin
+  if (
+    !pathname ||
+    pathname.startsWith('/cart') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/admin')
+  ) {
+    return null;
+  }
+
+  const accent = cfg.accent_color || 'var(--btn-primary-bg, var(--color-primary, #e94560))';
+  const radiusClass =
+    cfg.corner_style === 'sharp'
+      ? 'rounded-xl'
+      : cfg.corner_style === 'pill'
+      ? 'rounded-3xl'
+      : 'rounded-2xl';
+  const btnRadius =
+    cfg.corner_style === 'sharp'
+      ? 'rounded-lg'
+      : cfg.corner_style === 'pill'
+      ? 'rounded-full'
+      : 'rounded-xl';
+
+  const isLeft = cfg.launcher_position === 'left';
+  const launcherBottomClass =
+    totalCartItems > 0 ? 'bottom-[136px] md:bottom-20' : 'bottom-[82px] md:bottom-20';
+  const langLabel =
+    lang === 'auto' ? 'Auto' : lang === 'roman' ? 'Roman' : lang === 'urdu' ? 'اردو' : 'EN';
+
+  return (
+    <>
+      {/* Proactive Nudge Bubble (once per visit, dismissible) */}
+      {!open && showNudge && (
+        <div
+          className={`keyboard-hide fixed ${launcherBottomClass} mb-14 ${
+            isLeft ? 'left-3.5 md:left-6' : 'right-3.5 md:right-6'
+          } z-[56] max-w-[240px] bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-2xl p-3 shadow-xl animate-in fade-in zoom-in-95 duration-200`}
+        >
+          <button
+            type="button"
+            onClick={dismissNudge}
+            aria-label="Dismiss message"
+            className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-gray-800 text-white flex items-center justify-center shadow-xs cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              dismissNudge();
+              setOpen(true);
+            }}
+            className="text-left text-xs font-semibold text-gray-800 dark:text-gray-200 leading-snug cursor-pointer"
+          >
+            {cfg.proactive_nudge_text}
+          </button>
+        </div>
+      )}
+
+      {/* Floating Launcher Pill */}
+      {!open && (
+        <button
+          type="button"
+          onClick={() => {
+            dismissNudge();
+            setOpen(true);
+          }}
+          aria-label={`Open ${cfg.name}`}
+          style={{ backgroundColor: accent }}
+          className={`keyboard-hide fixed ${launcherBottomClass} ${
+            isLeft ? 'left-3.5 md:left-6' : 'right-3.5 md:right-6'
+          } z-[56] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full text-white text-xs font-extrabold shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:brightness-105 active:scale-95 transition-all cursor-pointer`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="hidden sm:inline">{cfg.launcher_label}</span>
+          <span className="sm:hidden">AI Help</span>
+        </button>
+      )}
+
+      {/* Chat Overlay: Mobile Bottom Sheet / Desktop Popup or Fullscreen */}
+      {open && (
+        <div
+          className={`fixed inset-0 z-[120] flex ${
+            fullScreen
+              ? 'items-center justify-center p-0 md:p-4 bg-black/50'
+              : `items-end ${isLeft ? 'md:justify-start' : 'md:justify-end'} bg-black/35 md:bg-transparent md:pointer-events-none`
+          }`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
+          <div
+            className={`pointer-events-auto flex flex-col bg-white dark:bg-[#131325] border border-gray-200/90 dark:border-gray-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 ${
+              fullScreen
+                ? 'w-full h-full md:max-w-4xl md:h-[88vh] md:rounded-2xl'
+                : `w-full h-[85dvh] rounded-t-3xl md:h-[600px] md:w-[400px] md:m-5 ${radiusClass}`
+            }`}
+          >
+            {/* Header */}
+            <div
+              className="px-3.5 py-3 text-white flex items-center justify-between gap-2 shrink-0"
+              style={{ backgroundColor: accent }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {cfg.avatar_url ? (
+                  <img
+                    src={cfg.avatar_url}
+                    alt={cfg.name}
+                    className="w-8 h-8 rounded-full object-cover bg-white p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold truncate leading-tight">{cfg.name}</div>
+                  <div className="text-[10px] text-white/85 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block" />
+                    <span>Online · AI Assistant</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {cfg.allow_customer_language_switch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const order: Array<'auto' | 'roman' | 'urdu' | 'en'> = ['auto', 'roman', 'urdu', 'en'];
+                      setLang(order[(order.indexOf(lang) + 1) % order.length]);
+                    }}
+                    title="Switch Language"
+                    className="px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-extrabold cursor-pointer"
+                  >
+                    {langLabel}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  title="New Chat"
+                  className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMiniCart((v) => !v)}
+                  title="View Cart"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10.5px] font-bold cursor-pointer"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>{totalCartItems}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFullScreen((f) => !f)}
+                  title={fullScreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                  className="hidden md:inline-flex p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                >
+                  {fullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close chat"
+                  className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Live Open-Product Context Bar (automatically detects current /product/<slug> page!) */}
+            {!showMiniCart && pathname?.startsWith('/product/') && (
+              <div className="px-3 py-2 bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-200/70 dark:border-amber-800/40 flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 block leading-none">
+                    Viewing This Product
+                  </span>
+                  <span className="text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate block mt-0.5 capitalize">
+                    {decodeURIComponent(pathname.replace('/product/', '')).replace(/-/g, ' ')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sendMessage('Is product ki price, available sizes aur details batayein', {
+                        focusCurrentProduct: true,
+                      })
+                    }
+                    style={{ backgroundColor: accent }}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold text-white cursor-pointer"
+                  >
+                    Ask About This
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendMessage('Size chart for this product')}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-[#16162a] border border-amber-300/70 text-gray-700 dark:text-gray-200 cursor-pointer"
+                  >
+                    Size Chart
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Live Context Banner for Category / Collection / Reviews pages (when not on PDP) */}
+            {!showMiniCart && !pathname?.startsWith('/product/') && typeof window !== 'undefined' && (() => {
+              const sp = new URLSearchParams(window.location.search);
+              const cat = sp.get('category');
+              const col = sp.get('collection') || (pathname?.startsWith('/collections/') ? pathname.replace('/collections/', '') : null);
+              const isReviews = pathname?.startsWith('/reviews');
+              if (!cat && !col && !isReviews) return null;
+              const label = cat
+                ? decodeURIComponent(cat).replace(/-/g, ' ')
+                : col
+                ? decodeURIComponent(col).replace(/-/g, ' ')
+                : 'Customer Reviews';
+              const tag = cat ? 'Browsing Category' : col ? 'Browsing Collection' : 'Viewing Page';
+              const prompt = isReviews
+                ? 'Review kaise submit karoon aur top rated products dikhayein?'
+                : `${label} mein best in-stock options dikhayein`;
+              return (
+                <div className="px-3 py-2 bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-200/70 dark:border-amber-800/40 flex items-center justify-between gap-2 shrink-0">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 block leading-none">
+                      {tag}
+                    </span>
+                    <span className="text-[11px] font-bold text-gray-800 dark:text-gray-100 truncate block mt-0.5 capitalize">
+                      {label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => sendMessage(prompt)}
+                    style={{ backgroundColor: accent }}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold text-white cursor-pointer shrink-0"
+                  >
+                    {isReviews ? 'Ask Reviews' : 'Suggest Here'}
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* Mini Cart Panel inside Chat */}
+            {showMiniCart ? (
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50 dark:bg-[#0f0f1b]">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-gray-900 dark:text-white">
+                    {lang === 'urdu' ? `آپ کا کارٹ (${totalCartItems})` : `Your Cart (${totalCartItems})`}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowMiniCart(false)}
+                    className="text-xs font-bold text-gray-500 hover:text-gray-900 cursor-pointer"
+                  >
+                    {lang === 'urdu' ? 'چیٹ پر واپس ←' : '← Back to Chat'}
+                  </button>
+                </div>
+                {cartItems.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-gray-400">
+                    {lang === 'urdu'
+                      ? 'آپ کا کارٹ خالی ہے — چیٹ سے کوئی آئٹم شامل کریں!'
+                      : 'Your cart is empty. Pick an item from chat to add!'}
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2.5">
+                      {cartItems.map((item) => {
+                        const thumb =
+                          item.selected_variant?.image_url ||
+                          item.product.images?.[0]?.url ||
+                          '';
+                        return (
+                          <div
+                            key={item.id}
+                            className="p-2.5 rounded-xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 flex items-center gap-2.5 shadow-2xs"
+                          >
+                            <Link
+                              href={`/product/${item.product.slug}`}
+                              onClick={() => setOpen(false)}
+                              className="relative w-13 h-13 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 border border-gray-200/70"
+                            >
+                              {thumb ? (
+                                <Image
+                                  src={getPresetImageUrl(thumb, 'card')}
+                                  alt={item.product.name}
+                                  fill
+                                  unoptimized
+                                  sizes="52px"
+                                  className="object-cover"
+                                />
+                              ) : null}
+                            </Link>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <Link
+                                href={`/product/${item.product.slug}`}
+                                onClick={() => setOpen(false)}
+                                className="text-xs font-bold text-gray-900 dark:text-white line-clamp-1 hover:underline block"
+                              >
+                                {item.product.name}
+                              </Link>
+                              <div className="flex flex-wrap items-center gap-1">
+                                {item.selected_variant?.size && (
+                                  <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[10px] font-bold text-gray-700 dark:text-gray-200">
+                                    Size: {item.selected_variant.size}
+                                  </span>
+                                )}
+                                {item.selected_variant?.color && (
+                                  <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[10px] font-bold text-gray-700 dark:text-gray-200">
+                                    Color: {item.selected_variant.color}
+                                  </span>
+                                )}
+                                {!item.selected_variant?.size && !item.selected_variant?.color && (
+                                  <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[10px] font-bold text-gray-500">
+                                    Standard
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-extrabold" style={{ color: accent }}>
+                                {currency} {item.total.toLocaleString()}
+                                {item.quantity > 1 && (
+                                  <span className="text-[10px] font-normal text-gray-400 ml-1">
+                                    ({item.quantity} × {currency} {Math.round(item.total / item.quantity).toLocaleString()})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                className="w-7 h-7 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center cursor-pointer"
+                              >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                className="w-7 h-7 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="p-3 rounded-xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 space-y-2.5">
+                      <div className="flex items-center justify-between text-sm font-black">
+                        <span>Total</span>
+                        <span style={{ color: accent }}>
+                          {currency} {totalCartPrice.toLocaleString()}
+                        </span>
+                      </div>
+                      <Link
+                        href="/checkout"
+                        onClick={() => setOpen(false)}
+                        style={{ backgroundColor: accent }}
+                        className={`w-full inline-flex items-center justify-center gap-2 py-2.5 text-white text-xs font-extrabold shadow-sm ${btnRadius}`}
+                      >
+                        <span>Proceed to Checkout</span>
+                      </Link>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              /* Chat Messages Stream */
+              <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-gray-50/70 dark:bg-[#0f0f1b]">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.role === 'user' ? 'items-end' : 'items-start'
+                    } space-y-2`}
+                  >
+                    <div
+                      className={`max-w-[88%] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed shadow-2xs whitespace-pre-wrap ${
+                        msg.role === 'user'
+                          ? 'text-white rounded-2xl rounded-tr-sm font-semibold'
+                          : 'bg-white dark:bg-[#16162a] text-gray-800 dark:text-gray-100 border border-gray-200/80 dark:border-gray-800 rounded-2xl rounded-tl-sm font-medium'
+                      }`}
+                      style={msg.role === 'user' ? { backgroundColor: accent } : undefined}
+                    >
+                      {msg.content}
+                    </div>
+
+                    {/* Real In-Stock Product Cards */}
+                    {msg.products && msg.products.length > 0 && (
+                      <div className="w-full space-y-2">
+                        {msg.products.map((prod) => {
+                          const activeVarId =
+                            selectedVariants[prod.id] ||
+                            prod.recommended_variant_id ||
+                            prod.variants[0]?.id ||
+                            '';
+                          const activeVar = prod.variants.find((v) => v.id === activeVarId) || prod.variants[0];
+                          const displayPrice = activeVar?.price ?? prod.price;
+                          const displayImg = activeVar?.image_url || prod.image_url;
+                          const hasBothAxes = prod.colors.length > 1 && prod.sizes.length > 0;
+                          const activeColor = activeVar?.color || prod.colors[0] || null;
+                          const sizesForActiveColor = hasBothAxes
+                            ? prod.variants.filter((v) => v.color === activeColor)
+                            : prod.variants;
+
+                          return (
+                            <div
+                              key={prod.id}
+                              className="bg-white dark:bg-[#16162a] border border-gray-200/90 dark:border-gray-800 rounded-xl p-2.5 shadow-2xs space-y-2"
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <Link
+                                  href={`/product/${prod.slug}`}
+                                  onClick={() => setOpen(false)}
+                                  className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 border border-gray-200/60"
+                                >
+                                  {displayImg ? (
+                                    <Image
+                                      src={getPresetImageUrl(displayImg, 'card')}
+                                      alt={prod.name}
+                                      fill
+                                      unoptimized
+                                      sizes="64px"
+                                      className="object-cover"
+                                    />
+                                  ) : null}
+                                </Link>
+                                <div className="flex-1 min-w-0">
+                                  <Link
+                                    href={`/product/${prod.slug}`}
+                                    onClick={() => setOpen(false)}
+                                    className="text-xs font-bold text-gray-900 dark:text-white line-clamp-2 hover:underline"
+                                  >
+                                    {prod.name}
+                                  </Link>
+                                  <div className="flex items-baseline gap-1.5 mt-0.5">
+                                    <span className="text-xs font-black" style={{ color: accent }}>
+                                      {currency} {displayPrice.toLocaleString()}
+                                    </span>
+                                    {prod.compare_at_price && prod.compare_at_price > displayPrice && (
+                                      <span className="text-[10px] text-gray-400 line-through">
+                                        {currency} {prod.compare_at_price.toLocaleString()}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Multi-Variation Selector: Separate Color + Size rows when product has both axes! */}
+                              {hasBothAxes ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="text-[9.5px] font-extrabold uppercase text-gray-400 mr-0.5">
+                                      Color:
+                                    </span>
+                                    {prod.colors.map((col) => {
+                                      const isColSel = activeColor === col;
+                                      return (
+                                        <button
+                                          key={col}
+                                          type="button"
+                                          onClick={() => {
+                                            const match =
+                                              prod.variants.find(
+                                                (v) => v.color === col && v.size === activeVar?.size
+                                              ) || prod.variants.find((v) => v.color === col);
+                                            if (match) {
+                                              setSelectedVariants((prev) => ({ ...prev, [prod.id]: match.id }));
+                                            }
+                                          }}
+                                          style={
+                                            isColSel
+                                              ? { backgroundColor: accent, color: '#fff', borderColor: accent }
+                                              : undefined
+                                          }
+                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                                            isColSel
+                                              ? ''
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          }`}
+                                        >
+                                          {col}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="text-[9.5px] font-extrabold uppercase text-gray-400 mr-0.5">
+                                      Size:
+                                    </span>
+                                    {sizesForActiveColor.map((v) => {
+                                      const isSel = activeVar?.id === v.id;
+                                      return (
+                                        <button
+                                          key={v.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
+                                          }
+                                          style={
+                                            isSel
+                                              ? { backgroundColor: accent, color: '#fff', borderColor: accent }
+                                              : undefined
+                                          }
+                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                                            isSel
+                                              ? ''
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          }`}
+                                        >
+                                          {v.size || 'Standard'}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ) : prod.variants.length > 0 ? (
+                                <div className="space-y-1">
+                                  {prod.colors.length === 1 && prod.sizes.length > 0 && (
+                                    <div className="text-[10px] font-semibold text-gray-500 dark:text-gray-400">
+                                      Color: <span className="text-gray-800 dark:text-gray-200 font-bold">{prod.colors[0]}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex flex-wrap gap-1">
+                                    {prod.variants.map((v) => {
+                                      const label =
+                                        prod.colors.length === 1 && v.size
+                                          ? v.size
+                                          : [v.size, v.color].filter(Boolean).join(' / ') || 'Standard';
+                                      const isSel = activeVar?.id === v.id;
+                                      return (
+                                        <button
+                                          key={v.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
+                                          }
+                                          style={
+                                            isSel
+                                              ? { backgroundColor: accent, color: '#fff', borderColor: accent }
+                                              : undefined
+                                          }
+                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                                            isSel
+                                              ? ''
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              <div className="flex items-center gap-1.5 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddProductToCart(prod)}
+                                  style={{ backgroundColor: accent }}
+                                  className={`flex-1 min-w-0 py-1.5 px-2.5 text-white text-[11px] font-extrabold shadow-xs cursor-pointer ${btnRadius}`}
+                                >
+                                  Add to Cart
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    sendMessage(`Size chart for ${prod.name}`, {
+                                      sizeChartProductId: prod.id,
+                                    })
+                                  }
+                                  className={`shrink-0 whitespace-nowrap py-1.5 px-2.5 text-[10.5px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-white/5 cursor-pointer ${btnRadius}`}
+                                >
+                                  Size Chart
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Size Chart Table / Image */}
+                    {msg.sizeChart && (
+                      <div className="w-full bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-xl p-3 space-y-2 text-xs">
+                        <div className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5">
+                          <Ruler className="w-3.5 h-3.5" style={{ color: accent }} />
+                          <span>
+                            {msg.sizeChart.name} ({msg.sizeChart.unit})
+                          </span>
+                        </div>
+                        {msg.sizeChart.image_url && (
+                          <img
+                            src={msg.sizeChart.image_url}
+                            alt={msg.sizeChart.name}
+                            className="w-full rounded-lg border border-gray-100"
+                          />
+                        )}
+                        {msg.sizeChart.rows.length > 0 && (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-[10.5px] border-collapse">
+                              <thead>
+                                <tr className="border-b border-gray-200 dark:border-gray-700">
+                                  {Object.keys(msg.sizeChart.rows[0]).map((col) => (
+                                    <th key={col} className="text-left py-1 pr-2 font-extrabold text-gray-600">
+                                      {col}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {msg.sizeChart.rows.map((row, ri) => (
+                                  <tr key={ri} className="border-b border-gray-100 dark:border-gray-800">
+                                    {Object.values(row).map((val, ci) => (
+                                      <td key={ci} className="py-1 pr-2 text-gray-700 dark:text-gray-300">
+                                        {val}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Verified Order Status Card */}
+                    {msg.trackedOrder && (
+                      <div className="w-full bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-xs space-y-1">
+                        <div className="font-extrabold text-emerald-900 dark:text-emerald-200">
+                          Order #{msg.trackedOrder.order_number} · {msg.trackedOrder.status.toUpperCase()}
+                        </div>
+                        <div className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                          Total: {currency} {msg.trackedOrder.total_amount.toLocaleString()}
+                          {msg.trackedOrder.tracking_number
+                            ? ` · Tracking: ${msg.trackedOrder.tracking_number}`
+                            : ''}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* WhatsApp Handoff Card */}
+                    {msg.whatsappHandoff && (
+                      <a
+                        href={msg.whatsappHandoff}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          if (sessionId) {
+                            fetch('/api/assistant/feedback', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ type: 'handoff', sessionId }),
+                            }).catch(() => {});
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold shadow-xs"
+                      >
+                        <WhatsAppIcon className="w-4 h-4 fill-current" />
+                        <span>Chat on WhatsApp</span>
+                      </a>
+                    )}
+
+                    {/* Quick Reply Chips (Button-only shopping — horizontal scroll strip when > 5 options!) */}
+                    {msg.role === 'assistant' &&
+                      msg.quickReplies &&
+                      msg.quickReplies.length > 0 &&
+                      msg.id === messages[messages.length - 1]?.id &&
+                      !loading && (
+                        msg.quickReplies.length > 5 ? (
+                          <div className="w-full flex items-center gap-1 pt-0.5">
+                            <button
+                              type="button"
+                              aria-label="Scroll left"
+                              onClick={(e) => {
+                                const scroller = e.currentTarget.nextElementSibling as HTMLElement | null;
+                                scroller?.scrollBy({ left: -160, behavior: 'smooth' });
+                              }}
+                              className="shrink-0 w-6 h-7 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] flex items-center justify-center text-gray-500 hover:text-gray-900 cursor-pointer"
+                            >
+                              ‹
+                            </button>
+                            <div
+                              className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+                              style={{ WebkitOverflowScrolling: 'touch' }}
+                            >
+                              {msg.quickReplies.map((chip, ci) => (
+                                <button
+                                  key={ci}
+                                  type="button"
+                                  onClick={() => sendMessage(chip)}
+                                  style={{ borderColor: `${accent}55`, color: accent }}
+                                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-[11px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
+                                >
+                                  {chip}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Scroll right"
+                              onClick={(e) => {
+                                const scroller = e.currentTarget.previousElementSibling as HTMLElement | null;
+                                scroller?.scrollBy({ left: 160, behavior: 'smooth' });
+                              }}
+                              className="shrink-0 w-6 h-7 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] flex items-center justify-center text-gray-500 hover:text-gray-900 cursor-pointer"
+                            >
+                              ›
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {msg.quickReplies.map((chip, ci) => (
+                              <button
+                                key={ci}
+                                type="button"
+                                onClick={() => sendMessage(chip)}
+                                style={{ borderColor: `${accent}55`, color: accent }}
+                                className={`px-3 py-1.5 text-[11px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
+                              >
+                                {chip}
+                              </button>
+                            ))}
+                          </div>
+                        )
+                      )}
+
+                    {/* Thumbs Up / Down Feedback */}
+                    {msg.role === 'assistant' && msg.serverMessageId && (
+                      <div className="flex items-center gap-1.5 pl-1">
+                        <button
+                          type="button"
+                          onClick={() => handleFeedback(msg, 'up')}
+                          aria-label="Helpful"
+                          className={`p-1 rounded cursor-pointer ${
+                            msg.feedback === 'up' ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'
+                          }`}
+                        >
+                          <ThumbsUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFeedback(msg, 'down')}
+                          aria-label="Not helpful"
+                          className={`p-1 rounded cursor-pointer ${
+                            msg.feedback === 'down' ? 'text-red-500' : 'text-gray-400 hover:text-gray-600'
+                          }`}
+                        >
+                          <ThumbsDown className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {loading && (
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 text-xs text-gray-500">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: accent }} />
+                      <span>Searching live stock...</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      className="text-[11px] font-bold text-gray-400 hover:text-red-500 cursor-pointer"
+                    >
+                      Stop
+                    </button>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+
+            {/* Input Footer (stays pinned above mobile keyboard — localized with Language Switch!) */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage(input);
+              }}
+              className="p-2.5 bg-white dark:bg-[#16162a] border-t border-gray-200 dark:border-gray-800 space-y-2 shrink-0"
+            >
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+                <button
+                  type="button"
+                  onClick={() => sendMessage(lang === 'urdu' ? 'سائز چارٹ دکھائیں' : 'Size chart')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                >
+                  <Ruler className="w-3 h-3" />
+                  <span>{lang === 'urdu' ? 'سائز چارٹ' : lang === 'en' ? 'Size Chart' : 'Size chart'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendMessage(lang === 'urdu' ? 'میرا آرڈر ٹریک کریں' : 'Track order')}
+                  className="px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                >
+                  {lang === 'urdu' ? 'آرڈر ٹریک' : lang === 'en' ? 'Track Order' : 'Track order'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendMessage(lang === 'urdu' ? 'انسان سے بات کرنی ہے' : lang === 'en' ? 'Talk to human' : 'Insaan se baat')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer"
+                >
+                  <MessageCircle className="w-3 h-3" />
+                  <span>{lang === 'urdu' ? 'انسان سے بات' : lang === 'en' ? 'Talk to Human' : 'Insaan se baat'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  dir={lang === 'urdu' ? 'rtl' : 'ltr'}
+                  placeholder={
+                    lang === 'urdu'
+                      ? 'پروڈکٹس، سائز، رنگ یا آرڈر کے بارے میں پوچھیں...'
+                      : lang === 'en'
+                      ? 'Ask about products, colors, sizes, or orders...'
+                      : 'Products, colors, sizes ya order ke baray mein poochein...'
+                  }
+                  className="flex-1 h-10 px-3.5 rounded-xl bg-gray-100 dark:bg-[#0f0f1b] border border-transparent focus:border-gray-300 dark:focus:border-gray-700 text-xs sm:text-sm text-gray-900 dark:text-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !input.trim()}
+                  style={{ backgroundColor: accent }}
+                  aria-label="Send message"
+                  className={`h-10 w-10 flex items-center justify-center text-white shrink-0 disabled:opacity-50 cursor-pointer ${btnRadius}`}
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

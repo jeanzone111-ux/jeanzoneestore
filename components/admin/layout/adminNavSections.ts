@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Sparkles,
   ShoppingBag,
   Package,
   FolderOpen,
@@ -331,6 +332,12 @@ export const SETTINGS_TAB_SHORTCUTS: NavItem[] = [
     href: '/admin/settings?tab=ai_settings',
     icon: Zap,
     keywords: ['gemini api key', 'openrouter', 'groq', 'ai models'],
+  },
+  {
+    label: 'Settings: AI Assistant',
+    href: '/admin/settings?tab=ai_assistant',
+    icon: Sparkles,
+    keywords: ['ai assistant', 'salesman', 'chatbot', 'chat', 'training'],
   },
   {
     label: 'Settings: Email & SMTP',

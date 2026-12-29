@@ -437,6 +437,7 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
     if (settings.postex_whatsapp_note !== undefined) updatePayload.postex_whatsapp_note = settings.postex_whatsapp_note;
     if (settings.postex_auto_download_label !== undefined) updatePayload.postex_auto_download_label = settings.postex_auto_download_label;
     if (settings.google_review_config !== undefined) updatePayload.google_review_config = settings.google_review_config;
+    if (settings.assistant_config !== undefined) updatePayload.assistant_config = settings.assistant_config;
 
     const { data, error } = await updateStoreSettingsWithSchemaFallback(updatePayload);
 

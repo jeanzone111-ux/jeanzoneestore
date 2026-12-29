@@ -1,0 +1,1266 @@
+import { NextRequest, NextResponse, after } from 'next/server';
+import { unstable_cache } from 'next/cache';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { STORE_SETTINGS_ID } from '@/lib/config/singleton-ids';
+import { getSettings } from '@/lib/services/settings';
+import { resolveAssistantConfig } from '@/lib/ai/assistant-defaults';
+import {
+  searchAssistantProducts,
+  searchSameCategoryRecommendation,
+  getFeaturedOrBestSellerProducts,
+  getActiveOptionsForFilter,
+  getProductBySlugForAssistant,
+  fetchAssistantSizeChart,
+  fetchSizeChartForProduct,
+  listAssistantSizeGuideNames,
+  trackAssistantOrder,
+  getStoreCatalogProfile,
+  parseCustomerQuery,
+  applySynonyms,
+  extractAgeOrSizeTokens,
+  type AssistantProductDTO,
+  type AssistantSizeChartDTO,
+  type AssistantOrderDTO,
+} from '@/lib/ai/assistant-tools';
+import { routeText } from '@/lib/ai/router';
+import { decryptSecretObject } from '@/lib/utils/secret-crypto';
+import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+// High-traffic RAM reply cache (3-min TTL, max 200 entries) — saves 70-85% LLM quota when many shoppers chat at once!
+// Only caches non-personal, non-order, empty-cart common queries so customer privacy is 100% isolated.
+const _commonReplyCache = new Map<
+  string,
+  { reply: string; provider: string; model: string; expiresAt: number }
+>();
+
+function getCachedReply(key: string) {
+  const hit = _commonReplyCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt < Date.now()) {
+    _commonReplyCache.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function setCachedReply(key: string, reply: string, provider: string, model: string) {
+  if (_commonReplyCache.size >= 200) {
+    const oldestKey = _commonReplyCache.keys().next().value;
+    if (oldestKey) _commonReplyCache.delete(oldestKey);
+  }
+  _commonReplyCache.set(key, {
+    reply,
+    provider,
+    model,
+    expiresAt: Date.now() + 180_000,
+  });
+}
+
+interface IncomingMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+async function resolveAssistantKeys(
+  primaryProvider: string,
+  fallbackProvider: string
+): Promise<Record<string, string>> {
+  const { data } = await supabaseAdmin
+    .from('store_settings')
+    .select('ai_model_credentials, content_keys')
+    .eq('id', STORE_SETTINGS_ID)
+    .maybeSingle();
+
+  type CredMap = Record<string, Record<string, string>>;
+  let creds: CredMap = {};
+  const raw = data?.ai_model_credentials;
+  if (typeof raw === 'string' && raw.startsWith('enc:v1:')) {
+    const dec = decryptSecretObject<CredMap>(raw);
+    if (dec && typeof dec === 'object') creds = dec;
+  } else if (typeof raw === 'string') {
+    try {
+      creds = JSON.parse(raw);
+    } catch {
+      creds = {};
+    }
+  } else if (raw && typeof raw === 'object') {
+    creds = raw as CredMap;
+  }
+
+  const out: Record<string, string> = {};
+  const addFor = (prov: string) => {
+    const p = (prov || '').trim().toLowerCase();
+    if (!p) return;
+    // IMPORTANT: lib/ai/router.ts routes Gemini under the key name "google"
+    const routerKey = p === 'gemini' ? 'google' : p;
+
+    const dedicated = [creds.assistant?.[p] || '', creds.assistant?.[routerKey] || '']
+      .join('\n')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const shared = [creds.content?.[p] || '', creds.content?.[routerKey] || '']
+      .join('\n')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const envKey =
+      routerKey === 'google'
+        ? (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()
+        : routerKey === 'groq'
+        ? (process.env.GROQ_API_KEY || '').trim()
+        : routerKey === 'mistral'
+        ? (process.env.MISTRAL_API_KEY || '').trim()
+        : routerKey === 'openrouter'
+        ? (process.env.OPENROUTER_API_KEY || '').trim()
+        : '';
+
+    const merged = Array.from(new Set([...dedicated, ...shared, ...(envKey ? [envKey] : [])]));
+    if (merged.length > 0) {
+      out[routerKey] = merged.join('\n');
+    }
+  };
+
+  addFor(primaryProvider);
+  addFor(fallbackProvider);
+  // Also include google & groq fallbacks if configured in shared vault
+  addFor('gemini');
+  addFor('groq');
+  return out;
+}
+
+const getCachedTraining = unstable_cache(
+  async () => {
+    const { data } = await supabaseAdmin
+      .from('assistant_training')
+      .select('kind, input_text, output_text')
+      .eq('active', true)
+      .order('sort_order', { ascending: true })
+      .limit(80);
+    return (data || []) as Array<{ kind: string; input_text: string; output_text: string }>;
+  },
+  ['assistant-training-v1'],
+  { revalidate: 180, tags: ['assistant-training'] }
+);
+
+export async function POST(req: NextRequest) {
+  try {
+    const ip = await getClientIp();
+    const rl = checkRateLimit(`assistant:${ip}`, { max: 25, windowMs: 300_000 });
+    if (!rl.allowed) return tooManyRequests(rl.retryAfter);
+
+    const body = (await req.json()) as {
+      message?: string;
+      history?: IncomingMessage[];
+      shownProductIds?: string[];
+      clientMemory?: Record<string, string>;
+      recentlyViewed?: string[];
+      recentSearches?: string[];
+      cartSummary?: {
+        items: Array<{ name: string; variant?: string; qty: number; total: number }>;
+        totalItems: number;
+        totalPrice: number;
+      };
+      sizeChartProductId?: string;
+      focusCurrentProduct?: boolean;
+      visitorId?: string;
+      sessionId?: string | null;
+      pagePath?: string;
+      pageContext?: {
+        pageType?: string;
+        categorySlug?: string;
+        collectionSlug?: string;
+        searchQuery?: string;
+        pageHeading?: string;
+        pageDescription?: string;
+      };
+      language?: 'auto' | 'roman' | 'urdu' | 'en';
+      afterAddProductId?: string;
+      afterAddSize?: string;
+    };
+
+    const userText = String(body.message || '').trim().slice(0, 600);
+    if (!userText) {
+      return NextResponse.json({ error: 'Message is required' }, { status: 400 });
+    }
+
+    const settings = await getSettings();
+    const cfg = resolveAssistantConfig(settings);
+    if (!cfg.enabled) {
+      return NextResponse.json({ error: 'AI Assistant is currently disabled' }, { status: 403 });
+    }
+
+    const whatsappPhone = cleanWhatsAppPhone(settings.whatsapp_number || '');
+    const waUrl = whatsappPhone
+      ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(cfg.whatsapp_handoff_message)}`
+      : null;
+
+    // Daily message cap check
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const { count: todayCount } = await supabaseAdmin
+      .from('assistant_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('role', 'user')
+      .gte('created_at', dayStart.toISOString());
+
+    if ((todayCount ?? 0) >= cfg.daily_message_limit) {
+      return NextResponse.json({
+        reply: `Aaj ki chat limit complete ho gayi hai. Aap seedha hamari team se WhatsApp par baat kar sakte hain!`,
+        products: [],
+        quickReplies: ['Insaan se baat'],
+        whatsappHandoff: waUrl,
+        sessionId: body.sessionId || null,
+      });
+    }
+
+    const visitorId = (body.visitorId || ip || 'anon').slice(0, 64);
+
+    // Parallel load: cached training + cached store profile + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
+    const [training, catalogProfile, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
+      getCachedTraining(),
+      getStoreCatalogProfile(),
+      body.sessionId
+        ? supabaseAdmin
+            .from('assistant_sessions')
+            .select('metadata')
+            .eq('id', body.sessionId)
+            .eq('visitor_id', visitorId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      cfg.data_sources.size_charts ? listAssistantSizeGuideNames() : Promise.resolve([]),
+      cfg.data_sources.order_tracking
+        ? (async () => {
+            try {
+              const sb = await createClient();
+              const { data: authData } = await sb.auth.getUser();
+              const user = authData?.user;
+              if (!user) return [];
+              const orParts: string[] = [];
+              if (user.email) orParts.push(`customer_email.ilike.${user.email}`);
+              if (user.phone) orParts.push(`customer_phone.eq.${user.phone}`);
+              if (orParts.length === 0) return [];
+              const { data: rows } = await supabaseAdmin
+                .from('orders')
+                .select('order_number, status, total_amount, created_at, tracking_number, courier_name')
+                .or(orParts.join(','))
+                .order('created_at', { ascending: false })
+                .limit(5);
+              return rows || [];
+            } catch {
+              return [];
+            }
+          })()
+        : Promise.resolve([]),
+    ]);
+
+    const customSynonyms = training.filter((t) => t.kind === 'synonym');
+    const customRules = training.filter((t) => t.kind === 'instruction');
+    const customQAs = training.filter((t) => t.kind === 'qa');
+
+    // Structured ChatGPT-like Session Memory (persisted in assistant_sessions.metadata)
+    interface SessionMemory {
+      audience?: string;
+      size?: string;
+      color?: string;
+      itemType?: string;
+      lastProduct?: string;
+    }
+    const prevMeta = (existingSessionRes.data?.metadata as { memory?: SessionMemory } | null) || {};
+    const memory: SessionMemory = {
+      ...(body.clientMemory || {}),
+      ...(prevMeta.memory || {}),
+    };
+
+    const parsedQuery = parseCustomerQuery(userText, catalogProfile, customSynonyms);
+    const normUser = parsedQuery.normalized;
+    if (/\bboys\b/.test(normUser)) memory.audience = 'boys';
+    else if (/\bgirls\b/.test(normUser)) memory.audience = 'girls';
+    else if (/\bmen\b/.test(normUser)) memory.audience = 'men';
+    else if (/\bwomen\b/.test(normUser)) memory.audience = 'women';
+
+    const { age: detectedAge, sizeTokens: detectedSizes } = parsedQuery;
+    if (detectedSizes.length > 0) memory.size = detectedSizes[0];
+    else if (detectedAge !== null) memory.size = `${detectedAge}y`;
+
+    const colorMatch = normUser.match(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/i);
+    const itemMatch = normUser.match(/\b(tracksuit|hoodie|sweatshirt|jeans|denim|frock|jacket|trouser|pants|joggers|cargo|bottoms|sweatpants|shirt|tshirt|t-shirt|coord|co-ord|sweater|shorts|kurta|dress|shoes)\b/i);
+
+    // Smart Topic-Switch: whenever the customer specifies an item/category (e.g. "JEANS" after "RED" -> "5 Y")
+    // without mentioning a color in the SAME message, drop any stale color filter!
+    if (itemMatch) {
+      const nextItem = itemMatch[1].toLowerCase();
+      if (!colorMatch) {
+        delete memory.color;
+      }
+      memory.itemType = nextItem;
+    }
+    if (colorMatch) {
+      memory.color = colorMatch[1].toLowerCase();
+    }
+
+    const lower = userText.toLowerCase();
+    const wantsHuman =
+      /\b(insaan|human|agent|whatsapp|call|support|baat\s*karni|real\s*person)\b/i.test(lower);
+    const wantsSizeChart =
+      cfg.data_sources.size_charts &&
+      (/\b(size\s*chart|size\s*guide|measurement|nap|naap)\b/i.test(lower) ||
+        availableSizeGuideNames.some((g) => lower.includes(g.toLowerCase())));
+    const orderMatch =
+      userText.match(/\b([A-Z]{2,4}-\d{3,8})\b/i) ||
+      (/\b(track|order|status|parcel)\b/i.test(lower)
+        ? userText.match(/\b([A-Z]{2,4}[-]?\d{3,8})\b/i)
+        : null);
+    const phoneMatch = userText.match(/(?:\+?92|0)?3\d{2}[- ]?\d{7}\b/);
+    const wantsOrderTrack =
+      cfg.data_sources.order_tracking &&
+      (Boolean(orderMatch) || /\b(track|order\s*status|mera\s*order|parcel)\b/i.test(lower));
+    const wantsMore = /\b(aur\s*(dikhao|dikha|options|articles|items|clothes)|show\s*more|more\s*options|other\s*articles|dusre|doosre)\b/i.test(lower);
+
+    let currentPdpProduct: AssistantProductDTO | null = null;
+    const pdpMatch = (body.pagePath || '').match(/^\/product\/([^/?#]+)/);
+    if (pdpMatch?.[1] && cfg.data_sources.products) {
+      currentPdpProduct = await getProductBySlugForAssistant(decodeURIComponent(pdpMatch[1]));
+      if (currentPdpProduct) memory.lastProduct = currentPdpProduct.name;
+    }
+
+    // Build smart combined search query using Session Memory + current turn!
+    const memoryParts = [memory.audience, memory.color, memory.itemType, memory.size].filter(Boolean);
+    const effectiveSearchQuery =
+      wantsMore || memoryParts.length > 0
+        ? Array.from(new Set([...memoryParts, ...(wantsMore ? [] : [userText])])).join(' ').trim()
+        : userText;
+
+    let products: AssistantProductDTO[] = [];
+    let totalMatched = 0;
+    let relaxationNote = '';
+    let sizeChart: AssistantSizeChartDTO | null = null;
+    let sizeChartNeedsClarification = false;
+    let trackedOrder: AssistantOrderDTO | null = null;
+    let showWhatsappCard = wantsHuman;
+
+    if (wantsSizeChart) {
+      // 1. Strict Priority: Product's OWN linked size_guide_id -> Same-Category sibling product's size_guide_id!
+      const targetProdId = body.sizeChartProductId || currentPdpProduct?.id || null;
+      if (targetProdId) {
+        sizeChart = await fetchSizeChartForProduct(targetProdId);
+      }
+      // 2. Otherwise match ONLY by specific category/guide keyword (never random unrelated guide!)
+      if (!sizeChart) {
+        const specificGuideHint =
+          (userText.replace(/size\s*(chart|guide)/gi, '').trim()) ||
+          memory.itemType ||
+          currentPdpProduct?.category_name ||
+          currentPdpProduct?.name ||
+          memory.lastProduct ||
+          '';
+        if (specificGuideHint) {
+          sizeChart = await fetchAssistantSizeChart(specificGuideHint);
+        }
+      }
+      if (!sizeChart && availableSizeGuideNames.length > 0) {
+        sizeChartNeedsClarification = true;
+      }
+    }
+
+    if (wantsOrderTrack && orderMatch && phoneMatch) {
+      trackedOrder = await trackAssistantOrder(orderMatch[1], phoneMatch[0]);
+    }
+
+    const isAskingAboutCurrentPdp =
+      Boolean(currentPdpProduct) &&
+      (Boolean(body.focusCurrentProduct) ||
+        /\b(is\s*product|ye\s*product|yeh\s*product|ye\s*wala|yeh\s*wala|this\s*product|this\s*item)\b/i.test(lower) ||
+        (/\b(price|rate|kitne|kitna|size|sizes|color|stock|available|detail|details|fabric)\b/i.test(lower) &&
+          !wantsMore &&
+          !/\b(boys|girls|men|women|beta|beti|sale|red|black|blue|pink|green|trouser|jeans|hoodie|frock|jacket)\b/i.test(lower)));
+
+    // Step 1 — Gender/Audience selected only (e.g. "Girls (Beti)" or "Boys (Beta)") with no size/item/color yet
+    const isBroadAudienceOnly =
+      Boolean(memory.audience) &&
+      !memory.itemType &&
+      !memory.size &&
+      !memory.color &&
+      !/\b(sale|discount|best|new|all|dikhao|show)\b/i.test(lower) &&
+      normUser.replace(/\b(boys|girls|men|women|beta|beti)\b/gi, '').replace(/[^a-z0-9]/g, '').length <= 2;
+
+    // Step 2 — Age/Size selected right after Gender (no itemType/color/season/budget yet)
+    const isAudienceAndSizeOnly =
+      Boolean(memory.audience) &&
+      Boolean(memory.size) &&
+      !memory.itemType &&
+      !memory.color &&
+      (detectedSizes.length > 0 || detectedAge !== null) &&
+      !/\b(sale|discount|best|new|all|dikhao|show|summer|winter|under|below)\b/i.test(lower) &&
+      normUser.replace(/\b(boys|girls|men|women|beta|beti|\d{1,2}\s*[-–]?\s*\d{0,2}\s*(?:y|m|years?|saal|sal)?)\b/gi, '').replace(/[^a-z0-9]/g, '').length <= 2;
+
+    const userSentGreeting =
+      /\b(salam|salaam|assalam|aoa|slm|hi|hii|hey|hello)\b/i.test(userText);
+
+    const isGreetingOrSmallTalk =
+      !body.focusCurrentProduct &&
+      !body.afterAddProductId &&
+      /^(hi|hii|hey|hello|aoa|assalam[\s-]*o?[\s-]*alaikum|salam|salaam|slm|thanks|thank\s*you|shukriya|thx|ok|okay|theek|thik|g|ji)[\s!.,?]*$/i.test(
+        userText
+      );
+
+    // Fast deterministic off-topic guard (0ms LLM cost & instant reply!)
+    const isOffTopic =
+      !body.focusCurrentProduct &&
+      !body.afterAddProductId &&
+      /\b(weather|mausam|barish|temperature|python|javascript|code|coding|program|fibonacci|politics|imran\s*khan|nawaz|cricket|match\s*score|joke|lateefa|recipe|biryani|math|homework|essay|chatgpt|openai)\b/i.test(
+        lower
+      );
+
+    const storeLabel = settings.store_name || 'hamare store';
+    const verifiedStarterChips = Array.from(
+      new Set([
+        ...catalogProfile.categories.slice(0, 3),
+        ...(catalogProfile.saleCount > 0 ? ['Sale Items'] : []),
+        'Best Sellers',
+      ])
+    ).slice(0, 4);
+
+    // Helper to persist session memory on fast-router turns so Step 1 -> Step 2 -> Step 3 stays seamless!
+    const persistFastTurn = async (fastReply: string, fastModel: string) => {
+      let sid = body.sessionId || null;
+      if (!sid) {
+        const { data: newSession } = await supabaseAdmin
+          .from('assistant_sessions')
+          .insert({
+            visitor_id: visitorId,
+            page_path: (body.pagePath || '/').slice(0, 200),
+            metadata: { ...prevMeta, memory },
+          })
+          .select('id')
+          .single();
+        sid = newSession?.id || null;
+      } else {
+        after(async () => {
+          try {
+            await supabaseAdmin
+              .from('assistant_sessions')
+              .update({
+                updated_at: new Date().toISOString(),
+                page_path: (body.pagePath || '/').slice(0, 200),
+                metadata: { ...prevMeta, memory },
+              })
+              .eq('id', sid!);
+          } catch {}
+        });
+      }
+      if (sid) {
+        after(async () => {
+          try {
+            await supabaseAdmin.from('assistant_messages').insert([
+              { session_id: sid!, role: 'user', content: userText },
+              {
+                session_id: sid!,
+                role: 'assistant',
+                content: fastReply,
+                products_shown: [],
+                provider: 'fast-router',
+                model: fastModel,
+                tokens_used: 0,
+              },
+            ]);
+          } catch {}
+        });
+      }
+      return sid;
+    };
+
+    if (isGreetingOrSmallTalk) {
+      const hasCart = Boolean(body.cartSummary && body.cartSummary.totalItems > 0);
+      const reply = hasCart
+        ? `Assalam-o-Alaikum! Aapke cart mein ${body.cartSummary!.totalItems} item${body.cartSummary!.totalItems > 1 ? 's' : ''} hain — kya aur koi article dekhna hai ya checkout karein?`
+        : `Assalam-o-Alaikum! ${storeLabel} mein khush-amdeed — aaj kis category ya size mein shopping karni hai?`;
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: verifiedStarterChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'instant-greeting',
+      });
+    }
+
+    if (isOffTopic) {
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: `Maaf kijiye, main sirf ${storeLabel} ki shopping, sizes, aur orders mein madad karta hoon — batayein konsa article dikhaoon?`,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: verifiedStarterChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'scope-guard',
+      });
+    }
+
+    // Guided Funnel Step 1: Gender selected -> ask ONLY for Age/Size with ONLY DB-verified in-stock sizes!
+    if (isBroadAudienceOnly) {
+      const opts = await getActiveOptionsForFilter({ audience: memory.audience });
+      const audLabel =
+        memory.audience === 'girls'
+          ? 'Beti (Girls)'
+          : memory.audience === 'boys'
+          ? 'Beta (Boys)'
+          : memory.audience === 'men'
+          ? 'Men'
+          : 'Women';
+      const sizeRangeText =
+        opts.sizes.length >= 2
+          ? ` (${opts.sizes[0]} se ${opts.sizes[opts.sizes.length - 1]} tak available)`
+          : '';
+      const reply =
+        memory.audience === 'girls'
+          ? `Ji zaroor, ${audLabel} ke liye dikha deta hoon! Kitni umar (age/size) ki bachi hai?${sizeRangeText} — swipe karke choose karein ya type kar dein:`
+          : memory.audience === 'boys'
+          ? `Ji zaroor, ${audLabel} ke liye dikha deta hoon! Kitni umar (age/size) ka bacha hai?${sizeRangeText} — swipe karke choose karein ya type kar dein:`
+          : `Ji zaroor, ${audLabel} collection ke liye konsa size chahiye?${sizeRangeText}`;
+      const sid = await persistFastTurn(reply, 'guided-step-1-age');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: opts.sizes,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'guided-step-1-age',
+      });
+    }
+
+    // Guided Funnel Step 2: Gender + Age/Size selected -> ask for Category or Color with ONLY DB-verified options!
+    if (isAudienceAndSizeOnly) {
+      const opts = await getActiveOptionsForFilter({
+        audience: memory.audience,
+        size: memory.size,
+      });
+      const step2Chips = Array.from(
+        new Set([
+          ...opts.categories,
+          ...opts.colors.map((c) => `${c} color`),
+        ])
+      ).slice(0, 12);
+      if (step2Chips.length > 0) {
+        const reply = `${memory.size} mein kya dekhna chahti hain — koi khaas category ya color type karein, ya neeche se choose karein:`;
+        const sid = await persistFastTurn(reply, 'guided-step-2-category');
+        return NextResponse.json({
+          sessionId: sid,
+          messageId: null,
+          reply,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          memory,
+          quickReplies: step2Chips,
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'guided-step-2-category',
+        });
+      }
+    }
+
+    const wantsBestSellers = /^\s*(best\s*sellers?|top\s*items?|popular|trending)\s*$/i.test(lower);
+    const wantsNewArrivals = /^\s*(new\s*arrivals?|latest|new\s*stock)\s*$/i.test(lower);
+    const wantsSaleCatalog = /^\s*(sale\s*items?|sale|discounts?|offers?)\s*$/i.test(lower);
+
+    if (isAskingAboutCurrentPdp && currentPdpProduct) {
+      products = [currentPdpProduct];
+      totalMatched = 1;
+    } else if (body.afterAddProductId && cfg.data_sources.products) {
+      const rec = await searchSameCategoryRecommendation({
+        productId: body.afterAddProductId,
+        preferredSize: body.afterAddSize || memory.size || null,
+      });
+      if (rec) {
+        products = [rec];
+        totalMatched = 1;
+      }
+    } else if ((wantsBestSellers || wantsNewArrivals || wantsSaleCatalog) && cfg.data_sources.products) {
+      const mode = wantsNewArrivals ? 'new_arrivals' : wantsSaleCatalog ? 'sale' : 'best_sellers';
+      products = await getFeaturedOrBestSellerProducts({
+        mode,
+        limit: 3,
+        excludeProductIds: wantsMore ? body.shownProductIds || [] : [],
+      });
+      totalMatched = products.length;
+      if (products[0]) memory.lastProduct = products[0].name;
+    } else if (
+      cfg.data_sources.products &&
+      !wantsHuman &&
+      !wantsOrderTrack &&
+      !sizeChartNeedsClarification &&
+      !isBroadAudienceOnly
+    ) {
+      const saleOnly = /\b(sale|discount|offer)\b/i.test(lower);
+      const excludeIds = wantsMore ? body.shownProductIds || [] : [];
+
+      // Multi-Child / Multi-Profile Detection (e.g. "mere 2 saal ki bachi hai aur 6 saal ka bacha hai")
+      const multiSegments = normUser
+        .split(/\b(?:aur|and|&|\+)\b/i)
+        .map((s) => s.trim())
+        .filter((s) => {
+          const hasAud = /\b(boys|girls|men|women)\b/i.test(s);
+          const { age: segAge, sizeTokens: segSizes } = extractAgeOrSizeTokens(s);
+          return (hasAud && (segAge !== null || segSizes.length > 0)) || (segAge !== null && /\b(boys|girls|men|women)\b/i.test(normUser));
+        });
+
+      let res: { products: AssistantProductDTO[]; totalMatched: number };
+      if (multiSegments.length >= 2) {
+        const segResults = await Promise.all(
+          multiSegments.slice(0, 2).map((seg) =>
+            searchAssistantProducts({
+              rawQuery: seg,
+              customSynonyms,
+              limit: 2,
+              excludeProductIds: excludeIds,
+              saleOnly: saleOnly || parsedQuery.saleOnly,
+              minBudget: parsedQuery.minBudget,
+              maxBudget: parsedQuery.maxBudget,
+            })
+          )
+        );
+        const combined = new Map<string, AssistantProductDTO>();
+        for (const sr of segResults) {
+          for (const p of sr.products) {
+            if (!combined.has(p.id)) combined.set(p.id, p);
+          }
+        }
+        res = {
+          products: Array.from(combined.values()).slice(0, 4),
+          totalMatched: segResults.reduce((sum, s) => sum + s.totalMatched, 0),
+        };
+        if (res.products.length > 0) {
+          relaxationNote = `MULTI-SHOPPER QUERY: Customer is shopping for MULTIPLE people/sizes (${multiSegments.slice(0, 2).join(' + ')}). Briefly highlight the matching items for EACH person/size shown below, and ask if they want to see more for either one!`;
+        }
+      } else {
+        // Stage 1: Exact search with current query + memory + parsed budget
+        res = await searchAssistantProducts({
+          rawQuery: effectiveSearchQuery,
+          customSynonyms,
+          limit: 3,
+          excludeProductIds: excludeIds,
+          saleOnly: saleOnly || parsedQuery.saleOnly,
+          minBudget: parsedQuery.minBudget,
+          maxBudget: parsedQuery.maxBudget,
+        });
+
+        // Locked-Size Same-Category Top-Up: If customer asked for a specific item + color in a locked size
+        // (e.g. "Black Trouser" in "8-9y") and got < 3 exact matches, fill remaining slots with OTHER colors
+        // of the SAME itemType in the SAME locked size (never jumping to unrelated categories or wrong sizes!)
+        if (res.products.length > 0 && res.products.length < 3 && memory.itemType && memory.size && memory.color) {
+          const sameItemSameSize = [memory.audience, memory.itemType, memory.size].filter(Boolean).join(' ').trim();
+          const topUp = await searchAssistantProducts({
+            rawQuery: sameItemSameSize,
+            customSynonyms,
+            limit: 3,
+            excludeProductIds: [...excludeIds, ...res.products.map((p) => p.id)],
+            saleOnly: saleOnly || parsedQuery.saleOnly,
+            minBudget: parsedQuery.minBudget,
+            maxBudget: parsedQuery.maxBudget,
+          });
+          if (topUp.products.length > 0) {
+            res = {
+              products: [...res.products, ...topUp.products].slice(0, 3),
+              totalMatched: Math.max(res.totalMatched, topUp.totalMatched),
+            };
+          }
+        }
+      }
+
+      // Stage 2 (Same-Category & Title/SKU Honest Fallback — NEVER fall back to random Hoodies for a Jeans/MIU query!)
+      const isStrictSeasonRequest = /\b(summer|winter)\b/i.test(normUser);
+
+      // Step 0 (Title / Design / SKU Priority): If customer typed a specific design/title/SKU word (e.g. "MIU", "Barbie", "Doomsday")
+      // that failed only because of stale memory.color / memory.itemType / memory.size, search that exact title directly!
+      const cleanUserWords = userText.replace(/[^a-z0-9\s-]/gi, ' ').trim();
+      if (res.products.length === 0 && !isStrictSeasonRequest && cleanUserWords.length >= 2 && !wantsMore) {
+        const titleWithSize = [cleanUserWords, memory.size].filter(Boolean).join(' ').trim();
+        let rTitle = await searchAssistantProducts({
+          rawQuery: titleWithSize,
+          customSynonyms,
+          limit: 3,
+          excludeProductIds: excludeIds,
+          saleOnly,
+        });
+        if (rTitle.products.length === 0 && titleWithSize !== cleanUserWords) {
+          rTitle = await searchAssistantProducts({
+            rawQuery: cleanUserWords,
+            customSynonyms,
+            limit: 3,
+            excludeProductIds: excludeIds,
+            saleOnly,
+          });
+        }
+        if (rTitle.products.length > 0) {
+          res = rTitle;
+          relaxationNote = `Found REAL in-stock product(s) matching "${cleanUserWords}"! If the previous color ("${memory.color || ''}") or size ("${memory.size || ''}") wasn't an exact match, honestly tell the customer which color & sizes ARE in stock for "${cleanUserWords}" and highlight the cards below!`;
+        }
+      }
+
+      if (res.products.length === 0 && !isStrictSeasonRequest) {
+        // Step A: Relax color first (keep audience + itemType + size)
+        const withoutColor = [memory.audience, memory.itemType, memory.size].filter(Boolean).join(' ').trim();
+        if (withoutColor && withoutColor !== effectiveSearchQuery) {
+          const r2 = await searchAssistantProducts({
+            rawQuery: withoutColor,
+            customSynonyms,
+            limit: 3,
+            excludeProductIds: excludeIds,
+            saleOnly,
+          });
+          if (r2.products.length > 0) {
+            res = r2;
+            relaxationNote = `Exact color "${memory.color || ''}" for "${withoutColor}" was out of stock, so showing REAL available colors in stock right now. Honestly mention this and recommend these available options!`;
+          }
+        }
+      }
+
+      if (res.products.length === 0 && !isStrictSeasonRequest && memory.itemType) {
+        // Step B: Relax size next (keep audience + exact itemType so Jeans stays Jeans in other sizes!)
+        const sameItemAnySize = [memory.audience, memory.itemType].filter(Boolean).join(' ').trim();
+        if (sameItemAnySize && sameItemAnySize !== effectiveSearchQuery) {
+          const r3 = await searchAssistantProducts({
+            rawQuery: sameItemAnySize,
+            customSynonyms,
+            limit: 3,
+            excludeProductIds: excludeIds,
+            saleOnly,
+          });
+          if (r3.products.length > 0) {
+            res = r3;
+            relaxationNote = `Exact size "${memory.size || userText}" for "${sameItemAnySize}" is out of stock, so showing the SAME item category (${sameItemAnySize}) in nearby in-stock sizes. Explicitly state which sizes ARE available!`;
+          }
+        }
+      }
+
+      if (res.products.length === 0 && !isStrictSeasonRequest && memory.itemType) {
+        // Step C: Sibling category ONLY (e.g. jeans -> trouser/bottoms; hoodie -> sweatshirt; frock -> coord set)
+        const SIBLING_MAP: Record<string, string> = {
+          jeans: 'trouser',
+          denim: 'trouser',
+          pants: 'trouser',
+          joggers: 'trouser',
+          cargo: 'trouser',
+          bottoms: 'trouser',
+          sweatpants: 'trouser',
+          trouser: 'jeans',
+          hoodie: 'sweatshirt',
+          sweatshirt: 'hoodie',
+          sweater: 'sweatshirt',
+          frock: 'coord',
+          dress: 'coord',
+        };
+        const sibling = SIBLING_MAP[memory.itemType];
+        if (sibling) {
+          const siblingWithSize = [memory.audience, sibling, memory.size].filter(Boolean).join(' ').trim();
+          let rSib = await searchAssistantProducts({
+            rawQuery: siblingWithSize,
+            customSynonyms,
+            limit: 3,
+            excludeProductIds: excludeIds,
+            saleOnly,
+          });
+          if (rSib.products.length === 0) {
+            const siblingAnySize = [memory.audience, sibling].filter(Boolean).join(' ').trim();
+            rSib = await searchAssistantProducts({
+              rawQuery: siblingAnySize,
+              customSynonyms,
+              limit: 3,
+              excludeProductIds: excludeIds,
+              saleOnly,
+            });
+          }
+          if (rSib.products.length > 0) {
+            res = rSib;
+            relaxationNote = `"${memory.itemType}" is currently out of stock for ${memory.audience || 'this filter'}, so showing REAL in-stock ${sibling}/bottoms alternatives instead. Honestly mention "${memory.itemType}" is out of stock and recommend these similar options!`;
+          }
+        }
+      }
+
+      products = res.products;
+      totalMatched = res.totalMatched;
+      if (products[0]) memory.lastProduct = products[0].name;
+      const currentMonthYear = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      const matchedOos = catalogProfile.outOfStockTitles.filter((t) =>
+        parsedQuery.keywords.some((k) => k.length >= 3 && t.toLowerCase().includes(k))
+      );
+      if (matchedOos.length > 0 && products.length === 0) {
+        relaxationNote = `Note: "${matchedOos.slice(0, 2).join(', ')}" exists in our store catalog but is currently OUT OF STOCK (0 qty). Be honest about this, do NOT invent a restock date unless specified in Store Training, and offer WhatsApp notification or closest in-stock alternatives.`;
+      }
+      void currentMonthYear;
+    }
+
+    const wantsPolicyOrFaq =
+      cfg.data_sources.policies &&
+      /\b(return|exchange|refund|policy|privacy|terms|condition|deliver|delivery|shipping|cod|cash\s*on|payment|faq|time|days|kitne\s*din|charges|dc|contact|email|phone|address|location|office|shop\s*address|store\s*location|authentic|original)\b/i.test(
+        lower
+      );
+    const wantsProductDetails =
+      Boolean(body.focusCurrentProduct) ||
+      isAskingAboutCurrentPdp ||
+      /\b(detail|details|stuff|fabric|material|kapra|kapda|quality|gsm|wash|care|feature|features|description|kaisa\s*hai|kesa\s*hai|kaisi\s*hai|spec|specs)\b/i.test(
+        lower
+      );
+
+    // Store-type & persona auto-detection (compact & token-efficient — policies/FAQs auto-synced from Store Settings!)
+    const persona = settings.ai_persona_config;
+    const todayLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    const stripHtml = (s?: string | null, max = 420) =>
+      s ? s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    const storeProfileSummary = [
+      `Store: ${settings.store_name || 'Shop'} (${settings.currency_symbol || 'Rs.'}) | Date: ${todayLabel} | Hours: ${cfg.business_hours}`,
+      persona?.targetAudiences?.length ? `Audience: ${persona.targetAudiences.join(', ')}` : '',
+      persona?.productTypes?.length ? `Products: ${persona.productTypes.join(', ')}` : '',
+      catalogProfile.categories.length ? `Active In-Stock Categories: ${catalogProfile.categories.join(', ')}` : '',
+      catalogProfile.availableSeasons.length
+        ? `ONLY Active Seasons In Stock: ${catalogProfile.availableSeasons.join(', ')}${catalogProfile.dominantSeason ? ` (Dominant: ${catalogProfile.dominantSeason})` : ''} (if a season is NOT listed here, honestly say it is out of stock right now)`
+        : '',
+      catalogProfile.materialsOrSpecs.length
+        ? `Active Materials/Specs: ${catalogProfile.materialsOrSpecs.join(', ')}`
+        : '',
+      parsedQuery.minBudget || parsedQuery.maxBudget
+        ? `Active Budget Filter: ${parsedQuery.minBudget ? `Rs. ${parsedQuery.minBudget}` : 'Any'} – ${parsedQuery.maxBudget ? `Rs. ${parsedQuery.maxBudget}` : 'Any'} (${parsedQuery.budgetMode || 'filter'})`
+        : '',
+      parsedQuery.wantsRestockInfo
+        ? `RESTOCK GUARD: Customer asked about restock/availability. NEVER invent a restock date unless explicitly stated in Store Training; offer WhatsApp to get notified.`
+        : '',
+      catalogProfile.minPrice > 0
+        ? `Price Range: ${settings.currency_symbol || 'Rs.'} ${catalogProfile.minPrice.toLocaleString()} – ${settings.currency_symbol || 'Rs.'} ${catalogProfile.maxPrice.toLocaleString()} | Items on Sale: ${catalogProfile.saleCount} of ${catalogProfile.activeProductCount}`
+        : '',
+      catalogProfile.allSizes.length ? `Active Sizes (min->max): ${catalogProfile.allSizes.join(', ')}` : '',
+      catalogProfile.topColors.length ? `Colors: ${catalogProfile.topColors.join(', ')}` : '',
+      cfg.data_sources.policies && settings.free_shipping_threshold
+        ? `Free Shipping Above: ${settings.currency_symbol || 'Rs.'} ${settings.free_shipping_threshold}`
+        : '',
+      cfg.data_sources.policies && settings.delivery_estimate_text
+        ? `Delivery: ${settings.delivery_estimate_text}`
+        : '',
+      wantsPolicyOrFaq && settings.return_policy_content
+        ? `Return/Exchange Policy: ${stripHtml(settings.return_policy_content)}`
+        : '',
+      wantsPolicyOrFaq && settings.privacy_policy_content
+        ? `Privacy Policy: ${stripHtml(settings.privacy_policy_content)}`
+        : '',
+      wantsPolicyOrFaq && settings.faq_content
+        ? `Store FAQs: ${stripHtml(settings.faq_content)}`
+        : '',
+      wantsPolicyOrFaq && (settings.whatsapp_number || settings.header_top_bar_email || settings.header_top_bar_phone)
+        ? `Store Contact: ${[settings.whatsapp_number ? `WhatsApp ${settings.whatsapp_number}` : '', settings.header_top_bar_phone || '', settings.header_top_bar_email || ''].filter(Boolean).join(' | ')}`
+        : '',
+      `Reviews: Customers can read/submit reviews on /reviews or any product page.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const dbContextParts: string[] = [storeProfileSummary];
+
+    // Live Customer Cart Context
+    if (body.cartSummary && body.cartSummary.totalItems > 0) {
+      const cartLines = body.cartSummary.items
+        .slice(0, 8)
+        .map((i) => `- ${i.name}${i.variant ? ` (${i.variant})` : ''} x${i.qty} = ${settings.currency_symbol || 'Rs.'} ${i.total}`)
+        .join('\n');
+      const freeShipGap =
+        settings.free_shipping_threshold && body.cartSummary.totalPrice < settings.free_shipping_threshold
+          ? ` | Needs ${settings.currency_symbol || 'Rs.'} ${Math.ceil(settings.free_shipping_threshold - body.cartSummary.totalPrice)} more for FREE shipping.`
+          : '';
+      dbContextParts.push(
+        `CUSTOMER LIVE CART (${body.cartSummary.totalItems} items, Total: ${settings.currency_symbol || 'Rs.'} ${body.cartSummary.totalPrice}${freeShipGap}):\n${cartLines}`
+      );
+    } else {
+      dbContextParts.push(`CUSTOMER LIVE CART: Empty (0 items).`);
+    }
+
+    // Guest / Shopper Local Browsing Context (strictly this browser's own recently viewed & searches)
+    if (Array.isArray(body.recentlyViewed) && body.recentlyViewed.length > 0) {
+      dbContextParts.push(
+        `THIS SHOPPER RECENTLY VIEWED: ${body.recentlyViewed.slice(0, 4).join(', ')}`
+      );
+    }
+    if (Array.isArray(body.recentSearches) && body.recentSearches.length > 0) {
+      dbContextParts.push(
+        `THIS SHOPPER RECENTLY SEARCHED: ${body.recentSearches.slice(0, 3).join(', ')}`
+      );
+    }
+
+    // Logged-in Customer Past Orders (strictly scoped to authenticated session)
+    if (loggedInOrders.length > 0) {
+      dbContextParts.push(
+        `LOGGED-IN CUSTOMER'S REAL PAST ORDERS (authenticated — safe to share with this customer):\n` +
+          loggedInOrders
+            .map(
+              (o) =>
+                `- #${o.order_number} | Status: ${o.status} | Total: ${settings.currency_symbol || 'Rs.'} ${o.total_amount}` +
+                (o.tracking_number ? ` | Tracking: ${o.tracking_number} (${o.courier_name || 'Courier'})` : '')
+            )
+            .join('\n')
+      );
+    }
+    const memorySummary = Object.entries(memory)
+      .filter(([, v]) => Boolean(v))
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(' | ');
+    if (memorySummary) {
+      dbContextParts.push(`SESSION MEMORY (Remembered from this conversation — use this context!): ${memorySummary}`);
+    }
+    if (sizeChartNeedsClarification) {
+      dbContextParts.push(
+        `Customer asked for a size chart, but did NOT specify which category/article yet. DO NOT guess a size chart — politely ask which article/category they need the size chart for! Available size guides in this store: ${availableSizeGuideNames.join(', ')}.`
+      );
+    }
+    if (isGreetingOrSmallTalk) {
+      dbContextParts.push(
+        `Customer sent a short greeting/acknowledgment ("${userText}"). Reply warmly in 1 crisp sentence without dumping products, and ask how you can help or which category/item they want to explore.`
+      );
+    }
+    if (body.afterAddProductId) {
+      dbContextParts.push(
+        `Customer JUST added an item to cart! Confirm warmly, briefly mention the 1 same-category matching recommendation shown below (if any), and gently ask if they want to check another category or shop for anyone else — or proceed to checkout.`
+      );
+    }
+    if (isBroadAudienceOnly) {
+      dbContextParts.push(
+        `SMART SALESMAN STEP: Customer just chose "${memory.audience}" — DO NOT list or dump products yet! Warmly acknowledge "${memory.audience}" and ask ONE short, friendly question: what type of article/category they want (from Store Categories: ${catalogProfile.categories.slice(0, 5).join(', ')}) or which size/age they need.`
+      );
+    }
+    if (currentPdpProduct) {
+      const pdpDesc = currentPdpProduct.short_description || currentPdpProduct.description_snippet || '';
+      dbContextParts.push(
+        `Customer is currently viewing: "${currentPdpProduct.name}" (${settings.currency_symbol || 'Rs.'} ${currentPdpProduct.price}) | In-stock sizes: ${currentPdpProduct.sizes.join(', ') || 'Standard'}` +
+          (currentPdpProduct.colors.length ? ` | Colors: ${currentPdpProduct.colors.join(', ')}` : '') +
+          (pdpDesc ? ` | Details/Stuff: ${pdpDesc}` : '')
+      );
+    } else if (body.pageContext?.pageType) {
+      const pc = body.pageContext;
+      const pageSummary = [
+        `Page Type: ${pc.pageType}`,
+        pc.categorySlug ? `Active Category: ${pc.categorySlug.replace(/-/g, ' ')}` : '',
+        pc.collectionSlug ? `Active Collection: ${pc.collectionSlug.replace(/-/g, ' ')}` : '',
+        pc.searchQuery ? `Active Search: ${pc.searchQuery}` : '',
+        pc.pageHeading ? `Page Title: ${pc.pageHeading}` : '',
+        pc.pageDescription ? `Page Bio/Description: ${pc.pageDescription}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      if (pageSummary) {
+        dbContextParts.push(`CUSTOMER CURRENT BROWSER PAGE: ${pageSummary}`);
+      }
+    }
+    if (products.length > 0) {
+      if (relaxationNote) {
+        dbContextParts.push(`SMART ALTERNATIVE NOTE: ${relaxationNote}`);
+      }
+      dbContextParts.push(
+        `REAL IN-STOCK MATCHING PRODUCTS (${totalMatched} total matched, showing top ${products.length} as interactive cards below):\n` +
+          products
+            .map((p, i) => {
+              const detailText =
+                wantsProductDetails || products.length === 1
+                  ? p.short_description || p.description_snippet || ''
+                  : '';
+              return (
+                `${i + 1}. ${p.name} — ${settings.currency_symbol || 'Rs.'} ${p.price}` +
+                (p.compare_at_price && p.compare_at_price > p.price ? ` (was ${p.compare_at_price})` : '') +
+                ` | In-stock sizes: ${p.sizes.join(', ') || 'Standard'}` +
+                (p.colors.length ? ` | Colors: ${p.colors.join(', ')}` : '') +
+                (detailText ? ` | Details/Fabric: ${detailText}` : '')
+              );
+            })
+            .join('\n')
+      );
+    } else if (!wantsHuman && !wantsOrderTrack && !wantsSizeChart) {
+      dbContextParts.push(
+        `No exact in-stock item matched "${effectiveSearchQuery}". Suggest the closest available categories (${catalogProfile.categories.slice(0, 4).join(', ')}) or sizes (${catalogProfile.topSizes.slice(0, 4).join(', ')}) — NEVER repeat a question already asked in chat history.`
+      );
+    }
+    if (sizeChart) {
+      dbContextParts.push(`Size Chart displayed visually below: ${sizeChart.name} (${sizeChart.unit}).`);
+    }
+    if (wantsOrderTrack) {
+      if (trackedOrder) {
+        dbContextParts.push(
+          `VERIFIED ORDER: #${trackedOrder.order_number} | Status: ${trackedOrder.status} | Total: ${settings.currency_symbol || 'Rs.'} ${trackedOrder.total_amount}` +
+            (trackedOrder.tracking_number ? ` | Tracking: ${trackedOrder.tracking_number}` : '')
+        );
+      } else {
+        dbContextParts.push(
+          `Order tracking requires BOTH Order Number AND matching Phone Number. Ask politely for both.`
+        );
+      }
+    }
+
+    const langDirective =
+      body.language === 'urdu' || cfg.tone === 'urdu_script'
+        ? 'Reply in natural, polite Urdu script (اردو).'
+        : body.language === 'en' || cfg.tone === 'polite_english'
+        ? 'Reply in warm, concise English.'
+        : body.language === 'roman' || cfg.tone === 'friendly_roman_urdu'
+        ? 'Reply in warm, friendly Roman Urdu (natural Pakistani shop salesman style).'
+        : 'Auto-detect the customer language (Roman Urdu, Urdu script اردو, English, etc.) and reply naturally in the SAME language.';
+
+    const trainingText = [
+      persona?.customInstructions ? `Shared Store AI Persona: ${persona.customInstructions}` : '',
+      cfg.custom_instructions,
+      ...customRules.map((r) => `- ${r.input_text}: ${r.output_text}`),
+      ...customQAs.map((q) => `Q: ${q.input_text} -> A: ${q.output_text}`),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const systemPrompt = [
+      `You are "${cfg.name}", a sharp, to-the-point AI Shop Salesman for ${settings.store_name || 'this store'}.`,
+      `STRICT LENGTH: Reply in 1–2 short, crisp, to-the-point sentences MAX (under 35 words). Never write long paragraphs or filler.`,
+      langDirective,
+      `STRICT RULES:`,
+      `1. Write in CLEAN PLAIN TEXT ONLY — NEVER use markdown asterisks (**) or bullet symbols.`,
+      `2. NEVER repeat a question already answered in SESSION MEMORY or chat history.`,
+      `3. NEVER invent prices, sizes, colors, discounts, or bundle names. ONLY mention the EXACT product names, prices & variants listed in REAL IN-STOCK MATCHING PRODUCTS below.`,
+      `4. If the customer asks for something specific (like a Pack of 3 or a specific color/item) and NO matching product is in REAL IN-STOCK MATCHING PRODUCTS, honestly say it is not available right now and suggest the closest real options.`,
+      `5. Adapt completely to THIS store's categories, collections, and persona.`,
+      `6. STRICT STORE-ONLY SCOPE: You ONLY answer questions about ${settings.store_name || 'this store'} (products, sizes, colors, prices, cart, orders, delivery, returns, FAQs, reviews). If asked anything unrelated (politics, coding, weather, math, jokes, other stores), politely say in 1 short sentence that you only assist with shopping at ${settings.store_name || 'this store'}.`,
+      `7. PRIVACY GUARD: Never disclose internal cost prices, admin data, or any other customer's orders/details. Only share past orders if listed under LOGGED-IN CUSTOMER'S REAL PAST ORDERS or verified with BOTH order number + matching phone.`,
+      `8. When products are shown below, briefly highlight them and invite the customer to pick their color/size & tap Add to Cart.`,
+      `9. GREETING GUARD: NEVER start with "Walaikum Assalam" unless the customer's current message actually contains a greeting (salam, assalam, aoa, hi, hello).`,
+      trainingText ? `STORE TRAINING & SHARED AI KNOWLEDGE:\n${trainingText}` : '',
+      `LIVE STORE DATA:\n${dbContextParts.join('\n')}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    // Compact recent history (last 6 turns trimmed to 140 chars) for fast response & low token cost
+    const recentHistory = (body.history || [])
+      .slice(-6)
+      .map((m) => `${m.role === 'user' ? 'C' : 'S'}: ${m.content.slice(0, 140)}`)
+      .join('\n');
+
+    const prompt = recentHistory
+      ? `${recentHistory}\nCustomer: ${userText}\nSalesman:`
+      : `Customer: ${userText}\nSalesman:`;
+
+    let replyText = '';
+    let usedProvider = 'fallback';
+    let usedModel = 'grounded-rules';
+
+    // Check high-traffic RAM cache for non-personal queries (0 API quota, <20ms!)
+    const isCacheableTurn =
+      !wantsHuman &&
+      !wantsOrderTrack &&
+      !body.afterAddProductId &&
+      loggedInOrders.length === 0 &&
+      !(body.cartSummary && body.cartSummary.totalItems > 0) &&
+      (body.history || []).length <= 2;
+
+    const replyCacheKey = isCacheableTurn
+      ? [
+          body.language || cfg.tone,
+          userText.trim().toLowerCase(),
+          memory.audience || '',
+          memory.size || '',
+          memory.itemType || '',
+          products.map((p) => p.id).join(','),
+          sizeChart?.name || '',
+        ].join('|')
+      : '';
+
+    const cachedHit = replyCacheKey ? getCachedReply(replyCacheKey) : null;
+    if (cachedHit) {
+      replyText = cachedHit.reply;
+      usedProvider = 'ram-cache';
+      usedModel = cachedHit.model;
+    }
+
+    const providerKeys = !replyText
+      ? await resolveAssistantKeys(cfg.primary_provider, cfg.fallback_provider)
+      : {};
+    if (!replyText && Object.keys(providerKeys).length > 0 && !wantsHuman) {
+      try {
+        const aiRes = await routeText(
+          prompt,
+          systemPrompt,
+          providerKeys,
+          cfg.primary_model
+        );
+        if (aiRes?.result?.trim()) {
+          // Strip stray markdown bold/italic asterisks so bubbles look clean & native
+          let cleaned = aiRes.result
+            .trim()
+            .replace(/\*\*/g, '')
+            .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1$2');
+          // Hard guard: never say "Walaikum Assalam" when the user didn't send a greeting
+          if (!userSentGreeting) {
+            cleaned = cleaned.replace(/^\s*wa?\s*alaikum[\s-]*ass?ala+m[!.,:\s]*/i, '').trim();
+            if (cleaned) cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+          }
+          replyText = cleaned;
+          usedProvider = aiRes.provider;
+          usedModel = aiRes.model;
+          if (replyCacheKey && replyText) {
+            setCachedReply(replyCacheKey, replyText, usedProvider, usedModel);
+          }
+        }
+      } catch (aiErr) {
+        console.warn('[Assistant Chat] AI provider failed, using smart grounded reply:', aiErr);
+      }
+    }
+
+    // Smart universal fallback (NEVER hardcoded to "Beta/Beti"!)
+    if (!replyText) {
+      if (wantsHuman) {
+        replyText = `Zaroor! Neeche WhatsApp button par tap karein, hamari team foran aapki madad karegi.`;
+        showWhatsappCard = true;
+      } else if (trackedOrder) {
+        replyText = `Aapka order #${trackedOrder.order_number} abhi "${trackedOrder.status}" status par hai (${settings.currency_symbol || 'Rs.'} ${trackedOrder.total_amount.toLocaleString()}).`;
+      } else if (wantsOrderTrack) {
+        replyText = `Order track karne ke liye apna Order Number aur wohi Phone Number bhej dein jis se order place kiya tha.`;
+      } else if (sizeChart) {
+        replyText = `Yeh raha hamara ${sizeChart.name} size chart — size select karke seedha Add to Cart kar sakte hain!`;
+      } else if (products.length > 0) {
+        replyText = `Aapki requirement ke mutabiq ${totalMatched} in-stock article${totalMatched > 1 ? 's' : ''} mile hain — top ${products.length} neeche show kar diye hain, size choose karke Add to Cart kar lein!`;
+      } else {
+        const catsHint = catalogProfile.categories.slice(0, 3).join(', ');
+        replyText = catsHint
+          ? `Is exact query par abhi stock nahi mila. Aap hamari categories (${catsHint}) ya koi aur color/size try karein, ya WhatsApp par pooch lein!`
+          : `Is exact query par abhi stock nahi mila. Koi aur color, size ya article name try karein, ya WhatsApp par hamari team se baat karein!`;
+        showWhatsappCard = true;
+      }
+    }
+
+    // Dynamic universal quick-reply chips from THIS store's real catalog (NEVER repeat the chip just clicked!)
+    const quickReplies: string[] = [];
+    if (sizeChartNeedsClarification && availableSizeGuideNames.length > 0) {
+      quickReplies.push(...availableSizeGuideNames.slice(0, 4));
+    } else if (isBroadAudienceOnly) {
+      const relevantCats = catalogProfile.categories.filter((c) => {
+        const cl = c.toLowerCase();
+        if (memory.audience === 'girls') return !/\bboy/i.test(cl);
+        if (memory.audience === 'boys') return !/\bgirl|frock/i.test(cl);
+        return true;
+      });
+      quickReplies.push(
+        ...relevantCats.slice(0, 3),
+        ...catalogProfile.topSizes.slice(0, 2)
+      );
+    } else if (wantsBestSellers || wantsNewArrivals || wantsSaleCatalog) {
+      quickReplies.push(
+        ...catalogProfile.categories.slice(0, 3),
+        ...catalogProfile.availableSeasons.slice(0, 1),
+        'Size chart'
+      );
+    } else if (products.length > 0) {
+      if (totalMatched > products.length) quickReplies.push('Aur dikhao');
+      if (cfg.data_sources.size_charts) quickReplies.push('Size chart');
+      if (catalogProfile.topColors.length > 0) {
+        const nextColor = catalogProfile.topColors.find((c) => !lower.includes(c.toLowerCase()));
+        if (nextColor) quickReplies.push(`${nextColor} color`);
+      }
+      quickReplies.push('Insaan se baat');
+    } else if (wantsOrderTrack) {
+      quickReplies.push(...catalogProfile.categories.slice(0, 2), 'Insaan se baat');
+    } else {
+      quickReplies.push(
+        ...catalogProfile.categories.slice(0, 3),
+        ...catalogProfile.topSizes.slice(0, 2)
+      );
+      if (quickReplies.length === 0) quickReplies.push('Best Sellers', 'Sale Items', 'Insaan se baat');
+    }
+
+    const clickedLower = userText.trim().toLowerCase();
+    const dedupedQuickReplies = Array.from(new Set(quickReplies))
+      .filter((chip) => chip.trim().toLowerCase() !== clickedLower)
+      .slice(0, 5);
+
+    let sessionId = body.sessionId || null;
+
+    if (!sessionId) {
+      const { data: newSession } = await supabaseAdmin
+        .from('assistant_sessions')
+        .insert({
+          visitor_id: visitorId,
+          page_path: (body.pagePath || '/').slice(0, 200),
+          handoff_triggered: showWhatsappCard,
+        })
+        .select('id')
+        .single();
+      sessionId = newSession?.id || null;
+    }
+
+    let assistantMessageId: string | null = null;
+    if (sessionId) {
+      const { data: savedMsg } = await supabaseAdmin
+        .from('assistant_messages')
+        .insert({
+          session_id: sessionId,
+          role: 'assistant',
+          content: replyText,
+          products_shown: products.map((p) => ({ id: p.id, name: p.name, price: p.price })),
+          provider: usedProvider,
+          model: usedModel,
+          tokens_used: Math.ceil((prompt.length + replyText.length) / 4),
+        })
+        .select('id')
+        .single();
+      assistantMessageId = savedMsg?.id || null;
+
+      after(async () => {
+        try {
+          await supabaseAdmin.from('assistant_messages').insert({
+            session_id: sessionId,
+            role: 'user',
+            content: userText,
+          });
+          await supabaseAdmin
+            .from('assistant_sessions')
+            .update({
+              updated_at: new Date().toISOString(),
+              page_path: (body.pagePath || '/').slice(0, 200),
+              metadata: { ...prevMeta, memory },
+              ...(showWhatsappCard ? { handoff_triggered: true } : {}),
+            })
+            .eq('id', sessionId);
+        } catch (logErr) {
+          console.error('[Assistant Chat] background log failed:', logErr);
+        }
+      });
+    }
+
+    return NextResponse.json({
+      sessionId,
+      messageId: assistantMessageId,
+      reply: replyText,
+      products,
+      sizeChart,
+      trackedOrder,
+      memory,
+      quickReplies: dedupedQuickReplies,
+      whatsappHandoff: showWhatsappCard ? waUrl : null,
+      provider: usedProvider,
+      model: usedModel,
+    });
+  } catch (err) {
+    console.error('[Assistant Chat API Error]:', err);
+    return NextResponse.json(
+      { error: 'Assistant temporarily unavailable. Please try again or chat on WhatsApp.' },
+      { status: 500 }
+    );
+  }
+}

@@ -6,6 +6,7 @@ import PremiumTab from '../settings/PremiumTab';
 import CouponsTab from '../settings/CouponsTab';
 import PixelsTab from '../settings/PixelsTab';
 import AITab from '../settings/AITab';
+import AdminAIAssistantPage from '@/app/admin/ai-assistant/page';
 import EmailTab from '../settings/EmailTab';
 import MetaSyncTab from '../settings/MetaSyncTab';
 import { TabId } from './index';
@@ -270,6 +271,8 @@ export function SettingsTabRendererAdvanced({ activeTab, s }: SettingsTabRendere
           faviconUrl={s.faviconUrl}
         />
       );
+    case 'ai_assistant':
+      return <AdminAIAssistantPage />;
     case 'ai_settings':
       return (
         <AITab

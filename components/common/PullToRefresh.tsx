@@ -310,7 +310,7 @@ export function PullToRefresh({
         }}
       >
         <div
-          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition-colors ${
+          className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition-colors ${
             isRefreshing || isReady
               ? 'bg-white/95 dark:bg-[#1a1a2e]/95 border-[#e94560]/40 text-[#e94560]'
               : 'bg-white/90 dark:bg-[#16162a]/90 border-gray-200/80 dark:border-white/10 text-gray-500 dark:text-gray-300'

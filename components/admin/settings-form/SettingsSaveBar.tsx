@@ -13,7 +13,7 @@ interface SettingsSaveBarProps {
 
 export function SettingsSaveBar({ activeTab, isSubmitting, isPurging, isBusy = false, onPurgeCache }: SettingsSaveBarProps) {
   const locked = isBusy || isSubmitting || isPurging;
-  if (activeTab === 'meta_sync' || activeTab === 'pos-sync') return null;
+  if (activeTab === 'meta_sync' || activeTab === 'pos-sync' || activeTab === 'ai_assistant') return null;
 
   return (
     <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white dark:bg-[#16162a] border-t border-gray-200/90 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] rounded-t-xl transition-all">

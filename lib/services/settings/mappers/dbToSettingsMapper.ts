@@ -420,6 +420,18 @@ export const mapSettings = (row: SettingsRow): StoreSettings => ({
     }
     return typeof raw === 'object' ? raw : {};
   })(),
+  assistant_config: (() => {
+    const raw = row.assistant_config;
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === 'object' ? raw : {};
+  })(),
 
   updated_at: row.updated_at
 });

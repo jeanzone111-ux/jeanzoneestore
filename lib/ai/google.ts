@@ -48,9 +48,7 @@ export function normalizeGoogleModel(requestedModel: string): string {
     m === 'gemini-1.5-flash' ||
     m === 'gemini-1.5-pro' ||
     m === 'gemini-2.0-flash' ||
-    m === 'gemini-2.5-flash' ||
     m === 'gemini-2.5-pro' ||
-    m === 'gemini-2.5-flash-lite' ||
     m === 'gemini-3.6-flash' ||
     m === 'gemini-3.8-flash' ||
     m === 'gemini-flash-latest'

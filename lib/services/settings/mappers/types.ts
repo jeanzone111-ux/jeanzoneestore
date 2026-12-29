@@ -419,6 +419,7 @@ export interface SettingsRow {
   postex_whatsapp_note?: string | null;
   postex_auto_download_label?: boolean | null;
   google_review_config?: unknown;
+  assistant_config?: unknown;
 
   last_vercel_purge?: string | null;
   last_cloudflare_purge?: string | null;

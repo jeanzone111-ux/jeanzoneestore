@@ -91,6 +91,49 @@ export interface HomepageSection {
   updated_at?: string;
 }
 
+export interface AssistantConfig {
+  /** Master opt-in switch (default false — 0ms storefront impact until turned ON). */
+  enabled?: boolean;
+  /** Appearance & branding (auto-inherits store Appearance + logo + name unless overridden). */
+  use_store_appearance?: boolean;
+  name?: string;
+  avatar_url?: string;
+  accent_color?: string;
+  corner_style?: 'rounded' | 'pill' | 'sharp';
+  launcher_position?: 'right' | 'left';
+  launcher_label?: string;
+  animation_style?: 'smooth' | 'snappy' | 'none';
+  typing_effect?: boolean;
+  sound_enabled?: boolean;
+  /** Salesman behaviour */
+  greeting?: string;
+  tone?: 'auto' | 'friendly_roman_urdu' | 'urdu_script' | 'polite_english' | 'bilingual';
+  allow_customer_language_switch?: boolean;
+  quick_buttons?: string[];
+  proactive_nudge_enabled?: boolean;
+  proactive_nudge_text?: string;
+  business_hours?: string;
+  whatsapp_handoff_message?: string;
+  /** Live DB data source toggles */
+  data_sources?: {
+    products?: boolean;
+    variants_stock?: boolean;
+    size_charts?: boolean;
+    policies?: boolean;
+    order_tracking?: boolean;
+  };
+  /** Model selection (reuses encrypted provider keys from Admin → Settings → AI) */
+  primary_provider?: string;
+  primary_model?: string;
+  fallback_provider?: string;
+  fallback_model?: string;
+  daily_message_limit?: number;
+  /** Self-training inline notes (complementing assistant_training table) */
+  custom_instructions?: string;
+  /** Optional public/published Google Sheets URL for 1-click CSV training sync */
+  google_sheet_url?: string;
+}
+
 export interface GoogleReviewConfig {
   /** Master opt-in switch (default false). */
   enabled?: boolean;
@@ -600,6 +643,9 @@ export interface StoreSettings {
 
   /** Smart Google Review + low-rating WhatsApp support prompt config (100% opt-in). */
   google_review_config?: GoogleReviewConfig | null;
+
+  /** AI Shop Salesman config (100% opt-in, Appearance-attached by default). */
+  assistant_config?: AssistantConfig | null;
 
   updated_at: string;
 }
