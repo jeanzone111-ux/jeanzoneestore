@@ -14,6 +14,7 @@ import type {
 import { useCartStore } from '@/lib/store/cartStore';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import { flyToCart } from '@/lib/utils/flyAnimation';
 import {
   Sparkles,
   ShoppingCart,
@@ -88,6 +89,9 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const [loading, setLoading] = useState(false);
   const [lang, setLang] = useState<'auto' | 'roman' | 'urdu' | 'en'>('auto');
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({});
+  const [cartBump, setCartBump] = useState(false);
+  const [imgFallbackIds, setImgFallbackIds] = useState<Record<string, boolean>>({});
   const [showNudge, setShowNudge] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [mobileSheetHeight, setMobileSheetHeight] = useState<number | null>(null);
@@ -402,9 +406,20 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     ]);
   };
 
-  const handleAddProductToCart = (prod: AssistantProductDTO) => {
-    const chosenVariantId = selectedVariants[prod.id] || prod.variants[0]?.id;
-    const variantDto = prod.variants.find((v) => v.id === chosenVariantId) || prod.variants[0];
+  const handleAddProductToCart = (prod: AssistantProductDTO, sourceEl?: HTMLElement | null) => {
+    const firstInStock = prod.variants.find((v) => v.stock > 0) || prod.variants[0];
+    const chosenVariantId =
+      selectedVariants[prod.id] ||
+      (prod.recommended_variant_id &&
+      prod.variants.some((v) => v.id === prod.recommended_variant_id && v.stock > 0)
+        ? prod.recommended_variant_id
+        : firstInStock?.id);
+    const variantDto = prod.variants.find((v) => v.id === chosenVariantId) || firstInStock;
+
+    if (variantDto && variantDto.stock <= 0 && !prod.is_preorder) {
+      toast.error(lang === 'urdu' ? 'یہ ویریئنٹ اسٹاک میں نہیں ہے' : 'Selected variation is out of stock');
+      return;
+    }
 
     const cartProduct = {
       id: prod.id,
@@ -414,8 +429,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       compare_at_price: prod.compare_at_price ?? undefined,
       stock: prod.stock,
       is_preorder: prod.is_preorder,
-      images: prod.image_url ? [prod.image_url] : [],
-      image_url: prod.image_url,
+      images: prod.image_url ? [{ url: prod.image_url, is_primary: true }] : [],
     } as unknown as Product;
 
     const cartVariant = variantDto
@@ -438,7 +452,24 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       return;
     }
 
-    toast.success(`Added ${prod.name} to cart!`);
+    // Reuse store's universal flyToCart animation targeting the AI Assistant's own header Bag icon!
+    const flyImg = variantDto?.image_url || prod.image_url;
+    if (sourceEl && flyImg) {
+      try {
+        flyToCart(sourceEl, getPresetImageUrl(flyImg, 'card'), 'ai-assistant-cart-icon');
+      } catch {
+        // graceful fallback
+      }
+    }
+    setCartBump(true);
+    setTimeout(() => setCartBump(false), 550);
+
+    const varLabel = [variantDto?.size, variantDto?.color].filter(Boolean).join(' / ');
+    toast.success(
+      lang === 'urdu'
+        ? `${prod.name} بیگ میں شامل ہو گیا!`
+        : `Added ${prod.name}${varLabel ? ` (${varLabel})` : ''} to bag!`
+    );
     if (sessionId) {
       fetch('/api/assistant/feedback', {
         method: 'POST',
@@ -630,11 +661,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   <span>{lang === 'urdu' ? 'نئی' : 'New'}</span>
                 </button>
                 <button
+                  id="ai-assistant-cart-icon"
                   type="button"
                   onClick={() => setShowMiniCart((v) => !v)}
                   title="View Shopping Bag"
                   aria-label="View shopping bag"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-extrabold cursor-pointer"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-extrabold cursor-pointer transition-transform duration-200 ${
+                    cartBump ? 'scale-125 bg-white/35' : ''
+                  }`}
                 >
                   <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden xs:inline">{lang === 'urdu' ? 'بیگ' : 'Bag'}</span>
@@ -879,18 +913,33 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       {msg.content}
                     </div>
 
-                    {/* Real In-Stock Product Cards */}
-                    {msg.products && msg.products.length > 0 && (
+                    {/* Real In-Stock Product Cards (Instant Client-Side Shop-Style Batch Load More!) */}
+                    {msg.products && msg.products.length > 0 && (() => {
+                      const shownCount = visibleCounts[msg.id] ?? 3;
+                      const visibleProducts = msg.products.slice(0, shownCount);
+                      const clientRemaining = Math.max(0, msg.products.length - visibleProducts.length);
+                      return (
                       <div className="w-full space-y-2">
-                        {msg.products.map((prod) => {
+                        {visibleProducts.map((prod) => {
+                          const firstInStockVar = prod.variants.find((v) => v.stock > 0) || prod.variants[0];
+                          const preferredRec =
+                            prod.recommended_variant_id &&
+                            prod.variants.some((v) => v.id === prod.recommended_variant_id && v.stock > 0)
+                              ? prod.recommended_variant_id
+                              : null;
                           const activeVarId =
                             selectedVariants[prod.id] ||
-                            prod.recommended_variant_id ||
-                            prod.variants[0]?.id ||
+                            preferredRec ||
+                            firstInStockVar?.id ||
                             '';
-                          const activeVar = prod.variants.find((v) => v.id === activeVarId) || prod.variants[0];
+                          const activeVar = prod.variants.find((v) => v.id === activeVarId) || firstInStockVar;
                           const displayPrice = activeVar?.price ?? prod.price;
                           const displayImg = activeVar?.image_url || prod.image_url;
+                          const resolvedImgSrc = displayImg
+                            ? imgFallbackIds[prod.id]
+                              ? displayImg
+                              : getPresetImageUrl(displayImg, 'card')
+                            : '';
                           const hasBothAxes = prod.colors.length > 1 && prod.sizes.length > 0;
                           const activeColor = activeVar?.color || prod.colors[0] || null;
                           const sizesForActiveColor = hasBothAxes
@@ -908,13 +957,19 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                   onClick={() => setOpen(false)}
                                   className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 border border-gray-200/60"
                                 >
-                                  {displayImg ? (
+                                  {resolvedImgSrc ? (
                                     <Image
-                                      src={getPresetImageUrl(displayImg, 'card')}
+                                      src={resolvedImgSrc}
                                       alt={prod.name}
                                       fill
                                       unoptimized
+                                      loading="lazy"
                                       sizes="64px"
+                                      onError={() => {
+                                        if (!imgFallbackIds[prod.id]) {
+                                          setImgFallbackIds((prev) => ({ ...prev, [prod.id]: true }));
+                                        }
+                                      }}
                                       className="object-cover"
                                     />
                                   ) : null}
@@ -940,37 +995,41 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                 </div>
                               </div>
 
-                              {/* Multi-Variation Selector: Separate Color + Size rows when product has both axes! */}
+                              {/* Multi-Variation Selector: Separate Color + Size rows with OOS struck-through & disabled (like PDP!) */}
                               {hasBothAxes ? (
                                 <div className="space-y-1.5">
                                   <div className="flex flex-wrap items-center gap-1">
-                                    <span className="text-[9.5px] font-extrabold uppercase text-gray-400 mr-0.5">
-                                      Color:
+                                    <span className="text-[10px] font-extrabold uppercase text-gray-400 mr-0.5">
+                                      {lang === 'urdu' ? 'رنگ:' : 'Color:'}
                                     </span>
                                     {prod.colors.map((col) => {
                                       const isColSel = activeColor === col;
+                                      const colHasStock = prod.variants.some((v) => v.color === col && v.stock > 0);
                                       return (
                                         <button
                                           key={col}
                                           type="button"
+                                          disabled={!colHasStock}
                                           onClick={() => {
                                             const match =
                                               prod.variants.find(
-                                                (v) => v.color === col && v.size === activeVar?.size
-                                              ) || prod.variants.find((v) => v.color === col);
+                                                (v) => v.color === col && v.size === activeVar?.size && v.stock > 0
+                                              ) || prod.variants.find((v) => v.color === col && v.stock > 0);
                                             if (match) {
                                               setSelectedVariants((prev) => ({ ...prev, [prod.id]: match.id }));
                                             }
                                           }}
                                           style={
-                                            isColSel
+                                            isColSel && colHasStock
                                               ? { backgroundColor: accent, color: '#fff', borderColor: accent }
                                               : undefined
                                           }
-                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                                            isColSel
-                                              ? ''
-                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all ${
+                                            !colHasStock
+                                              ? 'line-through opacity-40 border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-white/5 text-gray-400 cursor-not-allowed'
+                                              : isColSel
+                                              ? 'cursor-pointer'
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 cursor-pointer active:scale-95'
                                           }`}
                                         >
                                           {col}
@@ -979,27 +1038,31 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                     })}
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1">
-                                    <span className="text-[9.5px] font-extrabold uppercase text-gray-400 mr-0.5">
-                                      Size:
+                                    <span className="text-[10px] font-extrabold uppercase text-gray-400 mr-0.5">
+                                      {lang === 'urdu' ? 'سائز:' : 'Size:'}
                                     </span>
                                     {sizesForActiveColor.map((v) => {
                                       const isSel = activeVar?.id === v.id;
+                                      const isOos = v.stock <= 0 && !prod.is_preorder;
                                       return (
                                         <button
                                           key={v.id}
                                           type="button"
+                                          disabled={isOos}
                                           onClick={() =>
                                             setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
                                           }
                                           style={
-                                            isSel
+                                            isSel && !isOos
                                               ? { backgroundColor: accent, color: '#fff', borderColor: accent }
                                               : undefined
                                           }
-                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                                            isSel
-                                              ? ''
-                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all ${
+                                            isOos
+                                              ? 'line-through opacity-40 border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-white/5 text-gray-400 cursor-not-allowed'
+                                              : isSel
+                                              ? 'cursor-pointer'
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 cursor-pointer active:scale-95'
                                           }`}
                                         >
                                           {v.size || 'Standard'}
@@ -1011,8 +1074,9 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               ) : prod.variants.length > 0 ? (
                                 <div className="space-y-1">
                                   {prod.colors.length === 1 && prod.sizes.length > 0 && (
-                                    <div className="text-[10px] font-semibold text-gray-500 dark:text-gray-400">
-                                      Color: <span className="text-gray-800 dark:text-gray-200 font-bold">{prod.colors[0]}</span>
+                                    <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                                      {lang === 'urdu' ? 'رنگ:' : 'Color:'}{' '}
+                                      <span className="text-gray-800 dark:text-gray-200 font-bold">{prod.colors[0]}</span>
                                     </div>
                                   )}
                                   <div className="flex flex-wrap gap-1">
@@ -1022,28 +1086,32 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                           ? v.size
                                           : [v.size, v.color].filter(Boolean).join(' / ') || 'Standard';
                                       const isSel = activeVar?.id === v.id;
+                                      const isOos = v.stock <= 0 && !prod.is_preorder;
                                       return (
                                         <button
                                           key={v.id}
                                           type="button"
+                                          disabled={isOos}
                                           onClick={() =>
                                             setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
                                           }
                                           style={
-                                            isSel
+                                            isSel && !isOos
                                               ? { backgroundColor: accent, color: '#fff', borderColor: accent }
                                               : undefined
                                           }
-                                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                                            isSel
-                                              ? ''
-                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200'
+                                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all ${
+                                            isOos
+                                              ? 'line-through opacity-40 border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-white/5 text-gray-400 cursor-not-allowed'
+                                              : isSel
+                                              ? 'cursor-pointer'
+                                              : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 cursor-pointer active:scale-95'
                                           }`}
-                                      >
-                                        {label}
-                                      </button>
-                                    );
-                                  })}
+                                        >
+                                          {label}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               ) : null}
@@ -1051,11 +1119,11 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               <div className="flex items-center gap-1.5 pt-1">
                                 <button
                                   type="button"
-                                  onClick={() => handleAddProductToCart(prod)}
+                                  onClick={(e) => handleAddProductToCart(prod, e.currentTarget)}
                                   style={{ backgroundColor: accent }}
-                                  className={`flex-1 min-w-0 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs cursor-pointer ${btnRadius}`}
+                                  className={`flex-1 min-w-0 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs active:scale-95 transition-transform cursor-pointer ${btnRadius}`}
                                 >
-                                  Add to Cart
+                                  {lang === 'urdu' ? 'بیگ میں شامل کریں' : 'Add to Cart'}
                                 </button>
                                 <button
                                   type="button"
@@ -1064,48 +1132,52 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                       sizeChartProductId: prod.id,
                                     })
                                   }
-                                  className={`shrink-0 whitespace-nowrap py-2 px-3 text-[12px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-white/5 cursor-pointer ${btnRadius}`}
+                                  className={`shrink-0 whitespace-nowrap py-2 px-3 text-[12px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-white/5 active:scale-95 transition-transform cursor-pointer ${btnRadius}`}
                                 >
-                                  Size Chart
+                                  {lang === 'urdu' ? 'سائز چارٹ' : 'Size Chart'}
                                 </button>
                               </div>
                             </div>
                           );
                         })}
 
-                        {/* Native Load More (+N) Pagination + View All in Shop Filter Link */}
-                        {msg.id === messages[messages.length - 1]?.id &&
-                          ((msg.remainingCount ?? 0) > 0 || msg.shopFilterUrl) && (
-                            <div className="flex items-center gap-2 pt-1">
-                              {(msg.remainingCount ?? 0) > 0 && (
-                                <button
-                                  type="button"
-                                  disabled={loading}
-                                  onClick={() => sendMessage('Load more')}
-                                  style={{ borderColor: accent, color: accent }}
-                                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs hover:brightness-95 cursor-pointer disabled:opacity-60 ${btnRadius}`}
-                                >
-                                  {loading ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Plus className="w-3.5 h-3.5" />
-                                  )}
-                                  <span>Load More (+{msg.remainingCount} more)</span>
-                                </button>
-                              )}
-                              {msg.shopFilterUrl && (
-                                <Link
-                                  href={msg.shopFilterUrl}
-                                  onClick={() => setOpen(false)}
-                                  className={`shrink-0 inline-flex items-center justify-center py-2 px-3 bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 text-[12px] font-bold hover:brightness-95 ${btnRadius}`}
-                                >
-                                  View All in Shop →
-                                </Link>
-                              )}
-                            </div>
-                          )}
+                        {/* Instant Client-Side Load More (+N) — ZERO chat message, ZERO AI call! */}
+                        {(clientRemaining > 0 || msg.shopFilterUrl) && (
+                          <div className="flex items-center gap-2 pt-1">
+                            {clientRemaining > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVisibleCounts((prev) => ({
+                                    ...prev,
+                                    [msg.id]: (prev[msg.id] ?? 3) + 3,
+                                  }))
+                                }
+                                style={{ borderColor: accent, color: accent }}
+                                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer ${btnRadius}`}
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>
+                                  {lang === 'urdu'
+                                    ? `مزید دکھائیں (+${clientRemaining})`
+                                    : `Load More (+${clientRemaining})`}
+                                </span>
+                              </button>
+                            )}
+                            {msg.shopFilterUrl && (
+                              <Link
+                                href={msg.shopFilterUrl}
+                                onClick={() => setOpen(false)}
+                                className={`shrink-0 inline-flex items-center justify-center py-2 px-3 bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 text-[12px] font-bold hover:brightness-95 ${btnRadius}`}
+                              >
+                                {lang === 'urdu' ? 'شاپ میں دیکھیں ←' : 'View All in Shop →'}
+                              </Link>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Size Chart Table / Image */}
                     {msg.sizeChart && (

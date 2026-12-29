@@ -104,12 +104,12 @@ export default function StructuredPaymentFieldsEditor({
               placeholder="QR Heading (e.g. Scan & Pay QR / Raast QR)"
               className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560]"
             />
-            <input
-              type="text"
+            <textarea
+              rows={2}
               value={cfg.qr_data}
               onChange={(e) => patch({ qr_data: e.target.value })}
               placeholder="Paste QR link, Raast/EasyPaisa QR text, or custom text to generate QR..."
-              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-mono text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560]"
+              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-mono leading-snug text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560] resize-y min-h-[48px]"
             />
             {cfg.qr_data.trim() && (
               <div className="flex items-center gap-2.5 pt-1">
@@ -153,12 +153,13 @@ export default function StructuredPaymentFieldsEditor({
         </div>
         {cfg.show_whatsapp && (
           <div className="space-y-1.5 pl-6">
-            <input
-              type="text"
+            <textarea
+              rows={2}
+              dir="auto"
               value={cfg.whatsapp_message}
               onChange={(e) => patch({ whatsapp_message: e.target.value })}
               placeholder="Pre-filled WhatsApp message when customer clicks button..."
-              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-medium text-gray-700 dark:text-gray-300 focus:outline-none focus:border-[#e94560]"
+              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-[#0f0f1b] px-2.5 py-2 text-[11.5px] font-medium leading-relaxed text-gray-800 dark:text-gray-200 focus:outline-none focus:border-[#e94560] resize-y min-h-[58px]"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-bold text-gray-400">Presets:</span>
@@ -200,11 +201,12 @@ export default function StructuredPaymentFieldsEditor({
           className="h-4 w-4 mt-1.5 accent-[#e94560] shrink-0 cursor-pointer"
         />
         <textarea
-          rows={2}
+          rows={3}
+          dir="auto"
           value={cfg.custom_note}
           onChange={(e) => patch({ custom_note: e.target.value })}
           placeholder="Custom Note / Urdu Instructions (e.g. اس اکاؤنٹ میں اماؤنٹ ٹرانسفر کر کے اسکرین شاٹ لازمی بھیجیں)"
-          className="flex-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-[#0f0f1b] px-2.5 py-1.5 text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560] resize-none"
+          className="flex-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-[#0f0f1b] px-2.5 py-2 text-xs font-medium leading-relaxed text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560] resize-y min-h-[82px]"
         />
       </div>
     </div>

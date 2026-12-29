@@ -165,6 +165,14 @@ export function useSettingsFormState({ initialSettings }: UseSettingsFormStatePr
         aiEmails,
       });
 
+      // Auto-commit any open inline Shipping / Payment method edits so clicking "Save Settings" never drops QR/account changes
+      if (shippingPayment.editingPayId) {
+        await shippingPayment.handleSavePaymentEdit(shippingPayment.editingPayId);
+      }
+      if (shippingPayment.editingShipId) {
+        await shippingPayment.handleSaveShippingEdit(shippingPayment.editingShipId);
+      }
+
       const result = await updateSettingsSafe(payload);
       if (result && 'error' in result) {
         toast.error(`Save failed: ${extractErrorMessage(result.error, 'Failed to save settings')}`);

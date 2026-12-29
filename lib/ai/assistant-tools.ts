@@ -110,8 +110,9 @@ const BUILTIN_SYNONYMS: Array<[RegExp, string]> = [
   [/\b(garam|sardi|sardiyan|wintr)\b/gi, 'winter'],
   [/\b(garmi|garmiyan|sumer)\b/gi, 'summer'],
   [/\b(jakt|jaket|jackets)\b/gi, 'jacket'],
-  [/\b(pant|pnts|trousr|trouser|trousers|rousrs|rouser|trausr|trowser|pajama|sweatpant|sweatpants|bottom|bottoms|jogger|joggers)\b/gi, 'trouser'],
+  [/\b(pant|pnts|trousr|trouser|trousers|rousrs|rouser|trausr|trowser|pajama|pyjama|sweatpant|sweatpants|bottom|bottoms|jogger|joggers|jogar|jogars|joggr|joger)\b/gi, 'trouser'],
   [/\b(sal|saal|yr|yrs|ye|year|years)\b/gi, 'y'],
+  [/\b(months?|mos?|mahine|maheene|mahina)\b/gi, 'm'],
 ];
 
 const STOP_WORDS = new Set([
@@ -189,66 +190,165 @@ export function applySynonyms(
   return q;
 }
 
-export function extractAgeOrSizeTokens(normalizedQuery: string): { age: number | null; sizeTokens: string[] } {
+export interface ParsedSizeIntent {
+  age: number | null;
+  monthsRange: { min: number; max: number } | null;
+  sizeTokens: string[];
+}
+
+export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeIntent {
   let age: number | null = null;
-  const ageMatch =
-    normalizedQuery.match(/\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?y\b/i) ||
-    normalizedQuery.match(/\b(\d{1,2})\s*(?:ka|ki|ke|size|saal|sal)\b/i) ||
-    normalizedQuery.match(/^\s*(\d{1,2})\s*$/);
-  if (ageMatch) {
-    const n = parseInt(ageMatch[1], 10);
-    if (n >= 0 && n <= 18) age = n;
+  let monthsRange: { min: number; max: number } | null = null;
+
+  // 1. MONTHS FIRST (strictly isolated from years & inches: "12-18m", "6-12m", "18 m", "18 months")
+  const monthRangeMatch = normalizedQuery.match(/\b(\d{1,2})\s*[-–to]+\s*(\d{1,2})\s*(?:months?|mos?|m)\b/i);
+  const monthSingleMatch = !monthRangeMatch
+    ? normalizedQuery.match(/\b(\d{1,2})\s*(?:months?|mos?|m)\b/i)
+    : null;
+  if (monthRangeMatch) {
+    const lo = parseInt(monthRangeMatch[1], 10);
+    const hi = parseInt(monthRangeMatch[2], 10);
+    if (hi <= 36) monthsRange = { min: Math.min(lo, hi), max: Math.max(lo, hi) };
+  } else if (monthSingleMatch) {
+    const m = parseInt(monthSingleMatch[1], 10);
+    if (m >= 0 && m <= 36) monthsRange = { min: m, max: m };
   }
 
+  // Strip month expressions before parsing years/inches so "18 m" NEVER becomes "18 in" or "12-18m" NEVER becomes "12y"!
+  const withoutMonths = normalizedQuery
+    .replace(/\b\d{1,2}\s*[-–to]+\s*\d{1,2}\s*(?:months?|mos?|m)\b/gi, ' ')
+    .replace(/\b\d{1,2}\s*(?:months?|mos?|m)\b/gi, ' ');
+
+  // 2. YEARS ("4 y", "4-5y", "9 saal", bare "8")
+  if (!monthsRange) {
+    const ageMatch =
+      withoutMonths.match(/\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?y\b/i) ||
+      withoutMonths.match(/\b(\d{1,2})\s*(?:ka|ki|ke|size|saal|sal)\b/i) ||
+      withoutMonths.match(/^\s*(\d{1,2})\s*$/);
+    if (ageMatch) {
+      const n = parseInt(ageMatch[1], 10);
+      if (n >= 0 && n <= 18) age = n;
+    }
+  }
+
+  // 3. EXPLICIT SIZE TOKENS (year ranges "4-5y", inch/waist "20 in" / "28", alpha "xs".."3xl")
   const sizeTokens: string[] = [];
-  // Matches sizes like "2-3y", "4-5y", "28", "30", "32", "34", "xl", "xxl", "small", "medium", "large"
-  const rawMatches = normalizedQuery.match(/\b(\d{1,2}-\d{1,2}y?|\d{2}\s*(?:in)?|xs|sm|md|lg|xl|xxl|2xl|3xl|small|medium|large)\b/gi);
+  if (monthsRange) {
+    sizeTokens.push(
+      monthsRange.min === monthsRange.max
+        ? `${monthsRange.min}m`
+        : `${monthsRange.min}-${monthsRange.max}m`
+    );
+  }
+  const rawMatches = withoutMonths.match(
+    /\b(\d{1,2}-\d{1,2}y?|\d{2}\s*in\b|\b(?:2[0-9]|3[0-9]|4[0-4])\b|xs|sm|md|lg|xl|xxl|2xl|3xl|small|medium|large)\b/gi
+  );
   if (rawMatches) {
     for (const m of rawMatches) {
       const tok = m.toLowerCase().trim();
-      // Avoid treating a bare child age like "11" as a 2-digit waist size if age was already detected
       if (age !== null && tok === String(age)) continue;
       sizeTokens.push(tok);
     }
   }
-  return { age, sizeTokens };
+  return { age, monthsRange, sizeTokens };
 }
 
-function variantMatchesSizeOrAge(
+/** Map child age (years) to kids trouser/jeans inch size (20 in – 34 in) when a product uses inch sizing. */
+function ageYearsToKidsInch(ageYears: number): number {
+  if (ageYears <= 2) return 20;
+  if (ageYears <= 4) return 22;
+  if (ageYears <= 6) return 24;
+  if (ageYears <= 8) return 26;
+  if (ageYears <= 10) return 28;
+  if (ageYears <= 12) return 30;
+  return 32;
+}
+
+/** Returns match quality score: 0 = no match, 1 = fallback/range-upper match, 2 = exact/preferred match (e.g. 4y -> 4-5y). */
+function variantSizeMatchScore(
   sizeStr: string | null | undefined,
   age: number | null,
-  sizeTokens: string[]
-): boolean {
-  if (!sizeStr) return false;
+  sizeTokens: string[],
+  monthsRange: { min: number; max: number } | null = null
+): number {
+  if (!sizeStr) return 0;
   const s = sizeStr.toLowerCase().trim();
   const isMonthSize = /\b\d{1,2}\s*(?:[-–]\s*\d{1,2}\s*)?(?:m|mo|mos|month|months)\b/i.test(s);
+  const isInchSize = /\bin\b/i.test(s) || /^(?:1[6-9]|2[0-9]|3[0-9]|4[0-4])$/.test(s);
 
+  // Case A: Customer explicitly asked for MONTHS (e.g. 12-18m, 6-12m, 18 months)
+  if (monthsRange) {
+    if (isInchSize) return 0; // NEVER mix months with inches!
+    if (isMonthSize) {
+      const mRange = s.match(/(\d{1,2})\s*[-–to]+\s*(\d{1,2})/);
+      if (mRange) {
+        const lo = parseInt(mRange[1], 10);
+        const hi = parseInt(mRange[2], 10);
+        if (monthsRange.min <= hi && monthsRange.max >= lo) return 2;
+      }
+      const mExact = s.match(/(\d{1,2})/);
+      if (mExact) {
+        const val = parseInt(mExact[1], 10);
+        if (val >= monthsRange.min && val <= monthsRange.max) return 2;
+      }
+      return 0;
+    }
+    // 12-18m or 18m can map to 1-2y (12–24 months) as a smart fallback, NEVER to 11-12y!
+    if (monthsRange.max >= 12 && monthsRange.min <= 24) {
+      const yRange = s.match(/^(\d{1,2})\s*[-–]\s*(\d{1,2})\s*y?$/);
+      if (yRange) {
+        const loY = parseInt(yRange[1], 10);
+        const hiY = parseInt(yRange[2], 10);
+        if (loY <= 1 && hiY <= 2) return 1;
+      }
+    }
+    return 0;
+  }
+
+  // Case B: Explicit size tokens (e.g. "4-5y", "28 in", "xl")
   if (sizeTokens.length > 0) {
     for (const tok of sizeTokens) {
       const tokIsMonth = /\d\s*m\b/i.test(tok);
-      // NEVER let a month variant (e.g. "6-12m") match a year token (e.g. "11-12y" or "12")!
       if (isMonthSize !== tokIsMonth) continue;
-      if (s === tok || s.includes(tok) || tok.includes(s)) return true;
+      if (s === tok) return 2;
+      if (s.includes(tok) || tok.includes(s)) return 2;
     }
   }
 
+  // Case C: Customer asked for child AGE in YEARS (e.g. "4 years", "9 years")
   if (age !== null) {
-    // NEVER match a baby month size ("3-6m", "6-12m") when the customer asked for a child aged 2+ years!
-    if (isMonthSize) {
-      return age <= 1;
+    if (isMonthSize) return age <= 1 ? 1 : 0; // NEVER match 6-12m for 2+ years!
+    if (isInchSize) {
+      // Smart size-chart mapping for inch-based trousers/jeans (e.g. 9 years -> 28 in)
+      const inchNum = parseInt(s.replace(/\D/g, ''), 10);
+      const targetInch = ageYearsToKidsInch(age);
+      if (inchNum === targetInch) return 2;
+      if (Math.abs(inchNum - targetInch) <= 2) return 1;
+      return 0;
     }
     const rangeMatch = s.match(/(\d{1,2})\s*[-–to]+\s*(\d{1,2})/);
     if (rangeMatch) {
       const lo = parseInt(rangeMatch[1], 10);
       const hi = parseInt(rangeMatch[2], 10);
-      // Guard against waist/inch sizes like "26-36" falsely matching child age
-      if (hi <= 18 && age >= lo && age <= hi) return true;
+      if (hi <= 18 && age >= lo && age <= hi) {
+        // Prefer lower-bound match (e.g. for 4 years, "4-5y" scores 2 while "3-4y" scores 1!)
+        return lo === age ? 2 : 1;
+      }
     }
     const exactMatch = s.match(/\b(\d{1,2})\s*y\b/);
-    if (exactMatch && parseInt(exactMatch[1], 10) === age) return true;
+    if (exactMatch && parseInt(exactMatch[1], 10) === age) return 2;
   }
 
-  return false;
+  return 0;
+}
+
+function variantMatchesSizeOrAge(
+  sizeStr: string | null | undefined,
+  age: number | null,
+  sizeTokens: string[],
+  monthsRange: { min: number; max: number } | null = null
+): boolean {
+  return variantSizeMatchScore(sizeStr, age, sizeTokens, monthsRange) > 0;
 }
 
 const ALPHA_SIZE_ORDER: Record<string, number> = {
@@ -283,8 +383,9 @@ function mapProductRow(row: Record<string, unknown>): AssistantProductDTO {
     ? (row.product_variants as Array<Record<string, unknown>>)
     : [];
 
+  // Keep ALL active variants (including stock: 0) so UI can show out-of-stock options struck-through & disabled (like PDP!)
   const variants: AssistantVariantDTO[] = rawVariants
-    .filter((v) => v.active !== false && v.is_active !== false && Number(v.stock ?? 0) > 0)
+    .filter((v) => v.active !== false && v.is_active !== false)
     .map((v) => ({
       id: String(v.id),
       size: typeof v.size === 'string' ? v.size : typeof v.custom_value === 'string' ? v.custom_value : null,
@@ -296,7 +397,7 @@ function mapProductRow(row: Record<string, unknown>): AssistantProductDTO {
           : row.compare_at_price != null
           ? Number(row.compare_at_price)
           : null,
-      stock: Number(v.stock ?? 0),
+      stock: Math.max(0, Number(v.stock ?? 0)),
       active: true,
       image_url:
         typeof v.image_url === 'string'
@@ -509,6 +610,7 @@ async function fetchStoreCatalogProfileRaw(): Promise<StoreCatalogProfile> {
       catCounts.set(dto.category_name, (catCounts.get(dto.category_name) || 0) + 1);
     }
     for (const v of dto.variants) {
+      if (v.stock <= 0) continue;
       if (v.size) sizeCounts.set(v.size.trim(), (sizeCounts.get(v.size.trim()) || 0) + 1);
       if (v.color) colorCounts.set(v.color.trim(), (colorCounts.get(v.color.trim()) || 0) + 1);
     }
@@ -595,9 +697,9 @@ export async function getActiveOptionsForFilter(params: {
 }): Promise<{ sizes: string[]; categories: string[]; colors: string[] }> {
   const rows = await getCachedCatalogSnapshot();
   const aud = (params.audience || '').toLowerCase();
-  const { age, sizeTokens } = params.size
+  const { age, monthsRange, sizeTokens } = params.size
     ? extractAgeOrSizeTokens(params.size)
-    : { age: null, sizeTokens: [] as string[] };
+    : { age: null, monthsRange: null, sizeTokens: [] as string[] };
 
   const sizeCounts = new Map<string, number>();
   const catCounts = new Map<string, number>();
@@ -613,14 +715,15 @@ export async function getActiveOptionsForFilter(params: {
     if (aud === 'men' && /\b(women|ladies|girl|girls)\b/.test(hay) && !/\b(men|unisex)\b/.test(hay)) continue;
     if (aud === 'women' && /\b(men|gents|boy|boys)\b/.test(hay) && !/\b(women|unisex)\b/.test(hay)) continue;
 
+    const inStockVars = dto.variants.filter((v) => v.stock > 0);
     const matchingVariants =
-      age !== null || sizeTokens.length > 0
-        ? dto.variants.filter((v) => variantMatchesSizeOrAge(v.size, age, sizeTokens))
-        : dto.variants;
+      age !== null || monthsRange !== null || sizeTokens.length > 0
+        ? inStockVars.filter((v) => variantMatchesSizeOrAge(v.size, age, sizeTokens, monthsRange))
+        : inStockVars;
 
-    if ((age !== null || sizeTokens.length > 0) && matchingVariants.length === 0) continue;
+    if ((age !== null || monthsRange !== null || sizeTokens.length > 0) && matchingVariants.length === 0) continue;
 
-    for (const v of dto.variants) {
+    for (const v of inStockVars) {
       if (v.size) sizeCounts.set(v.size, (sizeCounts.get(v.size) || 0) + 1);
     }
 
@@ -802,7 +905,7 @@ export async function searchAssistantProducts(params: {
   maxBudget?: number | null;
 }): Promise<{ products: AssistantProductDTO[]; totalMatched: number }> {
   const normalized = applySynonyms(params.rawQuery, params.customSynonyms);
-  const { age, sizeTokens } = extractAgeOrSizeTokens(normalized);
+  const { age, monthsRange, sizeTokens } = extractAgeOrSizeTokens(normalized);
 
   const gender: 'boys' | 'girls' | 'men' | 'women' | null = /\bboys\b/.test(normalized)
     ? 'boys'
@@ -907,15 +1010,18 @@ export async function searchAssistantProducts(params: {
         if (/\bwomen|ladies|unisex\b/.test(haystack)) score += 14;
       }
 
-      // Size / age match against real in-stock variants or title
-      if (age !== null || sizeTokens.length > 0) {
-        const hasMatchingVariant = dto.variants.some((v) =>
-          variantMatchesSizeOrAge(v.size, age, sizeTokens)
+      // Size / age match against real IN-STOCK variants (months, years, and inches strictly separated!)
+      const inStockVariants = dto.variants.filter((v) => v.stock > 0);
+      const wantsPack = /\b(pack|bundle|combo)\b/i.test(cleanRawPhrase);
+      if (age !== null || monthsRange !== null || sizeTokens.length > 0) {
+        const bestSizeScore = inStockVariants.reduce(
+          (best, v) => Math.max(best, variantSizeMatchScore(v.size, age, sizeTokens, monthsRange)),
+          0
         );
-        const titleMatches = variantMatchesSizeOrAge(dto.name, age, sizeTokens);
-        if (hasMatchingVariant) {
-          score += 22;
-        } else if (titleMatches && dto.variants.length === 0) {
+        const titleScore = variantSizeMatchScore(dto.name, age, sizeTokens, monthsRange);
+        if (bestSizeScore > 0) {
+          score += bestSizeScore === 2 ? 26 : 18;
+        } else if (titleScore > 0 && dto.variants.length === 0) {
           score += 14;
         } else if (dto.variants.length > 0) {
           return null;
@@ -977,9 +1083,13 @@ export async function searchAssistantProducts(params: {
         if (hitName) {
           score += hitNameExact ? 14 : 11;
           keywordHits++;
-          // If customer specifically asked for trousers/pants (not a tracksuit set), boost standalone bottoms!
-          if (tok === 'trouser' && !/\b(tracksuit|hoodie|sweatshirt|set)\b/.test(nameLower)) {
-            score += 14;
+          // Strictly separate single bottoms (joggers/sweatpants/trousers) from full tracksuit sets!
+          if (tok === 'trouser') {
+            if (!/\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)) {
+              score += 28;
+            } else {
+              score -= 10;
+            }
           }
         } else if (hitColor) {
           score += 11;
@@ -987,7 +1097,7 @@ export async function searchAssistantProducts(params: {
         } else if (hitCat) {
           score += 10;
           keywordHits++;
-          if (tok === 'trouser' && /bottom/i.test(dto.category_name || '')) score += 10;
+          if (tok === 'trouser' && /bottom/i.test(dto.category_name || '')) score += 18;
         } else if (hitHay) {
           score += 5;
           keywordHits++;
@@ -1002,31 +1112,33 @@ export async function searchAssistantProducts(params: {
         return null;
       }
 
-      // Pick the exact matching in-stock variant so UI pre-selects BOTH requested color AND size!
-      let recommendedVariantId: string | null = null;
-      const hasSizeReq = age !== null || sizeTokens.length > 0;
-      const matchesRequestedColor = (v: AssistantVariantDTO) =>
-        Boolean(v.color) && nonGenderTokens.some((t) => v.color!.toLowerCase().includes(t));
-      const matchesRequestedSize = (v: AssistantVariantDTO) =>
-        hasSizeReq && variantMatchesSizeOrAge(v.size, age, sizeTokens);
+      // Pick the exact matching IN-STOCK variant (preferring single non-pack colors & lower-bound age like 4y -> 4-5y!)
+      const hasSizeReq = age !== null || monthsRange !== null || sizeTokens.length > 0;
+      const isPackColor = (c?: string | null) => Boolean(c && /\b(pack|bundle|combo|off|%)\b/i.test(c));
+      const colorTokens = nonGenderTokens.filter((t) =>
+        dto.variants.some((v) => v.color && v.color.toLowerCase().includes(t))
+      );
 
-      // 1. Prefer variant matching BOTH requested color AND size
-      if (hasSizeReq && nonGenderTokens.length > 0) {
-        const bothVar = dto.variants.find((v) => matchesRequestedColor(v) && matchesRequestedSize(v));
-        if (bothVar) recommendedVariantId = bothVar.id;
+      let bestVariant: AssistantVariantDTO | null = null;
+      let bestVarScore = -1;
+      for (const v of inStockVariants) {
+        let vs = 0;
+        if (!wantsPack && isPackColor(v.color)) vs -= 20; // NEVER auto-select Pack of 3 unless requested!
+        const szScore = hasSizeReq ? variantSizeMatchScore(v.size, age, sizeTokens, monthsRange) : 0;
+        if (szScore === 2) vs += 30;
+        else if (szScore === 1) vs += 16;
+        if (colorTokens.length > 0 && v.color) {
+          const cLower = v.color.toLowerCase();
+          if (colorTokens.some((ct) => cLower === ct || cLower.startsWith(ct))) vs += 26;
+          else if (colorTokens.some((ct) => cLower.includes(ct))) vs += 18;
+        }
+        if (vs > bestVarScore) {
+          bestVarScore = vs;
+          bestVariant = v;
+        }
       }
-      // 2. Otherwise prefer exact requested color (so typing "Grey" highlights Grey!)
-      if (!recommendedVariantId && nonGenderTokens.length > 0) {
-        const colorVar = dto.variants.find((v) => matchesRequestedColor(v));
-        if (colorVar) recommendedVariantId = colorVar.id;
-      }
-      // 3. Otherwise exact requested size
-      if (!recommendedVariantId && hasSizeReq) {
-        const matchedVar = dto.variants.find((v) => matchesRequestedSize(v));
-        if (matchedVar) recommendedVariantId = matchedVar.id;
-      }
-      if (recommendedVariantId) {
-        dto.recommended_variant_id = recommendedVariantId;
+      if (bestVariant) {
+        dto.recommended_variant_id = bestVariant.id;
       }
 
       // Smart Recommendation Boost: favor well-stocked inventory, featured picks, and recently added arrivals!
@@ -1044,7 +1156,7 @@ export async function searchAssistantProducts(params: {
     .filter((x): x is { dto: AssistantProductDTO; score: number } => x !== null)
     .sort((a, b) => b.score - a.score);
 
-  const limit = Math.min(params.limit ?? 3, 6);
+  const limit = Math.min(params.limit ?? 12, 24);
   return {
     products: scored.slice(0, limit).map((s) => s.dto),
     totalMatched: scored.length,

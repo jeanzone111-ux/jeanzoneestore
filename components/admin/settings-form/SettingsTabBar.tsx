@@ -114,9 +114,9 @@ export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps)
   const customizerTab = TABS.find((t) => t.id === 'customizer')!;
 
   return (
-    <div className="w-full bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl p-2 shadow-xs mb-6 space-y-1.5">
-      {/* Row 1: 4 Clear Categories + Pinned Visual Customizer (with moving arrows + native touch swipe) */}
-      <div className="pb-1 border-b border-gray-100 dark:border-gray-800">
+    <div className="w-full bg-white dark:bg-[#16162a] border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-xs mb-6 overflow-hidden">
+      {/* Row 1: Main Category Bar — Elevated Segmented Primary Tabs + Pinned Visual Customizer */}
+      <div className="bg-gray-100/85 dark:bg-white/[0.04] px-2.5 py-2 border-b border-gray-200/80 dark:border-gray-800">
         <HorizontalScrollTabs id="settings-cat-bar" className="py-0.5" activeTrigger={selectedCategory}>
           {CATEGORIES.map((cat) => {
             const Icon = cat.icon;
@@ -126,13 +126,13 @@ export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps)
                 key={cat.key}
                 type="button"
                 onClick={() => handleCategoryClick(cat.key)}
-                className={`snap-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all shrink-0 min-h-[38px] cursor-pointer ${
+                className={`snap-start inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-[12px] sm:text-[13px] whitespace-nowrap transition-all duration-150 shrink-0 min-h-[40px] cursor-pointer touch-manipulation active:scale-[0.97] ${
                   isCatActive
-                    ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-xs'
-                    : 'text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900'
+                    ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-extrabold shadow-sm ring-1 ring-black/10 dark:ring-white/20'
+                    : 'text-gray-600 dark:text-gray-400 bg-transparent hover:bg-white/80 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white font-bold'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <Icon className={`h-4 w-4 shrink-0 ${isCatActive ? 'opacity-100' : 'opacity-70'}`} />
                 <span>{cat.label}</span>
               </button>
             );
@@ -142,45 +142,62 @@ export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps)
             id="tab-btn-customizer"
             type="button"
             onClick={() => handleTabClick(customizerTab)}
-            className={`snap-start ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all shrink-0 min-h-[38px] border shadow-xs cursor-pointer ${
+            className={`snap-start ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all shrink-0 min-h-[40px] border shadow-xs cursor-pointer touch-manipulation active:scale-[0.97] ${
               activeTab === 'customizer'
                 ? 'bg-gradient-to-r from-[#e94560] to-orange-500 text-white border-transparent shadow-md'
-                : 'bg-gradient-to-r from-[#e94560]/10 via-purple-500/10 to-amber-500/15 hover:from-[#e94560]/20 hover:to-amber-500/25 text-[#e94560] dark:text-amber-400 border-[#e94560]/35'
+                : 'bg-white dark:bg-[#1e1e36] hover:bg-orange-50/70 dark:hover:bg-white/10 text-[#e94560] dark:text-amber-400 border-[#e94560]/30'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-500 shrink-0" />
             <span>Customizer</span>
-            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded-full bg-[#e94560]/20 text-[#e94560] dark:text-white dark:bg-white/20">
+            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded-full bg-[#e94560]/15 text-[#e94560] dark:text-white dark:bg-white/20">
               Visual
             </span>
           </button>
         </HorizontalScrollTabs>
       </div>
 
-      {/* Row 2: Sub-tabs for Selected Category (with moving arrows + native mobile touch swipe) */}
-      <HorizontalScrollTabs id="settings-tab-bar" className="py-0.5" activeTrigger={activeTab}>
-        {visibleTabs.map((tab) => {
-          const { id, label, icon: Icon } = tab;
-          const isActive = activeTab === id;
-          return (
-            <button
-              key={id}
-              id={`tab-btn-${id}`}
-              type="button"
-              onClick={() => handleTabClick(tab)}
-              style={isActive ? { backgroundColor: 'var(--color-primary, #e94560)' } : undefined}
-              className={`snap-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 min-h-[40px] sm:min-h-[36px] ${
-                isActive
-                  ? 'text-white shadow-xs font-black'
-                  : 'text-gray-600 dark:text-gray-400 bg-gray-50/80 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </HorizontalScrollTabs>
+      {/* Row 2: Sub-Tabs — Lighter Secondary Soft-Tinted & Underlined Navigation */}
+      <div className="px-2.5 py-2 bg-white dark:bg-[#16162a]">
+        <HorizontalScrollTabs id="settings-tab-bar" className="py-0.5" activeTrigger={activeTab}>
+          {visibleTabs.map((tab) => {
+            const { id, label, icon: Icon } = tab;
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                id={`tab-btn-${id}`}
+                type="button"
+                onClick={() => handleTabClick(tab)}
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: 'color-mix(in srgb, var(--color-primary, #e94560) 11%, transparent)',
+                        color: 'var(--color-primary, #e94560)',
+                        borderColor: 'color-mix(in srgb, var(--color-primary, #e94560) 32%, transparent)',
+                      }
+                    : undefined
+                }
+                className={`relative snap-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] sm:text-xs whitespace-nowrap transition-all duration-150 cursor-pointer touch-manipulation active:scale-[0.97] shrink-0 min-h-[36px] sm:min-h-[34px] border ${
+                  isActive
+                    ? 'font-extrabold shadow-2xs'
+                    : 'font-semibold text-gray-500 dark:text-gray-400 bg-transparent border-transparent hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'opacity-100' : 'opacity-70'}`} />
+                <span>{label}</span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: 'var(--color-primary, #e94560)' }}
+                    className="absolute left-2.5 right-2.5 -bottom-[1px] h-[2.5px] rounded-full"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </HorizontalScrollTabs>
+      </div>
     </div>
   );
 }

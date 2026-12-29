@@ -148,23 +148,25 @@ export default function PaymentMethodsCard({
                         className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] px-3 py-1.5 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none resize-none"
                       />
                     )}
-                    <div className="flex justify-end gap-1.5">
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingPayId(null)}
+                        disabled={isBusy}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-200 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 text-[11px] font-bold rounded-lg cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>Cancel</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleSavePaymentEdit(method.id)}
                         disabled={isBusy}
                         aria-busy={checkPending(`pay-save:${method.id}`) || undefined}
-                        className="p-1.5 bg-green-500 hover:bg-green-600 text-white rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold rounded-lg shadow-xs cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {checkPending(`pay-save:${method.id}`) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingPayId(null)}
-                        disabled={isBusy}
-                        className="p-1.5 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-lg cursor-pointer active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <X className="h-3.5 w-3.5" />
+                        <span>Save Method</span>
                       </button>
                     </div>
                   </div>

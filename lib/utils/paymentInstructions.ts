@@ -164,6 +164,7 @@ export function summarizePaymentInstructions(raw?: string | null): string {
   if (cfg.show_bank_name && cfg.bank_name) parts.push(cfg.bank_name);
   if (cfg.show_account_title && cfg.account_title) parts.push(cfg.account_title);
   if (cfg.show_account_number && cfg.account_number) parts.push(cfg.account_number);
+  if (cfg.show_qr && cfg.qr_data) parts.push('QR Enabled');
   if (cfg.show_whatsapp && cfg.whatsapp_number) parts.push(`WA: ${cfg.whatsapp_number}`);
   if (parts.length === 0 && cfg.show_custom_note && cfg.custom_note) return cfg.custom_note;
   return parts.join(' · ');

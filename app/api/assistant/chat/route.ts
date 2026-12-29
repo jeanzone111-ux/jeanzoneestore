@@ -296,14 +296,53 @@ export async function POST(req: NextRequest) {
 
     const parsedQuery = parseCustomerQuery(userText, catalogProfile, customSynonyms);
     const normUser = parsedQuery.normalized;
+
+    // Strict Language Resolution: Manual selection ALWAYS wins; Auto follows latest typed message!
+    const resolveReplyLang = (): 'en' | 'urdu' | 'roman' => {
+      if (body.language === 'en') return 'en';
+      if (body.language === 'urdu') return 'urdu';
+      if (body.language === 'roman') return 'roman';
+      // Auto-detect from user's current typed message
+      if (/[\u0600-\u06FF]/.test(userText)) return 'urdu';
+      if (
+        /\b(kya|kia|hai|hain|mera|meri|mere|dikhao|dikao|chahiye|chahye|saal|sal|beta|beti|bacha|bachi|kitne|kitna|kaunsa|konsa|sasta|mehenga|ji|bhai|aur|batao|bataen|bhej|dein|do|hain|nahi|nhi|karo|kro|apna|mujhe)\b/i.test(
+          userText
+        )
+      ) {
+        return 'roman';
+      }
+      if (
+        /\b(show|me|in|for|please|need|want|price|size|sizes|color|colour|years|months|track|order|best|sellers|delivery|shipping|payment|available|black|blue|red|green|pink|white|grey|jeans|hoodie|jogger|joggers|sweatpants|trousers|jacket|frock|hi|hello|hey|thanks)\b/i.test(
+          userText
+        )
+      ) {
+        return 'en';
+      }
+      if (cfg.tone === 'polite_english') return 'en';
+      if (cfg.tone === 'urdu_script') return 'urdu';
+      return 'roman';
+    };
+    const replyLang = resolveReplyLang();
+    const t = (en: string, roman: string, urdu: string) =>
+      replyLang === 'en' ? en : replyLang === 'urdu' ? urdu : roman;
+
     if (/\bboys\b/.test(normUser)) memory.audience = 'boys';
     else if (/\bgirls\b/.test(normUser)) memory.audience = 'girls';
     else if (/\bmen\b/.test(normUser)) memory.audience = 'men';
     else if (/\bwomen\b/.test(normUser)) memory.audience = 'women';
 
     const { age: detectedAge, sizeTokens: detectedSizes } = parsedQuery;
-    if (detectedSizes.length > 0) memory.size = detectedSizes[0];
-    else if (detectedAge !== null) memory.size = `${detectedAge}y`;
+    const { monthsRange: detectedMonths } = extractAgeOrSizeTokens(normUser);
+    if (detectedMonths) {
+      memory.size =
+        detectedMonths.min === detectedMonths.max
+          ? `${detectedMonths.min}m`
+          : `${detectedMonths.min}-${detectedMonths.max}m`;
+    } else if (detectedSizes.length > 0) {
+      memory.size = detectedSizes[0];
+    } else if (detectedAge !== null) {
+      memory.size = `${detectedAge}y`;
+    }
 
     const colorMatch = normUser.match(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/i);
     const itemMatch = normUser.match(/\b(tracksuit|hoodie|sweatshirt|jeans|denim|frock|jacket|trouser|pants|joggers|cargo|bottoms|sweatpants|shirt|tshirt|t-shirt|coord|co-ord|sweater|shorts|kurta|dress|shoes)\b/i);
@@ -742,8 +781,16 @@ export async function POST(req: NextRequest) {
     if (isGreetingOrSmallTalk) {
       const hasCart = Boolean(body.cartSummary && body.cartSummary.totalItems > 0);
       const reply = hasCart
-        ? `Assalam-o-Alaikum! Aapke cart mein ${body.cartSummary!.totalItems} item${body.cartSummary!.totalItems > 1 ? 's' : ''} hain — kya aur koi article dekhna hai ya checkout karein?`
-        : `Assalam-o-Alaikum! ${storeLabel} mein khush-amdeed — aaj kis category ya size mein shopping karni hai?`;
+        ? t(
+            `Hello! You have ${body.cartSummary!.totalItems} item${body.cartSummary!.totalItems > 1 ? 's' : ''} in your bag — would you like to browse more or proceed to checkout?`,
+            `Assalam-o-Alaikum! Aapke cart mein ${body.cartSummary!.totalItems} item${body.cartSummary!.totalItems > 1 ? 's' : ''} hain — kya aur koi article dekhna hai ya checkout karein?`,
+            `السلام علیکم! آپ کے بیگ میں ${body.cartSummary!.totalItems} آئٹمز موجود ہیں — کیا مزید کچھ دیکھنا ہے یا چیک آؤٹ کریں؟`
+          )
+        : t(
+            `Hello! Welcome to ${storeLabel} — what category, size, or item are you shopping for today?`,
+            `Assalam-o-Alaikum! ${storeLabel} mein khush-amdeed — aaj kis category ya size mein shopping karni hai?`,
+            `السلام علیکم! ${storeLabel} میں خوش آمدید — آج آپ کس کیٹگری یا سائز میں شاپنگ کرنا چاہتے ہیں؟`
+          );
       return NextResponse.json({
         sessionId: body.sessionId || null,
         messageId: null,
@@ -763,7 +810,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         sessionId: body.sessionId || null,
         messageId: null,
-        reply: `Maaf kijiye, main sirf ${storeLabel} ki shopping, sizes, aur orders mein madad karta hoon — batayein konsa article dikhaoon?`,
+        reply: t(
+          `Sorry, I only assist with shopping, sizes, and orders at ${storeLabel}. What product can I help you find?`,
+          `Maaf kijiye, main sirf ${storeLabel} ki shopping, sizes, aur orders mein madad karta hoon — batayein konsa article dikhaoon?`,
+          `معذرت، میں صرف ${storeLabel} کی شاپنگ، سائزز اور آرڈرز میں مدد کر سکتا ہوں — بتائیں کون سا آئٹم دکھاؤں؟`
+        ),
         products: [],
         sizeChart: null,
         trackedOrder: null,
@@ -780,22 +831,29 @@ export async function POST(req: NextRequest) {
       const opts = await getActiveOptionsForFilter({ audience: memory.audience });
       const audLabel =
         memory.audience === 'girls'
-          ? 'Beti (Girls)'
+          ? t('Girls', 'Beti (Girls)', 'لڑکیوں (Girls)')
           : memory.audience === 'boys'
-          ? 'Beta (Boys)'
+          ? t('Boys', 'Beta (Boys)', 'لڑکوں (Boys)')
           : memory.audience === 'men'
           ? 'Men'
           : 'Women';
       const sizeRangeText =
         opts.sizes.length >= 2
-          ? ` (${opts.sizes[0]} se ${opts.sizes[opts.sizes.length - 1]} tak available)`
+          ? t(
+              ` (${opts.sizes[0]} to ${opts.sizes[opts.sizes.length - 1]} in stock)`,
+              ` (${opts.sizes[0]} se ${opts.sizes[opts.sizes.length - 1]} tak available)`,
+              ` (${opts.sizes[0]} سے ${opts.sizes[opts.sizes.length - 1]} تک دستیاب)`
+            )
           : '';
-      const reply =
+      const reply = t(
+        `Sure! What age or size do you need for ${audLabel}?${sizeRangeText} — pick below or type directly:`,
         memory.audience === 'girls'
           ? `Ji zaroor, ${audLabel} ke liye dikha deta hoon! Kitni umar (age/size) ki bachi hai?${sizeRangeText} — swipe karke choose karein ya type kar dein:`
           : memory.audience === 'boys'
           ? `Ji zaroor, ${audLabel} ke liye dikha deta hoon! Kitni umar (age/size) ka bacha hai?${sizeRangeText} — swipe karke choose karein ya type kar dein:`
-          : `Ji zaroor, ${audLabel} collection ke liye konsa size chahiye?${sizeRangeText}`;
+          : `Ji zaroor, ${audLabel} collection ke liye konsa size chahiye?${sizeRangeText}`,
+        `جی ضرور، ${audLabel} کے لیے کون سا سائز یا عمر چاہیے؟${sizeRangeText} — نیچے سے منتخب کریں یا ٹائپ کریں:`
+      );
       const sid = await persistFastTurn(reply, 'guided-step-1-age');
       return NextResponse.json({
         sessionId: sid,
@@ -825,7 +883,11 @@ export async function POST(req: NextRequest) {
         ])
       ).slice(0, 12);
       if (step2Chips.length > 0) {
-        const reply = `${memory.size} mein kya dekhna chahti hain — koi khaas category ya color type karein, ya neeche se choose karein:`;
+        const reply = t(
+          `Great! What category or color would you like in ${memory.size}? Type directly or choose below:`,
+          `${memory.size} mein kya dekhna chahti hain — koi khaas category ya color type karein, ya neeche se choose karein:`,
+          `${memory.size} میں کون سی کیٹگری یا رنگ دیکھنا ہے؟ ٹائپ کریں یا نیچے سے منتخب کریں:`
+        );
         const sid = await persistFastTurn(reply, 'guided-step-2-category');
         return NextResponse.json({
           sessionId: sid,
@@ -917,11 +979,11 @@ export async function POST(req: NextRequest) {
           relaxationNote = `MULTI-SHOPPER QUERY: Customer is shopping for MULTIPLE people/sizes (${multiSegments.slice(0, 2).join(' + ')}). Briefly highlight the matching items for EACH person/size shown below, and ask if they want to see more for either one!`;
         }
       } else {
-        // Stage 1: Exact search with current query + memory + parsed budget
+        // Stage 1: Exact search — fetch up to 18 matching items in ONE shot for instant client-side Load More (0 extra AI calls!)
         res = await searchAssistantProducts({
           rawQuery: effectiveSearchQuery,
           customSynonyms,
-          limit: 3,
+          limit: 18,
           excludeProductIds: excludeIds,
           saleOnly: saleOnly || parsedQuery.saleOnly,
           minBudget: parsedQuery.minBudget,
@@ -1280,19 +1342,24 @@ export async function POST(req: NextRequest) {
       if (relaxationNote) {
         dbContextParts.push(`SMART ALTERNATIVE NOTE: ${relaxationNote}`);
       }
+      const topForPrompt = products.slice(0, 3);
       dbContextParts.push(
-        `REAL IN-STOCK MATCHING PRODUCTS (${totalMatched} total matched, showing top ${products.length} as interactive cards below):\n` +
-          products
+        `REAL IN-STOCK MATCHING PRODUCTS (${totalMatched} total matched, showing top ${topForPrompt.length} as interactive cards below):\n` +
+          topForPrompt
             .map((p, i) => {
               const detailText =
-                wantsProductDetails || products.length === 1
+                wantsProductDetails || topForPrompt.length === 1
                   ? p.short_description || p.description_snippet || ''
                   : '';
+              const inStockSizes = p.variants.filter((v) => v.stock > 0 && v.size).map((v) => v.size);
+              const inStockColors = Array.from(
+                new Set(p.variants.filter((v) => v.stock > 0 && v.color).map((v) => v.color))
+              );
               return (
                 `${i + 1}. ${p.name} — ${settings.currency_symbol || 'Rs.'} ${p.price}` +
                 (p.compare_at_price && p.compare_at_price > p.price ? ` (was ${p.compare_at_price})` : '') +
-                ` | In-stock sizes: ${p.sizes.join(', ') || 'Standard'}` +
-                (p.colors.length ? ` | Colors: ${p.colors.join(', ')}` : '') +
+                ` | In-stock sizes: ${Array.from(new Set(inStockSizes)).join(', ') || 'Standard'}` +
+                (inStockColors.length ? ` | Colors: ${inStockColors.join(', ')}` : '') +
                 (detailText ? ` | Details/Fabric: ${detailText}` : '')
               );
             })
@@ -1320,13 +1387,11 @@ export async function POST(req: NextRequest) {
     }
 
     const langDirective =
-      body.language === 'urdu' || cfg.tone === 'urdu_script'
-        ? 'Reply in natural, polite Urdu script (اردو).'
-        : body.language === 'en' || cfg.tone === 'polite_english'
-        ? 'Reply in warm, concise English.'
-        : body.language === 'roman' || cfg.tone === 'friendly_roman_urdu'
-        ? 'Reply in warm, friendly Roman Urdu (natural Pakistani shop salesman style).'
-        : 'Auto-detect the customer language (Roman Urdu, Urdu script اردو, English, etc.) and reply naturally in the SAME language.';
+      replyLang === 'urdu'
+        ? 'STRICT LANGUAGE: You MUST reply ONLY in natural, polite Urdu script (اردو). Do NOT use Roman Urdu or English sentences.'
+        : replyLang === 'en'
+        ? 'STRICT LANGUAGE: You MUST reply ONLY in clear, warm, concise English. NEVER reply in Roman Urdu or Urdu.'
+        : 'STRICT LANGUAGE: Reply in warm, friendly Roman Urdu (natural Pakistani shop salesman style).';
 
     const trainingText = [
       persona?.customInstructions ? `Shared Store AI Persona: ${persona.customInstructions}` : '',
@@ -1382,12 +1447,12 @@ export async function POST(req: NextRequest) {
 
     const replyCacheKey = isCacheableTurn
       ? [
-          body.language || cfg.tone,
+          replyLang,
           userText.trim().toLowerCase(),
           memory.audience || '',
           memory.size || '',
           memory.itemType || '',
-          products.map((p) => p.id).join(','),
+          products.slice(0, 3).map((p) => p.id).join(','),
           sizeChart?.name || '',
         ].join('|')
       : '';
