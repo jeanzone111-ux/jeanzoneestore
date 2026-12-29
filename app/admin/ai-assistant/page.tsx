@@ -132,8 +132,16 @@ function AdminAIAssistantInner() {
     thumbsDown: 0,
     markedWrong: 0,
     totalTokens: 0,
+    satisfactionPct: null as number | null,
+    cartConversionPct: 0,
+    fastRouterPct: 0,
   });
   const [trendingQueries, setTrendingQueries] = useState<Array<{ text: string; count: number }>>([]);
+  const [topRecommendedProducts, setTopRecommendedProducts] = useState<Array<{ name: string; count: number }>>([]);
+  const [topEntryPages, setTopEntryPages] = useState<Array<{ page: string; count: number }>>([]);
+  const [recentDislikeFeedback, setRecentDislikeFeedback] = useState<
+    Array<{ id: string; content: string; feedback?: string | null; note?: string | null; created_at: string }>
+  >([]);
   const [chatsLoading, setChatsLoading] = useState(false);
 
   // Dedicated Assistant API Key state (stored encrypted server-side; never returned in plaintext)
@@ -207,6 +215,9 @@ function AdminAIAssistantInner() {
         setSessions(data.sessions || []);
         if (data.stats) setStats((prev) => ({ ...prev, ...data.stats }));
         if (Array.isArray(data.trendingQueries)) setTrendingQueries(data.trendingQueries);
+        if (Array.isArray(data.topRecommendedProducts)) setTopRecommendedProducts(data.topRecommendedProducts);
+        if (Array.isArray(data.topEntryPages)) setTopEntryPages(data.topEntryPages);
+        if (Array.isArray(data.recentDislikeFeedback)) setRecentDislikeFeedback(data.recentDislikeFeedback);
       }
     } catch {
       toast.error('Failed to load chats & reports');
@@ -2180,6 +2191,65 @@ function AdminAIAssistantInner() {
           {/* TAB 7: REPORTS & AUTO-LEARNING INSIGHTS */}
           {activeTab === 'reports' && (
             <div className="space-y-4">
+              {/* Performance Intelligence Header + 1-Click Export Insights to JSON Brain */}
+              <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold">
+                    Satisfaction: {stats.satisfactionPct !== null ? `${stats.satisfactionPct}%` : '—'}
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold">
+                    Cart Rate: {stats.cartConversionPct}%
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-extrabold">
+                    0-Cost Fast-Router: {stats.fastRouterPct}%
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={loadChats}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${chatsLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const insightsPack = {
+                        version: 1,
+                        exported_from: 'reports_insights',
+                        store_name: settings?.store_name || 'Store',
+                        stats,
+                        top_shopper_questions: trendingQueries,
+                        top_recommended_products: topRecommendedProducts,
+                        top_entry_pages: topEntryPages,
+                        disliked_or_flagged: recentDislikeFeedback,
+                        training_items: trendingQueries.map((q) => ({
+                          kind: 'qa',
+                          title: `Top Shopper Question (${q.count}x)`,
+                          input_text: q.text,
+                          output_text: '',
+                          active: true,
+                        })),
+                      };
+                      const blob = new Blob([JSON.stringify(insightsPack, null, 2)], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `ai-shopper-insights-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.success('Shopper Insights exported (.json) — edit with Claude & drag-drop into Training!');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-[#e94560] text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Insights JSON</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {[
                   { label: 'Total Chats', value: stats.totalChats },
@@ -2201,6 +2271,84 @@ function AdminAIAssistantInner() {
                     <span className="text-2xl font-black text-gray-900">{kpi.value}</span>
                   </div>
                 ))}
+              </div>
+
+              {/* Visitor Intelligence: Top Recommended Products + Top Entry Pages + Dislike Feedback */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-700">
+                    Top Recommended Articles &amp; Visitor Pages
+                  </h3>
+                  {topRecommendedProducts.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {topRecommendedProducts.map((p, i) => (
+                        <div key={i} className="flex items-center justify-between gap-2 text-xs py-1 border-b last:border-b-0 border-gray-100">
+                          <span className="font-semibold text-gray-800 truncate">{p.name}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-extrabold text-[10px] shrink-0">
+                            {p.count}× shown
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-gray-400 py-3">No product recommendations logged yet.</div>
+                  )}
+                  {topEntryPages.length > 0 && (
+                    <div className="pt-2 border-t border-gray-100 space-y-1">
+                      <span className="text-[10px] font-extrabold uppercase text-gray-400">Where Visitors Open AI</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {topEntryPages.map((ep, i) => (
+                          <span
+                            key={i}
+                            className="px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-[11px] font-bold text-gray-700"
+                          >
+                            {ep.page} <span className="text-[#e94560]">({ep.count})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-red-600">
+                    Dislikes &amp; Customer Issue Feedback ({recentDislikeFeedback.length})
+                  </h3>
+                  {recentDislikeFeedback.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-emerald-600 font-bold">
+                      Zero dislikes or flagged issues — assistant quality is clean!
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      {recentDislikeFeedback.map((fb) => (
+                        <div
+                          key={fb.id}
+                          className="p-2.5 rounded-xl bg-red-50/50 border border-red-200/70 space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-extrabold">
+                              {fb.note || 'Disliked Reply'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewKind('instruction');
+                                setNewInput(fb.note || 'Fix disliked reply');
+                                setNewOutput('');
+                                setActiveTab('training');
+                                toast.info('Loaded into Training tab — add a rule to prevent this issue!');
+                              }}
+                              className="text-[10.5px] font-extrabold text-[#e94560] hover:underline cursor-pointer"
+                            >
+                              + Fix in Training
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-gray-700 line-clamp-2">{fb.content}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Daily Auto-Learning: Top Customer Questions -> 1-Click Train */}

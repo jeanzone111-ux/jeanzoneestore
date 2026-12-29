@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
       .limit(80),
     supabaseAdmin
       .from('assistant_messages')
-      .select('id, role, content, products_shown, feedback, marked_wrong, tokens_used, created_at')
+      .select('id, role, content, products_shown, feedback, marked_wrong, wrong_note, provider, tokens_used, created_at')
       .order('created_at', { ascending: false })
       .limit(600),
   ]);
@@ -39,9 +39,13 @@ export async function GET(req: NextRequest) {
   const sessions = sessionsRes.data || [];
   const msgs = msgStatsRes.data || [];
 
-  // Auto-Learning Insights: Aggregate top recurring customer questions from real chats!
+  // Auto-Learning Insights: Aggregate top recurring customer questions, top recommended products & fast-router ratio!
   const queryCounts = new Map<string, { text: string; count: number }>();
+  const prodCounts = new Map<string, { name: string; count: number }>();
   let productsRecommended = 0;
+  let assistantRepliesCount = 0;
+  let fastRouterRepliesCount = 0;
+
   for (const m of msgs) {
     if (m.role === 'user' && typeof m.content === 'string') {
       const clean = m.content.trim();
@@ -51,14 +55,42 @@ export async function GET(req: NextRequest) {
         if (prev) prev.count += 1;
         else queryCounts.set(norm, { text: clean, count: 1 });
       }
-    } else if (m.role === 'assistant' && Array.isArray(m.products_shown)) {
-      productsRecommended += m.products_shown.length;
+    } else if (m.role === 'assistant') {
+      assistantRepliesCount++;
+      if ((m as unknown as { provider?: string }).provider === 'fast-router') {
+        fastRouterRepliesCount++;
+      }
+      if (Array.isArray(m.products_shown)) {
+        productsRecommended += m.products_shown.length;
+        for (const p of m.products_shown as Array<{ name?: string }>) {
+          const pname = String(p?.name || '').trim();
+          if (!pname) continue;
+          const prev = prodCounts.get(pname);
+          if (prev) prev.count += 1;
+          else prodCounts.set(pname, { name: pname, count: 1 });
+        }
+      }
     }
+  }
+
+  const pageCounts = new Map<string, number>();
+  for (const s of sessions) {
+    const p = String(s.page_path || '/').split('?')[0] || '/';
+    pageCounts.set(p, (pageCounts.get(p) || 0) + 1);
   }
 
   const trendingQueries = Array.from(queryCounts.values())
     .sort((a, b) => b.count - a.count)
     .slice(0, 12);
+
+  const topRecommendedProducts = Array.from(prodCounts.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const topEntryPages = Array.from(pageCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([page, count]) => ({ page, count }));
 
   const uniqueVisitors = new Set(sessions.map((s) => String(s.visitor_id || s.id))).size;
 
@@ -73,20 +105,34 @@ export async function GET(req: NextRequest) {
       created_at: m.created_at,
     }));
 
+  const thumbsUp = msgs.filter((m) => m.feedback === 'up').length;
+  const thumbsDown = msgs.filter((m) => m.feedback === 'down').length;
+  const addToCarts = sessions.reduce((s, row) => s + Number(row.add_to_cart_count || 0), 0);
+
   const stats = {
     totalChats: sessions.length,
     uniqueVisitors,
     productsRecommended,
-    addToCarts: sessions.reduce((s, row) => s + Number(row.add_to_cart_count || 0), 0),
+    addToCarts,
     ordersFromChat: sessions.filter((r) => Boolean(r.converted_order_id)).length,
     whatsappHandoffs: sessions.filter((r) => Boolean(r.handoff_triggered)).length,
-    thumbsUp: msgs.filter((m) => m.feedback === 'up').length,
-    thumbsDown: msgs.filter((m) => m.feedback === 'down').length,
+    thumbsUp,
+    thumbsDown,
     markedWrong: msgs.filter((m) => Boolean(m.marked_wrong)).length,
     totalTokens: msgs.reduce((s, m) => s + Number(m.tokens_used || 0), 0),
+    satisfactionPct: thumbsUp + thumbsDown > 0 ? Math.round((thumbsUp / (thumbsUp + thumbsDown)) * 100) : null,
+    cartConversionPct: uniqueVisitors > 0 ? Math.min(100, Math.round((addToCarts / uniqueVisitors) * 100)) : 0,
+    fastRouterPct: assistantRepliesCount > 0 ? Math.round((fastRouterRepliesCount / assistantRepliesCount) * 100) : 0,
   };
 
-  return NextResponse.json({ sessions, stats, trendingQueries, recentDislikeFeedback });
+  return NextResponse.json({
+    sessions,
+    stats,
+    trendingQueries,
+    recentDislikeFeedback,
+    topRecommendedProducts,
+    topEntryPages,
+  });
 }
 
 export async function PATCH(req: NextRequest) {
