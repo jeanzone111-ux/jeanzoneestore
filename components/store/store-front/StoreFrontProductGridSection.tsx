@@ -286,7 +286,7 @@ export function StoreFrontProductGridSection({
                 e.preventDefault();
                 onLoadMore(section.id, batchStep);
               }}
-              className="px-5 py-2.5 text-xs md:text-sm font-semibold tracking-wide uppercase rounded-full transition-all duration-200 shadow-sm active:scale-95 hover:brightness-90 cursor-pointer select-none touch-manipulation relative z-10"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs md:text-sm font-semibold tracking-wide uppercase rounded-full transition-all duration-200 shadow-sm hover:-translate-y-0.5 hover:shadow-md active:scale-95 hover:brightness-95 cursor-pointer select-none touch-manipulation relative z-10"
               style={{
                 backgroundColor: section.settings?.bottomLoadMoreBgColor || 'var(--color-surface, #f1f5f9)',
                 color: section.settings?.bottomLoadMoreTextColor || 'var(--color-text-primary, #1e293b)',
@@ -303,7 +303,7 @@ export function StoreFrontProductGridSection({
               onMouseEnter={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
               onFocus={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
               onTouchStart={() => prefetchOnIntent(section.settings?.bottomViewAllUrl || viewAllLink)}
-              className="px-5 py-2.5 text-xs md:text-sm font-semibold tracking-wide uppercase rounded-full transition-all duration-200 shadow-sm active:scale-95 hover:brightness-90 select-none touch-manipulation relative z-10"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs md:text-sm font-semibold tracking-wide uppercase rounded-full transition-all duration-200 shadow-sm hover:-translate-y-0.5 hover:shadow-md active:scale-95 hover:brightness-95 select-none touch-manipulation relative z-10"
               style={{
                 backgroundColor: section.settings?.bottomViewAllBgColor || 'var(--btn-primary-bg, var(--color-primary, #0F2A5E))',
                 color: (section.settings?.bottomViewAllTextColor && section.settings.bottomViewAllTextColor.toLowerCase() !== (section.settings?.bottomViewAllBgColor || '#0f2a5e').toLowerCase())

@@ -323,7 +323,11 @@ export default function WriteReviewModal({
           <button
             type="submit"
             disabled={submitting || !customerName.trim() || !contact.trim()}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-gray-900 hover:bg-[#e94560] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white h-11 text-sm font-bold transition-all shadow-sm cursor-pointer"
+            className={`w-full flex items-center justify-center gap-2 rounded-xl text-white h-11 text-sm font-bold transition-all shadow-sm ${
+              submitting
+                ? 'bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] opacity-95 cursor-wait'
+                : 'bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] hover:brightness-95 active:scale-[0.98] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed cursor-pointer'
+            }`}
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />

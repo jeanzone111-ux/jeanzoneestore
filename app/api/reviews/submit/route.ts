@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { normalizePkPhone } from '@/lib/phone';
 import { checkRateLimit, getClientIp, tooManyRequests, verifyBotShield } from '@/lib/security/abuseProtection';
@@ -30,29 +30,7 @@ export async function POST(request: Request) {
     const finalPhone = !isEmail && rawContact ? rawContact : (customerPhone || null);
     const finalEmail = isEmail ? rawContact : (customerEmail || null);
 
-    // Server-derived verified-purchase: only true when this reviewer's phone/email
-    // matches a real order. Never trust client input for the "Verified Buyer" badge.
-    let isVerifiedPurchase = false;
-    try {
-      const orFilters: string[] = [];
-      const nat = finalPhone ? normalizePkPhone(finalPhone) : '';
-      if (nat) {
-        orFilters.push(`customer_phone.eq.${nat}`);
-        orFilters.push(`customer_phone.eq.+92${nat.slice(1)}`);
-      }
-      if (finalEmail) orFilters.push(`customer_email.ilike.${finalEmail}`);
-      if (orFilters.length > 0) {
-        const { data: matchOrder } = await supabaseAdmin
-          .from('orders')
-          .select('id')
-          .or(orFilters.join(','))
-          .limit(1);
-        isVerifiedPurchase = !!(matchOrder && matchOrder.length > 0);
-      }
-    } catch (e) {
-      console.error('[Submit Review] verify-purchase check failed (defaulting false):', e);
-    }
-
+    // Insert immediately for instant UX; verify-purchase badge runs non-blocking via after().
     const { data, error } = await supabaseAdmin
       .from('reviews')
       .insert({
@@ -64,12 +42,42 @@ export async function POST(request: Request) {
         comment: comment || null,
         images: Array.isArray(images) ? images.filter(Boolean) : [],
         approved: false,
-        is_verified_purchase: isVerifiedPurchase
+        is_verified_purchase: false,
       })
       .select('*')
       .single();
 
     if (error) throw error;
+
+    // Background verified-purchase check (never blocks customer submit response)
+    const reviewId = data.id;
+    after(async () => {
+      try {
+        const orFilters: string[] = [];
+        const nat = finalPhone ? normalizePkPhone(finalPhone) : '';
+        if (nat) {
+          orFilters.push(`customer_phone.eq.${nat}`);
+          orFilters.push(`customer_phone.eq.+92${nat.slice(1)}`);
+        }
+        if (finalEmail) orFilters.push(`customer_email.ilike.${finalEmail}`);
+        if (orFilters.length === 0) return;
+
+        const { data: matchOrder } = await supabaseAdmin
+          .from('orders')
+          .select('id')
+          .or(orFilters.join(','))
+          .limit(1);
+
+        if (matchOrder && matchOrder.length > 0) {
+          await supabaseAdmin
+            .from('reviews')
+            .update({ is_verified_purchase: true })
+            .eq('id', reviewId);
+        }
+      } catch (e) {
+        console.error('[Submit Review] background verify-purchase check failed:', e);
+      }
+    });
 
     return NextResponse.json({
       success: true,
@@ -84,8 +92,8 @@ export async function POST(request: Request) {
         approved: data.approved,
         hidden: data.hidden,
         images: data.images || [],
-        createdAt: data.created_at
-      }
+        createdAt: data.created_at,
+      },
     });
   } catch (error: unknown) {
     console.error('[Submit Review API Error]:', error);

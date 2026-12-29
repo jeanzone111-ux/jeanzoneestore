@@ -300,7 +300,11 @@ export default function ReviewForm({ productId, productName, onReviewSubmitted, 
       <button
         type="submit"
         disabled={submitting || !customerName.trim() || !contact.trim()}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] active:scale-98 disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer"
+        className={`flex w-full items-center justify-center gap-2 rounded-xl text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md ${
+          submitting
+            ? 'bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] opacity-95 cursor-wait'
+            : 'bg-[var(--btn-primary-bg,var(--color-primary,#e94560))] hover:brightness-95 active:scale-98 disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed cursor-pointer'
+        }`}
       >
         {submitting ? (
           <Loader2 className="h-4 w-4 animate-spin" />
