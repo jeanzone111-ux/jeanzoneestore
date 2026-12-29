@@ -39,6 +39,7 @@ interface ChatMessage {
   sizeChart?: AssistantSizeChartDTO | null;
   trackedOrder?: AssistantOrderDTO | null;
   trackPageUrl?: string | null;
+  socialLinks?: Array<{ label: string; url: string }>;
   quickReplies?: string[];
   whatsappHandoff?: string | null;
   feedback?: 'up' | 'down' | null;
@@ -346,6 +347,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           sizeChart: data.sizeChart || null,
           trackedOrder: data.trackedOrder || null,
           trackPageUrl: data.trackPageUrl || data.trackedOrder?.track_url || null,
+          socialLinks: Array.isArray(data.socialLinks) ? data.socialLinks : [],
           quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
           whatsappHandoff: data.whatsappHandoff || null,
         };
@@ -1172,6 +1174,24 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       >
                         <span>Open Track Order Page →</span>
                       </Link>
+                    )}
+
+                    {/* Real Clickable Store Social Media Links */}
+                    {msg.socialLinks && msg.socialLinks.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-0.5">
+                        {msg.socialLinks.map((sl, si) => (
+                          <a
+                            key={si}
+                            href={sl.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ borderColor: accent, color: accent }}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs hover:brightness-95 transition-all ${btnRadius}`}
+                          >
+                            <span>{sl.label} ↗</span>
+                          </a>
+                        ))}
+                      </div>
                     )}
 
                     {/* WhatsApp Handoff Card */}

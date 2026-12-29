@@ -356,9 +356,71 @@ async function fetchCatalogSnapshotRaw(): Promise<Array<Record<string, unknown>>
 let _catalogMemCache: { rows: Array<Record<string, unknown>>; expiresAt: number } | null = null;
 let _profileMemCache: { profile: StoreCatalogProfile; expiresAt: number } | null = null;
 
+export interface StoreOperationsSnapshot {
+  shippingMethods: Array<{ name: string; cost: number; estimated_days?: string | null }>;
+  shippingZones: Array<{ name: string; cost: number; free_threshold?: number | null; estimated_days?: string | null }>;
+  paymentMethods: Array<{ name: string; code: string }>;
+  courierPartner: string;
+}
+
+let _opsMemCache: { ops: StoreOperationsSnapshot; expiresAt: number } | null = null;
+
+export async function getStoreOperationsSnapshot(): Promise<StoreOperationsSnapshot> {
+  const now = Date.now();
+  if (_opsMemCache && _opsMemCache.expiresAt > now) {
+    return _opsMemCache.ops;
+  }
+
+  const [shipRes, zoneRes, payRes, courierRes] = await Promise.all([
+    supabaseAdmin
+      .from('shipping_methods')
+      .select('name, cost, estimated_days')
+      .eq('active', true)
+      .order('sort_order', { ascending: true }),
+    supabaseAdmin
+      .from('shipping_zones')
+      .select('name, cost, free_threshold, estimated_days')
+      .eq('active', true)
+      .order('sort_order', { ascending: true }),
+    supabaseAdmin
+      .from('payment_methods')
+      .select('name, code')
+      .eq('active', true)
+      .order('sort_order', { ascending: true }),
+    supabaseAdmin
+      .from('store_settings')
+      .select('postex_enabled')
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const ops: StoreOperationsSnapshot = {
+    shippingMethods: (shipRes.data || []).map((r) => ({
+      name: String(r.name || 'Standard Delivery'),
+      cost: Number(r.cost ?? 0),
+      estimated_days: r.estimated_days ? String(r.estimated_days) : null,
+    })),
+    shippingZones: (zoneRes.data || []).map((r) => ({
+      name: String(r.name || 'Standard Zone'),
+      cost: Number(r.cost ?? 0),
+      free_threshold: r.free_threshold != null ? Number(r.free_threshold) : null,
+      estimated_days: r.estimated_days ? String(r.estimated_days) : null,
+    })),
+    paymentMethods: (payRes.data || []).map((r) => ({
+      name: String(r.name || ''),
+      code: String(r.code || ''),
+    })),
+    courierPartner: (courierRes.data as { postex_enabled?: boolean } | null)?.postex_enabled !== false ? 'PostEx' : 'Standard Courier',
+  };
+
+  _opsMemCache = { ops, expiresAt: now + 300_000 };
+  return ops;
+}
+
 export function invalidateAssistantCatalogCache(): void {
   _catalogMemCache = null;
   _profileMemCache = null;
+  _opsMemCache = null;
 }
 
 async function getCachedCatalogSnapshot(): Promise<Array<Record<string, unknown>>> {
@@ -931,19 +993,28 @@ export async function searchAssistantProducts(params: {
         return null;
       }
 
-      // Pick the exact matching in-stock variant so UI pre-selects the customer's requested size/color!
+      // Pick the exact matching in-stock variant so UI pre-selects BOTH requested color AND size!
       let recommendedVariantId: string | null = null;
-      if (age !== null || sizeTokens.length > 0) {
-        const matchedVar = dto.variants.find((v) =>
-          variantMatchesSizeOrAge(v.size, age, sizeTokens)
-        );
-        if (matchedVar) recommendedVariantId = matchedVar.id;
+      const hasSizeReq = age !== null || sizeTokens.length > 0;
+      const matchesRequestedColor = (v: AssistantVariantDTO) =>
+        Boolean(v.color) && nonGenderTokens.some((t) => v.color!.toLowerCase().includes(t));
+      const matchesRequestedSize = (v: AssistantVariantDTO) =>
+        hasSizeReq && variantMatchesSizeOrAge(v.size, age, sizeTokens);
+
+      // 1. Prefer variant matching BOTH requested color AND size
+      if (hasSizeReq && nonGenderTokens.length > 0) {
+        const bothVar = dto.variants.find((v) => matchesRequestedColor(v) && matchesRequestedSize(v));
+        if (bothVar) recommendedVariantId = bothVar.id;
       }
+      // 2. Otherwise prefer exact requested color (so typing "Grey" highlights Grey!)
       if (!recommendedVariantId && nonGenderTokens.length > 0) {
-        const colorVar = dto.variants.find((v) =>
-          v.color && nonGenderTokens.some((t) => v.color!.toLowerCase().includes(t))
-        );
+        const colorVar = dto.variants.find((v) => matchesRequestedColor(v));
         if (colorVar) recommendedVariantId = colorVar.id;
+      }
+      // 3. Otherwise exact requested size
+      if (!recommendedVariantId && hasSizeReq) {
+        const matchedVar = dto.variants.find((v) => matchesRequestedSize(v));
+        if (matchedVar) recommendedVariantId = matchedVar.id;
       }
       if (recommendedVariantId) {
         dto.recommended_variant_id = recommendedVariantId;

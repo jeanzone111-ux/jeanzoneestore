@@ -16,6 +16,7 @@ import {
   listAssistantSizeGuideNames,
   trackAssistantOrder,
   getStoreCatalogProfile,
+  getStoreOperationsSnapshot,
   parseCustomerQuery,
   applySynonyms,
   extractAgeOrSizeTokens,
@@ -221,10 +222,11 @@ export async function POST(req: NextRequest) {
 
     const visitorId = (body.visitorId || ip || 'anon').slice(0, 64);
 
-    // Parallel load: cached training + cached store profile + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
-    const [training, catalogProfile, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
+    // Parallel load: cached training + cached store profile + cached store ops (DC/payments/courier) + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
+    const [training, catalogProfile, opsSnapshot, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
       getCachedTraining(),
       getStoreCatalogProfile(),
+      getStoreOperationsSnapshot(),
       body.sessionId
         ? supabaseAdmin
             .from('assistant_sessions')
@@ -603,6 +605,122 @@ export async function POST(req: NextRequest) {
       return sid;
     };
 
+    // Real clickable Social Media Links strictly from store_settings (zero guessed handles!)
+    const rawSettings = settings as unknown as Record<string, unknown>;
+    const realSocialLinks: Array<{ label: string; url: string }> = [];
+    const pushSocial = (label: string, rawVal: unknown) => {
+      const u = typeof rawVal === 'string' ? rawVal.trim() : '';
+      if (u && /^https?:\/\//i.test(u)) realSocialLinks.push({ label, url: u });
+    };
+    pushSocial('Instagram', settings.social_instagram);
+    pushSocial('Facebook', settings.social_facebook);
+    pushSocial('TikTok', rawSettings.social_tiktok);
+    pushSocial('YouTube', settings.social_youtube);
+    pushSocial('Snapchat', rawSettings.social_snapchat);
+    if (waUrl) realSocialLinks.push({ label: 'WhatsApp', url: waUrl });
+
+    const wantsSocialLinks =
+      /\b(instagram|instgram|insta|facebook|fb|tiktok|tik\s*tok|youtube|yt|snapchat|social\s*media|social\s*links?|social\s*accounts?|page\s*link|account\s*link|follow)\b/i.test(
+        lower
+      );
+    const wantsPaymentOrShipping =
+      /\b(payment|payments|pay\s*method|pay\s*option|cod|cash\s*on\s*delivery|easypaisa|jazzcash|bank\s*transfer|card\s*payment|dc\b|d\.c\.|delivery\s*charge|delivery\s*charges|delivery\s*fee|shipping\s*charge|shipping\s*charges|shipping\s*fee|shipping\s*rate|free\s*shipping|courier|courier\s*partner|postex|leopards|tcs|trax|delivery\s*partner|kitne\s*din|delivery\s*time)\b/i.test(
+        lower
+      );
+    const isPureStoreInfoQuery =
+      (wantsSocialLinks || wantsPaymentOrShipping) &&
+      !itemMatch &&
+      !colorMatch &&
+      detectedSizes.length === 0 &&
+      detectedAge === null;
+
+    if (wantsSocialLinks && isPureStoreInfoQuery) {
+      const askedPlatform =
+        /insta/i.test(lower)
+          ? 'Instagram'
+          : /facebook|\bfb\b/i.test(lower)
+          ? 'Facebook'
+          : /tiktok|tik\s*tok/i.test(lower)
+          ? 'TikTok'
+          : /youtube|\byt\b/i.test(lower)
+          ? 'YouTube'
+          : /snapchat/i.test(lower)
+          ? 'Snapchat'
+          : null;
+      const filteredLinks = askedPlatform
+        ? realSocialLinks.filter((l) => l.label.toLowerCase() === askedPlatform.toLowerCase())
+        : realSocialLinks;
+      const finalLinks = filteredLinks.length > 0 ? filteredLinks : realSocialLinks;
+      const reply =
+        finalLinks.length > 0
+          ? askedPlatform && filteredLinks.length > 0
+            ? `Ji bilkul! Neeche button par tap karke hamara official ${askedPlatform} page open kar sakte hain:`
+            : `Aap hamare official social media accounts neeche diye gaye links se direct open kar sakte hain:`
+          : `Filhal hamare social media links store settings mein add nahi hue — aap neeche WhatsApp par seedha rabta kar sakte hain!`;
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        socialLinks: finalLinks,
+        memory,
+        quickReplies: verifiedStarterChips,
+        whatsappHandoff: finalLinks.length === 0 ? waUrl : null,
+        provider: 'fast-router',
+        model: 'real-social-links',
+      });
+    }
+
+    if (wantsPaymentOrShipping && isPureStoreInfoQuery) {
+      const sym = settings.currency_symbol || 'Rs.';
+      const payNames = opsSnapshot.paymentMethods.map((p) => p.name).filter(Boolean);
+      const shipLines = opsSnapshot.shippingMethods.map(
+        (s) => `${s.name}: ${s.cost === 0 ? 'FREE' : `${sym} ${s.cost}`}${s.estimated_days ? ` (${s.estimated_days})` : ''}`
+      );
+      const zoneLines = opsSnapshot.shippingZones.map(
+        (z) =>
+          `${z.name}: ${z.cost === 0 ? 'FREE' : `${sym} ${z.cost}`}` +
+          (z.free_threshold ? ` (Free above ${sym} ${z.free_threshold.toLocaleString()})` : '')
+      );
+      const dcSummary =
+        shipLines.length > 0
+          ? shipLines.join(' | ')
+          : zoneLines.length > 0
+          ? zoneLines.join(' | ')
+          : settings.delivery_estimate_text || 'Checkout par exact DC show ho jate hain';
+      const freeShipBit = settings.free_shipping_threshold
+        ? ` Free delivery ${sym} ${settings.free_shipping_threshold.toLocaleString()} se upar ke orders par mil jati hai.`
+        : '';
+      const paySummary =
+        payNames.length > 0 ? payNames.join(', ') : 'Cash on Delivery (COD)';
+      const parts: string[] = [];
+      if (/payment|cod|cash|easypaisa|jazzcash|bank|card/i.test(lower)) {
+        parts.push(`Available Payment Methods: ${paySummary}.`);
+      }
+      if (/courier|postex|leopards|tcs|trax|partner/i.test(lower)) {
+        parts.push(`Hamara official courier partner ${opsSnapshot.courierPartner} hai (${settings.delivery_estimate_text || '2-4 working days nationwide'}).`);
+      }
+      if (/dc\b|d\.c\.|delivery|shipping|free\s*shipping|kitne\s*din/i.test(lower) || parts.length === 0) {
+        parts.push(`Delivery Charges (DC): ${dcSummary}.${freeShipBit}`);
+      }
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: parts.join(' '),
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        socialLinks: [],
+        memory,
+        quickReplies: verifiedStarterChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'real-store-ops',
+      });
+    }
+
     if (isGreetingOrSmallTalk) {
       const hasCart = Boolean(body.cartSummary && body.cartSummary.totalItems > 0);
       const reply = hasCart
@@ -813,6 +931,43 @@ export async function POST(req: NextRequest) {
             };
           }
         }
+
+        // Sibling / Inspired Category Top-Up: If exact item search returned only 1-2 items (e.g. "Jeans" -> 1 denim item),
+        // top up remaining slots with closely related sibling-category items (e.g. Trousers/Joggers/Bottoms) so shopper gets 3 rich options!
+        if (res.products.length > 0 && res.products.length < 3 && memory.itemType) {
+          const SIBLING_TOPUP: Record<string, string> = {
+            jeans: 'trouser',
+            denim: 'trouser',
+            trouser: 'jeans',
+            pants: 'jeans',
+            joggers: 'trouser',
+            cargo: 'trouser',
+            hoodie: 'sweatshirt',
+            sweatshirt: 'hoodie',
+            frock: 'coord',
+            dress: 'coord',
+          };
+          const sibType = SIBLING_TOPUP[memory.itemType];
+          if (sibType) {
+            const sibQuery = [memory.audience, sibType, memory.size].filter(Boolean).join(' ').trim();
+            const sibRes = await searchAssistantProducts({
+              rawQuery: sibQuery,
+              customSynonyms,
+              limit: 3 - res.products.length,
+              excludeProductIds: [...excludeIds, ...res.products.map((p) => p.id)],
+              saleOnly: saleOnly || parsedQuery.saleOnly,
+              minBudget: parsedQuery.minBudget,
+              maxBudget: parsedQuery.maxBudget,
+            });
+            if (sibRes.products.length > 0) {
+              res = {
+                products: [...res.products, ...sibRes.products].slice(0, 3),
+                totalMatched: res.totalMatched + sibRes.totalMatched,
+              };
+              relaxationNote = `Showing exact "${memory.itemType}" match(es) first PLUS closely related in-stock "${sibType}/bottoms" options below so the customer has more great choices to pick from!`;
+            }
+          }
+        }
       }
 
       // Stage 2 (Same-Category & Title/SKU Honest Fallback — NEVER fall back to random Hoodies for a Jeans/MIU query!)
@@ -981,7 +1136,16 @@ export async function POST(req: NextRequest) {
         ? `Free Shipping Above: ${settings.currency_symbol || 'Rs.'} ${settings.free_shipping_threshold}`
         : '',
       cfg.data_sources.policies && settings.delivery_estimate_text
-        ? `Delivery: ${settings.delivery_estimate_text}`
+        ? `Delivery: ${settings.delivery_estimate_text} | Courier: ${opsSnapshot.courierPartner}`
+        : `Courier: ${opsSnapshot.courierPartner}`,
+      opsSnapshot.paymentMethods.length > 0
+        ? `Enabled Payment Methods: ${opsSnapshot.paymentMethods.map((p) => p.name).join(', ')}`
+        : '',
+      opsSnapshot.shippingMethods.length > 0
+        ? `Delivery Charges (DC): ${opsSnapshot.shippingMethods.map((s) => `${s.name} ${settings.currency_symbol || 'Rs.'} ${s.cost}`).join(' | ')}`
+        : '',
+      realSocialLinks.length > 0
+        ? `Official Social Links: ${realSocialLinks.map((l) => `${l.label}: ${l.url}`).join(' | ')}`
         : '',
       wantsPolicyOrFaq && settings.return_policy_content
         ? `Return/Exchange Policy: ${stripHtml(settings.return_policy_content)}`

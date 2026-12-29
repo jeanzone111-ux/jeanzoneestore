@@ -124,6 +124,11 @@ export function PullToRefresh({
       } else {
         await triggerPullRefresh();
         router.refresh();
+        // Perform a genuine fresh reload so server data, client state, and images truly refresh (never feels like a dummy spinner!)
+        await new Promise<void>((resolve) => setTimeout(resolve, 260));
+        if (typeof window !== 'undefined') {
+          window.location.reload();
+        }
       }
     };
 
