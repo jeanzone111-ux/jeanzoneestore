@@ -248,8 +248,10 @@ button:disabled,
 @media (prefers-reduced-motion: no-preference) {
   button:not(:disabled):not([data-no-press]):active,
   [role="button"]:not([aria-disabled="true"]):not([data-no-press]):active,
-  a[href]:not([data-no-press]):active {
+  a[href]:not([data-no-press]):active,
+  [data-tap-active="true"]:not([data-no-press]) {
     transform: scale(0.96);
+    filter: brightness(0.95);
   }
 
   button:not(:disabled) svg,
@@ -259,9 +261,15 @@ button:disabled,
   }
 
   @media (hover: hover) {
-    button:not(:disabled):not([data-no-hover]):hover > svg,
-    a[href]:not([data-no-hover]):hover > svg,
-    [role="button"]:not([aria-disabled="true"]):not([data-no-hover]):hover > svg {
+    button:not(:disabled):not([data-no-hover]):hover,
+    [role="button"]:not([aria-disabled="true"]):not([data-no-hover]):hover {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+    }
+
+    button:not(:disabled):not([data-no-hover]):hover svg,
+    a[href]:not([data-no-hover]):hover svg,
+    [role="button"]:not([aria-disabled="true"]):not([data-no-hover]):hover svg {
       transform: scale(1.08);
     }
   }
