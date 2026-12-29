@@ -1036,8 +1036,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const wantsBestSellers = /^\s*(best\s*sellers?|top\s*items?|popular|trending)\s*$/i.test(lower);
-    const wantsNewArrivals = /^\s*(new\s*arrivals?|latest|new\s*stock)\s*$/i.test(lower);
+    const wantsBestSellers =
+      /^\s*(best\s*sellers?|most\s*selling|top\s*selling|best\s*articles?|top\s*items?|popular(?:\s*items?)?|trending|recommend(?:\s*(?:karo|kro|me|something))?|suggest(?:\s*(?:something|me|karo))?|kuch\s*acha\s*dikhao|kya\s*famous\s*hai)\s*$/i.test(
+        lower
+      );
+    const wantsNewArrivals = /^\s*(new\s*arrivals?|latest|new\s*stock|naya\s*stock)\s*$/i.test(lower);
     const wantsSaleCatalog = /^\s*(sale\s*items?|sale|discounts?|offers?)\s*$/i.test(lower);
 
     if (isAskingAboutCurrentPdp && currentPdpProduct) {
@@ -1060,6 +1063,8 @@ export async function POST(req: NextRequest) {
         mode,
         limit: 18,
         excludeProductIds: wantsMore ? body.shownProductIds || [] : [],
+        spotlightProductIds: cfg.spotlight_product_ids,
+        spotlightCategoryIds: cfg.spotlight_category_ids,
       });
       totalMatched = products.length;
       if (products[0]) memory.lastProduct = products[0].name;
@@ -1122,6 +1127,8 @@ export async function POST(req: NextRequest) {
           saleOnly: saleOnly || parsedQuery.saleOnly,
           minBudget: parsedQuery.minBudget,
           maxBudget: parsedQuery.maxBudget,
+          spotlightProductIds: cfg.spotlight_product_ids,
+          spotlightCategoryIds: cfg.spotlight_category_ids,
         });
 
         // Locked-Size Same-Category Top-Up: If customer asked for a specific item + color in a locked size

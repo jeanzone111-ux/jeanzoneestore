@@ -930,6 +930,8 @@ export async function searchAssistantProducts(params: {
   saleOnly?: boolean;
   minBudget?: number | null;
   maxBudget?: number | null;
+  spotlightProductIds?: string[];
+  spotlightCategoryIds?: string[];
 }): Promise<{ products: AssistantProductDTO[]; totalMatched: number }> {
   const normalized = applySynonyms(params.rawQuery, params.customSynonyms);
   const { age, ages, monthsRange, sizeTokens } = extractAgeOrSizeTokens(normalized);
@@ -969,6 +971,8 @@ export async function searchAssistantProducts(params: {
   const rows = await getCachedCatalogSnapshot();
 
   const excludeSet = new Set(params.excludeProductIds || []);
+  const spotlightProdSet = new Set(params.spotlightProductIds || []);
+  const spotlightCatSet = new Set(params.spotlightCategoryIds || []);
 
   const scored = rows
     .map((row) => {
@@ -1226,10 +1230,15 @@ export async function searchAssistantProducts(params: {
         dto.recommended_variant_id = bestVariant.id;
       }
 
-      // Smart Recommendation Boost: favor well-stocked inventory, featured picks, and recently added arrivals!
+      // Smart Recommendation Boost: favor well-stocked inventory, available variations, featured picks, and gentle Admin Spotlight tie-breaker
       if (Boolean(row.is_featured)) score += 5;
+      if (spotlightProdSet.has(dto.id)) score += 4;
+      if (row.category_id && spotlightCatSet.has(String(row.category_id))) score += 2;
       if (dto.stock > 0) {
         score += Math.min(6, Math.floor(dto.stock / 5));
+      }
+      if (inStockVariants.length > 1) {
+        score += Math.min(4, Math.floor(inStockVariants.length / 2));
       }
       if (typeof row.created_at === 'string') {
         const ageDays = (Date.now() - new Date(row.created_at).getTime()) / 86_400_000;
@@ -1252,31 +1261,46 @@ export async function getFeaturedOrBestSellerProducts(params?: {
   mode?: 'best_sellers' | 'new_arrivals' | 'sale';
   limit?: number;
   excludeProductIds?: string[];
+  spotlightProductIds?: string[];
+  spotlightCategoryIds?: string[];
 }): Promise<AssistantProductDTO[]> {
   const rows = await getCachedCatalogSnapshot();
   const excludeSet = new Set(params?.excludeProductIds || []);
+  const spotlightProdSet = new Set(params?.spotlightProductIds || []);
+  const spotlightCatSet = new Set(params?.spotlightCategoryIds || []);
   const mode = params?.mode || 'best_sellers';
 
   const active = rows
-    .map((row) => ({
-      dto: mapProductRow(row),
-      featured: Boolean(row.is_featured),
-      soldCount: Number(row.sold_count ?? 0),
-      createdAt: String(row.created_at || ''),
-    }))
+    .map((row) => {
+      const dto = mapProductRow(row);
+      const inStockVarCount = dto.variants.filter((v) => v.stock > 0).length;
+      const isSpotProd = spotlightProdSet.has(dto.id);
+      const isSpotCat = Boolean(row.category_id && spotlightCatSet.has(String(row.category_id)));
+      const featured = Boolean(row.is_featured);
+      const soldCount = Number(row.sold_count ?? 0);
+      const createdAt = String(row.created_at || '');
+      const ageDays = createdAt
+        ? Math.max(0, (Date.now() - new Date(createdAt).getTime()) / 86_400_000)
+        : 365;
+
+      // Smart Spotlight + High-Stock + Rich-Variation composite score (for broad/random/Best Seller recommendations!)
+      let priorityScore = 0;
+      if (isSpotProd) priorityScore += 45;
+      if (isSpotCat) priorityScore += 25;
+      if (featured) priorityScore += 10;
+      priorityScore += Math.min(18, Math.floor(dto.stock / 3));
+      priorityScore += Math.min(16, inStockVarCount * 2);
+      priorityScore += Math.min(15, soldCount);
+      if (mode === 'new_arrivals') {
+        priorityScore += ageDays <= 14 ? 40 : ageDays <= 45 ? 24 : ageDays <= 90 ? 10 : 0;
+      }
+
+      return { dto, priorityScore, createdAt };
+    })
     .filter((x) => !excludeSet.has(x.dto.id) && (x.dto.is_preorder || x.dto.stock > 0))
     .filter((x) => (mode === 'sale' ? Boolean(x.dto.compare_at_price && x.dto.compare_at_price > x.dto.price) : true));
 
-  if (mode === 'new_arrivals') {
-    active.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  } else {
-    active.sort(
-      (a, b) =>
-        (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
-        b.soldCount - a.soldCount ||
-        b.createdAt.localeCompare(a.createdAt)
-    );
-  }
+  active.sort((a, b) => b.priorityScore - a.priorityScore || b.createdAt.localeCompare(a.createdAt));
 
   return active.slice(0, params?.limit ?? 3).map((x) => x.dto);
 }

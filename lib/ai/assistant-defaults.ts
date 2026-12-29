@@ -36,6 +36,8 @@ export interface ResolvedAssistantConfig {
   fallback_model: string;
   daily_message_limit: number;
   custom_instructions: string;
+  spotlight_product_ids: string[];
+  spotlight_category_ids: string[];
 }
 
 export const DEFAULT_QUICK_BUTTONS = [
@@ -142,5 +144,11 @@ export function resolveAssistantConfig(
         ? raw.daily_message_limit
         : 500,
     custom_instructions: (raw.custom_instructions || '').trim(),
+    spotlight_product_ids: Array.isArray(raw.spotlight_product_ids)
+      ? raw.spotlight_product_ids.map(String).filter(Boolean)
+      : [],
+    spotlight_category_ids: Array.isArray(raw.spotlight_category_ids)
+      ? raw.spotlight_category_ids.map(String).filter(Boolean)
+      : [],
   };
 }

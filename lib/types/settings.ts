@@ -136,6 +136,9 @@ export interface AssistantConfig {
   custom_instructions?: string;
   /** Optional public/published Google Sheets URL for 1-click CSV training sync */
   google_sheet_url?: string;
+  /** Optional Admin Spotlight priority product & category IDs (boosted on broad/random/Best Seller recommendations) */
+  spotlight_product_ids?: string[];
+  spotlight_category_ids?: string[];
 }
 
 export interface GoogleReviewConfig {

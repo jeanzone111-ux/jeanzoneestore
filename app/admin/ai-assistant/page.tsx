@@ -11,6 +11,7 @@ import {
 } from '@/lib/ai/assistant-defaults';
 import { PROVIDERS, TEXT_MODELS } from '@/components/admin/settings/ai/aiModelsData';
 import AssistantLivePreview from './components/AssistantLivePreview';
+import AssistantSpotlightPicker from './components/AssistantSpotlightPicker';
 import {
   Sparkles,
   Save,
@@ -1226,6 +1227,7 @@ function AdminAIAssistantInner() {
 
           {/* TAB 3: DATA SOURCES */}
           {activeTab === 'data' && (
+            <div className="space-y-4">
             <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-3 shadow-2xs">
               <div>
                 <h2 className="text-sm font-extrabold text-gray-900">Live Database Sources</h2>
@@ -1285,6 +1287,14 @@ function AdminAIAssistantInner() {
                   />
                 </label>
               ))}
+            </div>
+
+            <AssistantSpotlightPicker
+              spotlightCategoryIds={resolved.spotlight_category_ids}
+              spotlightProductIds={resolved.spotlight_product_ids}
+              onChangeCategories={(ids) => patchDraft({ spotlight_category_ids: ids })}
+              onChangeProducts={(ids) => patchDraft({ spotlight_product_ids: ids })}
+            />
             </div>
           )}
 
