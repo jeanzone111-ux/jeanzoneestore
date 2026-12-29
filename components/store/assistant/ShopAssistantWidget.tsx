@@ -1117,31 +1117,48 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                             {msg.trackedOrder.status.replace(/_/g, ' ')}
                           </span>
                         </div>
-                        <div className="text-[12.5px] text-emerald-900 dark:text-emerald-200 space-y-0.5">
+                        <div className="text-[12.5px] text-emerald-900 dark:text-emerald-200 space-y-1">
                           <div>
                             Total: <strong>{currency} {msg.trackedOrder.total_amount.toLocaleString()}</strong>
-                            {msg.trackedOrder.shipping_city ? ` · ${msg.trackedOrder.shipping_city}` : ''}
+                            {msg.trackedOrder.live_courier_city ? ` · ${msg.trackedOrder.live_courier_city}` : ''}
                           </div>
+                          {msg.trackedOrder.live_courier_status && (
+                            <div className="font-bold text-emerald-950 dark:text-emerald-100">
+                              Live Courier Status: {msg.trackedOrder.live_courier_status}
+                            </div>
+                          )}
                           {msg.trackedOrder.tracking_number && (
                             <div>
-                              Courier: <strong>{msg.trackedOrder.courier_name || 'Assigned'}</strong> · Tracking:{' '}
+                              Courier: <strong>{msg.trackedOrder.courier_name || 'Assigned'}</strong> · CN:{' '}
                               <span className="font-mono font-bold">{msg.trackedOrder.tracking_number}</span>
                             </div>
                           )}
                           {msg.trackedOrder.items_summary && msg.trackedOrder.items_summary.length > 0 && (
-                            <div className="pt-1 text-[12px] text-emerald-800 dark:text-emerald-300">
+                            <div className="pt-0.5 text-[12px] text-emerald-800 dark:text-emerald-300">
                               Items: {msg.trackedOrder.items_summary.join(', ')}
                             </div>
                           )}
                         </div>
-                        <Link
-                          href={msg.trackedOrder.track_url || '/track-order'}
-                          onClick={() => setOpen(false)}
-                          style={{ backgroundColor: accent }}
-                          className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs ${btnRadius}`}
-                        >
-                          <span>Open Track Order Page →</span>
-                        </Link>
+                        <div className="flex flex-col sm:flex-row gap-1.5 pt-1">
+                          <Link
+                            href={msg.trackedOrder.track_url || '/track-order'}
+                            onClick={() => setOpen(false)}
+                            style={{ backgroundColor: accent }}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs ${btnRadius}`}
+                          >
+                            <span>View Full Order Details →</span>
+                          </Link>
+                          {msg.trackedOrder.courier_tracking_url && (
+                            <a
+                              href={msg.trackedOrder.courier_tracking_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white dark:bg-[#16162a] border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[12px] font-extrabold ${btnRadius}`}
+                            >
+                              <span>Track on {msg.trackedOrder.courier_name || 'Courier'} ↗</span>
+                            </a>
+                          )}
+                        </div>
                       </div>
                     )}
 

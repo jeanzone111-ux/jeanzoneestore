@@ -2,6 +2,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { unstable_cache } from 'next/cache';
 import { normalizePkPhone } from '@/lib/phone';
 import { getSizeGuides } from '@/lib/services/sizeGuides';
+import { PostExClient } from '@/lib/postex/client';
+import { getLatestPostExStatus } from '@/lib/postex/statusMapper';
 
 export interface AssistantVariantDTO {
   id: string;
@@ -42,12 +44,15 @@ export interface AssistantSizeChartDTO {
 export interface AssistantOrderDTO {
   order_number: string;
   status: string;
+  fulfillment_status?: string | null;
+  live_courier_status?: string | null;
+  live_courier_city?: string | null;
   payment_status?: string | null;
   total_amount: number;
   created_at: string;
   tracking_number?: string | null;
   courier_name?: string | null;
-  shipping_city?: string | null;
+  courier_tracking_url?: string | null;
   items_summary?: string[];
   track_url: string;
 }
@@ -1146,60 +1151,115 @@ export async function fetchAssistantSizeChart(query?: string): Promise<Assistant
   };
 }
 
+function phoneLast10(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 10) return '';
+  return digits.slice(-10);
+}
+
 export async function trackAssistantOrder(
   orderNumber: string,
   phone: string
 ): Promise<AssistantOrderDTO | null> {
-  const cleanNum = orderNumber.replace(/^#+/, '').trim().toUpperCase();
+  const cleanRaw = orderNumber.replace(/^#+/, '').replace(/[.,;:!?]+$/, '').trim().toUpperCase();
+  const digitsOnly = cleanRaw.replace(/\D/g, '');
+  const inputLast10 = phoneLast10(phone);
   const natPhone = normalizePkPhone(phone.trim());
-  if (!cleanNum || !natPhone) return null;
+  if (!cleanRaw || (!inputLast10 && !natPhone)) return null;
 
-  // Match exact order_number OR suffix (e.g. "6824" matches "TV-6824" or "6824")
-  const { data: candidates } = await supabaseAdmin
+  // Match ANY order format: TV-6824, Tv6824, TV 6824, #6824, 6824
+  const orFilters = [`order_number.ilike.${cleanRaw}`];
+  if (digitsOnly.length >= 3) {
+    orFilters.push(`order_number.ilike.%-${digitsOnly}`);
+    orFilters.push(`order_number.ilike.%${digitsOnly}`);
+  }
+
+  const { data: candidates, error } = await supabaseAdmin
     .from('orders')
     .select(
-      'id, order_number, status, payment_status, total_amount, created_at, customer_phone, tracking_number, courier_name, shipping_city, order_items(product_name, quantity, variant_size, variant_color)'
+      'id, order_number, status, fulfillment_status, payment_status, total, created_at, customer_phone, tracking_number, courier_name, tracking_url, access_token, items, order_items(name, variant_label, quantity)'
     )
-    .or(`order_number.ilike.${cleanNum},order_number.ilike.%-${cleanNum},order_number.ilike.%${cleanNum}`)
+    .is('deleted_at', null)
+    .or(orFilters.join(','))
     .order('created_at', { ascending: false })
-    .limit(10);
+    .limit(15);
 
+  if (error) {
+    console.error('[Assistant trackAssistantOrder] DB error:', error.message);
+    return null;
+  }
   if (!candidates || candidates.length === 0) return null;
 
-  // Strictly match verified normalized customer phone (zero cross-customer leak!)
+  // Strictly match verified customer phone across ALL formats (03xx, +923xx, 923xx, 3xx, dashes/spaces)
   const matched = candidates.find((row) => {
-    const dbPhone = normalizePkPhone(String(row.customer_phone || ''));
-    return Boolean(dbPhone) && dbPhone === natPhone;
+    const rawDb = String(row.customer_phone || '');
+    const dbLast10 = phoneLast10(rawDb);
+    if (inputLast10 && dbLast10 && dbLast10 === inputLast10) return true;
+    const dbNorm = normalizePkPhone(rawDb);
+    return Boolean(dbNorm && natPhone && dbNorm === natPhone);
   });
 
   if (!matched) return null;
 
-  const rawItems = Array.isArray(matched.order_items)
-    ? (matched.order_items as Array<{
-        product_name?: string;
-        quantity?: number;
-        variant_size?: string | null;
-        variant_color?: string | null;
-      }>)
-    : [];
+  const rawItems =
+    Array.isArray(matched.order_items) && matched.order_items.length > 0
+      ? (matched.order_items as Array<{ name?: string; variant_label?: string | null; quantity?: number }>)
+      : Array.isArray(matched.items)
+      ? (matched.items as Array<{ name?: string; variant_label?: string | null; quantity?: number }>)
+      : [];
+
   const itemsSummary = rawItems
     .slice(0, 4)
-    .map((it) => {
-      const v = [it.variant_size, it.variant_color].filter(Boolean).join('/');
-      return `${it.product_name || 'Item'}${v ? ` (${v})` : ''} ×${it.quantity || 1}`;
-    });
+    .map((it) => `${it.name || 'Item'}${it.variant_label ? ` (${it.variant_label})` : ''} ×${it.quantity || 1}`);
 
   const ordNum = String(matched.order_number);
+  const trackingNum = matched.tracking_number ? String(matched.tracking_number) : null;
+  const courierName = matched.courier_name ? String(matched.courier_name) : null;
+
+  // Live courier status lookup (PostEx) with 3.5s safe timeout so customer sees EXACT current parcel location!
+  let liveCourierStatus: string | null = null;
+  let liveCourierCity: string | null = null;
+  if (trackingNum && (!courierName || /postex/i.test(courierName))) {
+    try {
+      const client = new PostExClient();
+      const postexRes = await Promise.race([
+        client.trackSingleOrder(trackingNum),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+      ]);
+      if (postexRes && (postexRes.statusCode === 200 || postexRes.statusCode === '200') && postexRes.dist) {
+        liveCourierStatus = getLatestPostExStatus(postexRes.dist) || null;
+        liveCourierCity = postexRes.dist.cityName || null;
+      }
+    } catch {
+      // Graceful fallback to DB status if courier API is temporarily slow
+    }
+  }
+
+  const courierTrackingUrl =
+    (matched.tracking_url ? String(matched.tracking_url) : null) ||
+    (trackingNum && (!courierName || /postex/i.test(courierName))
+      ? `https://postex.pk/tracking?cn=${encodeURIComponent(trackingNum)}`
+      : null);
+
+  const trackUrl = matched.access_token
+    ? `/order/${encodeURIComponent(String(matched.access_token))}`
+    : trackingNum
+    ? `/track-order?cn=${encodeURIComponent(trackingNum)}`
+    : `/track-order?order=${encodeURIComponent(ordNum)}`;
+
   return {
     order_number: ordNum,
     status: String(matched.status || 'pending'),
+    fulfillment_status: matched.fulfillment_status ? String(matched.fulfillment_status) : null,
+    live_courier_status: liveCourierStatus,
+    live_courier_city: liveCourierCity,
     payment_status: matched.payment_status ? String(matched.payment_status) : null,
-    total_amount: Number(matched.total_amount ?? 0),
+    total_amount: Number(matched.total ?? 0),
     created_at: String(matched.created_at || ''),
-    tracking_number: matched.tracking_number ? String(matched.tracking_number) : null,
-    courier_name: matched.courier_name ? String(matched.courier_name) : null,
-    shipping_city: matched.shipping_city ? String(matched.shipping_city) : null,
+    tracking_number: trackingNum,
+    courier_name: courierName,
+    courier_tracking_url: courierTrackingUrl,
     items_summary: itemsSummary,
-    track_url: `/track-order?order=${encodeURIComponent(ordNum)}&phone=${encodeURIComponent(natPhone)}`,
+    track_url: trackUrl,
   };
 }

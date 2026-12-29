@@ -321,12 +321,12 @@ export async function POST(req: NextRequest) {
       /\b(order\s*number|order\s*id|track\s*karne|phone\s*number\s*share|phone\s*number\s*bhej)\b/i.test(
         lastAssistantText
       );
-    const phoneMatch = userText.match(/(?:\+?92|0)?3\d{2}[- ]?\d{7}\b/);
+    const phoneMatch = userText.match(/(?:\+?92|0)?[\s-]*3\d{2}[\s-]*\d{3}[\s-]*\d{4}\b/);
     const textWithoutPhone = phoneMatch ? userText.replace(phoneMatch[0], ' ') : userText;
     const orderMatch =
-      textWithoutPhone.match(/\b([A-Z]{2,4}-\d{3,8})\b/i) ||
+      textWithoutPhone.match(/\b([A-Z]{2,4}[\s-]?\d{3,8})\b/i) ||
       (inOrderTrackFlow || Boolean(phoneMatch)
-        ? textWithoutPhone.match(/(?:#|\b)([A-Z]{0,4}[-]?\d{4,8})\b/i)
+        ? textWithoutPhone.match(/(?:#|\b)([A-Z]{0,4}[\s-]?\d{3,8})\b/i)
         : null);
     const isOrderPrivacyQuery =
       /\b(orders?\s*(show|dikha|bata|list|all)|all\s*orders?|name\s*k[ae]?\s*orders?)\b/i.test(lower) &&
@@ -410,11 +410,13 @@ export async function POST(req: NextRequest) {
       const currencySym = settings.currency_symbol || 'Rs.';
       if (trackedOrder) {
         const statusPretty = trackedOrder.status.replace(/_/g, ' ').toUpperCase();
-        const courierBit = trackedOrder.tracking_number
-          ? ` Courier: ${trackedOrder.courier_name || 'Assigned'} (Tracking #${trackedOrder.tracking_number}).`
+        const liveCourierBit = trackedOrder.live_courier_status
+          ? ` Live Courier Update: ${trackedOrder.live_courier_status}${trackedOrder.live_courier_city ? ` (${trackedOrder.live_courier_city})` : ''}.`
           : '';
-        const cityBit = trackedOrder.shipping_city ? ` City: ${trackedOrder.shipping_city}.` : '';
-        const reply = `Aapka order #${trackedOrder.order_number} verify ho gaya hai! Current status: ${statusPretty} (${currencySym} ${trackedOrder.total_amount.toLocaleString()}).${courierBit}${cityBit} Neeche button se live shipment details dekh sakte hain.`;
+        const courierBit = trackedOrder.tracking_number
+          ? ` Courier: ${trackedOrder.courier_name || 'Assigned'} (CN #${trackedOrder.tracking_number}).`
+          : '';
+        const reply = `Aapka order #${trackedOrder.order_number} verify ho gaya hai! Status: ${statusPretty} (${currencySym} ${trackedOrder.total_amount.toLocaleString()}).${liveCourierBit}${courierBit} Neeche button se full live tracking dekh sakte hain.`;
         return NextResponse.json({
           sessionId: body.sessionId || null,
           messageId: null,
