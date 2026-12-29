@@ -530,13 +530,18 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
 
   const handleSessionRate = (val: 'up' | 'down') => {
     setSessionRated(val);
-    toast.success(lang === 'urdu' ? 'ریٹنگ کا شکریہ!' : 'Thanks for rating our assistant!');
-    if (sessionId) {
-      fetch('/api/assistant/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'feedback', sessionId, feedback: val }),
-      }).catch(() => {});
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant' && m.id !== 'welcome');
+    if (lastAssistant) {
+      handleFeedback(lastAssistant, val);
+    } else {
+      toast.success(lang === 'urdu' ? 'ریٹنگ کا شکریہ!' : 'Thanks for rating our assistant!');
+      if (sessionId) {
+        fetch('/api/assistant/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'feedback', sessionId, feedback: val }),
+        }).catch(() => {});
+      }
     }
   };
 
@@ -1256,25 +1261,47 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                 </tr>
                               </thead>
                               <tbody>
-                                {msg.sizeChart.rows.map((row, ri) => (
-                                  <tr
-                                    key={ri}
-                                    className="border-b last:border-b-0 border-gray-100 dark:border-gray-800 odd:bg-white even:bg-gray-50/50 dark:odd:bg-transparent dark:even:bg-white/[0.02]"
-                                  >
-                                    {Object.values(row).map((val, ci) => (
-                                      <td
-                                        key={ci}
-                                        className={`py-2 px-2.5 whitespace-nowrap ${
-                                          ci === 0
-                                            ? 'font-extrabold text-gray-900 dark:text-white'
-                                            : 'font-medium text-gray-700 dark:text-gray-300'
-                                        }`}
-                                      >
-                                        {val}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
+                                {msg.sizeChart.rows.map((row, ri) => {
+                                  const isRecommendedRow = msg.sizeChart?.highlightedRowIndex === ri;
+                                  return (
+                                    <tr
+                                      key={ri}
+                                      style={
+                                        isRecommendedRow
+                                          ? {
+                                              backgroundColor: `color-mix(in srgb, ${accent} 14%, transparent)`,
+                                            }
+                                          : undefined
+                                      }
+                                      className={`border-b last:border-b-0 border-gray-100 dark:border-gray-800 ${
+                                        isRecommendedRow
+                                          ? 'font-bold'
+                                          : 'odd:bg-white even:bg-gray-50/50 dark:odd:bg-transparent dark:even:bg-white/[0.02]'
+                                      }`}
+                                    >
+                                      {Object.values(row).map((val, ci) => (
+                                        <td
+                                          key={ci}
+                                          className={`py-2 px-2.5 whitespace-nowrap ${
+                                            ci === 0 || isRecommendedRow
+                                              ? 'font-extrabold text-gray-900 dark:text-white'
+                                              : 'font-medium text-gray-700 dark:text-gray-300'
+                                          }`}
+                                        >
+                                          {val}
+                                          {ci === 0 && isRecommendedRow && (
+                                            <span
+                                              style={{ backgroundColor: accent }}
+                                              className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-white align-middle"
+                                            >
+                                              ✓ Best Fit
+                                            </span>
+                                          )}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
@@ -1454,29 +1481,35 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                         )
                       )}
 
-                    {/* Thumbs Up / Down Feedback + Optional Dislike Reason Picker */}
+                    {/* Thumbs Up / Down Feedback (Active Pills + Linked Issue Picker) */}
                     {msg.role === 'assistant' && msg.id !== 'welcome' && (
-                      <div className="space-y-1.5 pl-1">
+                      <div className="space-y-1.5 pl-0.5">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleFeedback(msg, 'up')}
                             aria-label="Helpful"
-                            className={`p-1 rounded cursor-pointer transition-colors ${
-                              msg.feedback === 'up' ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer active:scale-95 ${
+                              msg.feedback === 'up'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+                                : 'bg-white/80 dark:bg-white/5 border-gray-200/80 dark:border-gray-800 text-gray-500 hover:text-emerald-600 hover:border-emerald-200'
                             }`}
                           >
-                            <ThumbsUp className="w-3.5 h-3.5" />
+                            <ThumbsUp className="w-3 h-3" />
+                            {msg.feedback === 'up' && <span>Helpful</span>}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleFeedback(msg, 'down')}
                             aria-label="Not helpful"
-                            className={`p-1 rounded cursor-pointer transition-colors ${
-                              msg.feedback === 'down' ? 'text-red-500' : 'text-gray-400 hover:text-gray-600'
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer active:scale-95 ${
+                              msg.feedback === 'down'
+                                ? 'bg-red-50 border-red-200 text-red-600 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300'
+                                : 'bg-white/80 dark:bg-white/5 border-gray-200/80 dark:border-gray-800 text-gray-500 hover:text-red-500 hover:border-red-200'
                             }`}
                           >
-                            <ThumbsDown className="w-3.5 h-3.5" />
+                            <ThumbsDown className="w-3 h-3" />
+                            {msg.feedback === 'down' && <span>Disliked</span>}
                           </button>
                         </div>
                         {dislikePromptMsgId === msg.id && (
@@ -1565,19 +1598,19 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
               </div>
             )}
 
-            {/* Input Footer (stays pinned above mobile keyboard — localized with Language Switch!) */}
+            {/* Modern Lifted Floating Pill Composer (comfortable bottom breathing room + native safe-area) */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 sendMessage(input);
               }}
-              className="p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-[#16162a] border-t border-gray-200 dark:border-gray-800 space-y-2 shrink-0"
+              className="px-3 pt-2.5 pb-[max(1.1rem,env(safe-area-inset-bottom))] bg-white dark:bg-[#16162a] border-t border-gray-200/80 dark:border-gray-800 shadow-[0_-8px_24px_rgba(0,0,0,0.04)] space-y-2.5 shrink-0"
             >
               <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'سائز چارٹ دکھائیں' : 'Size chart')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11.5px] font-bold bg-gray-100/90 hover:bg-gray-200/80 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer active:scale-95 transition-all"
                 >
                   <Ruler className="w-3.5 h-3.5" />
                   <span>{lang === 'urdu' ? 'سائز چارٹ' : lang === 'en' ? 'Size Chart' : 'Size chart'}</span>
@@ -1585,21 +1618,21 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'میرا آرڈر ٹریک کریں' : 'Track order')}
-                  className="px-3 py-1.5 rounded-full text-[12px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 rounded-full text-[11.5px] font-bold bg-gray-100/90 hover:bg-gray-200/80 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer active:scale-95 transition-all"
                 >
                   {lang === 'urdu' ? 'آرڈر ٹریک' : lang === 'en' ? 'Track Order' : 'Track order'}
                 </button>
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'انسان سے بات کرنی ہے' : lang === 'en' ? 'Talk to human' : 'Insaan se baat')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11.5px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer active:scale-95 transition-all"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>{lang === 'urdu' ? 'انسان سے بات' : lang === 'en' ? 'Talk to Human' : 'Insaan se baat'}</span>
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200/90 dark:border-gray-700 shadow-inner focus-within:bg-white dark:focus-within:bg-[#131325] focus-within:border-gray-400 dark:focus-within:border-gray-500 transition-all">
                 <input
                   type="text"
                   value={input}
@@ -1612,14 +1645,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       ? 'Ask about products, colors, sizes, or orders...'
                       : 'Products, colors, sizes ya order ke baray mein poochein...'
                   }
-                  className="flex-1 h-11 px-3.5 rounded-xl bg-gray-100 dark:bg-[#0f0f1b] border border-transparent focus:border-gray-300 dark:focus:border-gray-700 text-[16px] md:text-[14px] text-gray-900 dark:text-white focus:outline-none"
+                  className="flex-1 h-9 bg-transparent text-[15.5px] md:text-[14px] font-medium text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={loading || !input.trim()}
                   style={{ backgroundColor: accent }}
                   aria-label="Send message"
-                  className={`h-11 w-11 flex items-center justify-center text-white shrink-0 disabled:opacity-50 cursor-pointer ${btnRadius}`}
+                  className="h-9 w-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs hover:brightness-105 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

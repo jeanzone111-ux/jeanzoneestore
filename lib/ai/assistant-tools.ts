@@ -39,6 +39,7 @@ export interface AssistantSizeChartDTO {
   unit: string;
   rows: Array<Record<string, string>>;
   image_url?: string;
+  highlightedRowIndex?: number | null;
 }
 
 export interface AssistantOrderDTO {
@@ -125,6 +126,7 @@ const STOP_WORDS = new Set([
   'aur', 'more', 'other', 'options', 'best', 'sellers', 'new', 'arrivals', 'sale',
   'under', 'below', 'max', 'upto', 'budget', 'tak', 'kam', 'range', 'rs', 'pkr', 'se', 'to', 'less', 'than',
   'mei', 'mein', 'mn', 'kro', 'karo', 'krdo', 'kardo', 'only', 'sirf', 'just', 'bhi', 'koii', 'koi', 'kuch', 'wala', 'wali', 'wale',
+  'sal', 'saal', 'salk', 'saalk', 'salka', 'saalka',
 ]);
 
 const FUZZY_CATALOG_VOCAB = [
@@ -233,7 +235,7 @@ export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeInten
       if (a2 >= 0 && a2 <= 18) agesSet.add(a2);
     }
 
-    const singleAgeRx = /\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?(?:y|ka|ki|ke|size|saal|sal)\b/gi;
+    const singleAgeRx = /\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?(?:y|ka|ki|ke|size|sa?a?l[a-z]{0,2})\b/gi;
     let mSingle: RegExpExecArray | null;
     while ((mSingle = singleAgeRx.exec(withoutMonths)) !== null) {
       const n = parseInt(mSingle[1], 10);
@@ -268,6 +270,9 @@ export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeInten
     for (const m of rawMatches) {
       const tok = m.toLowerCase().trim();
       if (agesSet.has(Number(tok))) continue;
+      // Ignore broad product-title ranges (e.g. "20-34", "2-12y", "1-12y") — real customer sizes span <= 3 units (e.g. "5-6y", "11-12y")!
+      const rng = tok.match(/^(\d{1,2})-(\d{1,2})y?$/);
+      if (rng && Math.abs(parseInt(rng[2], 10) - parseInt(rng[1], 10)) > 3) continue;
       sizeTokens.push(tok);
     }
   }
@@ -1097,15 +1102,21 @@ export async function searchAssistantProducts(params: {
       let colorHitCount = 0;
       let otherHitCount = 0;
       for (const tok of nonGenderTokens) {
-        // Expand "trouser" to match trousers / sweatpants / cargo pants / joggers / bottoms
+        // Expand "trouser"/"bottoms" to match Category (Bottoms/Trousers/Jeans/Shorts), Tags & Titles (never Denim Jackets!)
         const matchTokens =
-          tok === 'trouser'
-            ? ['trouser', 'sweatpant', 'pant', 'jogger', 'bottom', 'cargo']
+          tok === 'trouser' || tok === 'bottoms' || tok === 'bottom'
+            ? ['bottom', 'trouser', 'sweatpant', 'pant', 'jogger', 'cargo', 'jeans', 'short', 'legging']
             : [tok];
 
-        const hitNameExact = matchTokens.some((mt) => nameLower.includes(mt));
+        const isColorTok = KNOWN_COLORS.has(tok);
+        const colorWordRx = isColorTok ? new RegExp(`\\b${tok}\\b`, 'i') : null;
+
+        const hitNameExact = isColorTok
+          ? Boolean(colorWordRx?.test(nameLower))
+          : matchTokens.some((mt) => nameLower.includes(mt));
         // Universal root/prefix & typo match against live DB title words (e.g. "spidermn"/"spiderman" -> "spider", "tracksuis" -> "tracksuit")
         const hitNameFuzzy =
+          !isColorTok &&
           !hitNameExact &&
           tok.length >= 4 &&
           titleWords.some(
@@ -1114,13 +1125,21 @@ export async function searchAssistantProducts(params: {
               (tw.length >= 5 && editDistance(tok, tw) <= (tok.length >= 7 ? 2 : 1))
           );
         const hitName = hitNameExact || hitNameFuzzy;
-        const hitCat = matchTokens.some((mt) => (dto.category_name || '').toLowerCase().includes(mt));
-        const hitTags = matchTokens.some((mt) => tagsText.includes(mt));
-        const hitColor = dto.colors.some((c) => c.toLowerCase().includes(tok));
-        // Product-type words (e.g. "jeans", "frock", "hoodie") must NEVER falsely match marketing copy in description ("pair with jeans")
-        const hitHay = PRODUCT_TYPE_WORDS.has(tok)
-          ? hitTags
-          : matchTokens.some((mt) => haystack.includes(mt));
+        const hitCat = isColorTok
+          ? Boolean(colorWordRx?.test(dto.category_name || ''))
+          : matchTokens.some((mt) => (dto.category_name || '').toLowerCase().includes(mt));
+        const hitTags = isColorTok
+          ? Boolean(colorWordRx?.test(tagsText))
+          : matchTokens.some((mt) => tagsText.includes(mt));
+        const hitColor = isColorTok
+          ? dto.colors.some((c) => Boolean(colorWordRx?.test(c)))
+          : dto.colors.some((c) => c.toLowerCase().includes(tok));
+        // Product-type words AND color words must NEVER falsely match marketing copy in description
+        // (e.g. "red" must NEVER match "layered"/"textured"/"paired" in a Blue/Black jacket's description!)
+        const hitHay =
+          isColorTok || PRODUCT_TYPE_WORDS.has(tok)
+            ? hitTags
+            : matchTokens.some((mt) => haystack.includes(mt));
 
         // Strict "only pants" / "only shirts" isolation: exclude full sets/tracksuits when user explicitly says "only"!
         if (
@@ -1146,8 +1165,8 @@ export async function searchAssistantProducts(params: {
 
         if (hitName) {
           score += hitNameExact ? 14 : 11;
-          // Strictly separate single bottoms (joggers/sweatpants/trousers) from full tracksuit sets!
-          if (tok === 'trouser') {
+          // Strictly separate single bottoms (joggers/sweatpants/trousers/jeans/shorts) from full tracksuit sets!
+          if (tok === 'trouser' || tok === 'bottoms' || tok === 'bottom') {
             if (!/\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)) {
               score += 28;
             } else {
@@ -1157,8 +1176,10 @@ export async function searchAssistantProducts(params: {
         } else if (hitColor) {
           score += 11;
         } else if (hitCat) {
-          score += 10;
-          if (tok === 'trouser' && /bottom/i.test(dto.category_name || '')) score += 18;
+          score += 14;
+          if (tok === 'trouser' || tok === 'bottoms' || tok === 'bottom') {
+            if (/bottom|trouser|jean|pant|short/i.test(dto.category_name || '')) score += 26;
+          }
         } else if (hitHay) {
           score += 5;
         }

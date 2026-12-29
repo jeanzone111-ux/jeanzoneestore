@@ -375,7 +375,7 @@ export async function POST(req: NextRequest) {
     const wantsSizeChart =
       cfg.data_sources.size_charts &&
       (inSizeChartFlow ||
-        /\b(size\s*chart|size\s*guide|measurement|measurements|nap|naap|what\s*size|which\s*size|size\s*(?:kya|kia|konsa|kaunsa|hona|aana|ayega|aayega|fit|fits|recommend|suggest|chahiye|chahye)|(?:pant|trouser|shirt|hoodie|jeans|frock|tracksuit)\s*(?:ka|ki)?\s*size|length\s*(?:kya|kia|kitni))\b/i.test(
+        /\b(size\s*charts?|size\s*guides?|measurements?|nap|naap|what\s*size|which\s*size|(?:kya|kia|konsa|kaunsa|kon\s*sa)\s*size|size\s*(?:kya|kia|konsa|kaunsa|hona|aana|ayga|aega|ayega|aayega|fit|fits|recommend|suggest|chahiye|chahye|lagega|lagayga)|(?:pant|trouser|shirt|hoodie|jeans|frock|tracksuit)\s*(?:ka|ki)?\s*size|length\s*(?:kya|kia|kitni))\b/i.test(
           lower
         ) ||
         availableSizeGuideNames.some((g) => normUser.includes(g.toLowerCase())));
@@ -692,25 +692,33 @@ export async function POST(req: NextRequest) {
       return sid;
     };
 
-    // Instant, Deep Size-Chart Advisor (reads exact measurements for requested age/size, ZERO unrelated product dump!)
+    // Instant, Deep Size-Chart Advisor (reads exact measurements for requested age/size + highlights Best Fit row, ZERO unrelated product dump!)
     if (wantsSizeChart && sizeChart && !body.focusCurrentProduct) {
       const targetAgeNum =
         detectedAge ??
         (memory.size ? parseInt(memory.size.replace(/\D/g, ''), 10) || null : null);
       let matchedRow: Record<string, string> | null = null;
+      let matchedRowIndex: number | null = null;
       if (targetAgeNum !== null && sizeChart.rows.length > 0) {
-        matchedRow =
-          sizeChart.rows.find((r) => {
-            const firstVal = String(Object.values(r)[0] || '').toLowerCase();
-            const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
-            if (rangeM) {
-              const lo = parseInt(rangeM[1], 10);
-              const hi = parseInt(rangeM[2], 10);
-              return targetAgeNum >= lo && targetAgeNum <= hi;
-            }
-            return firstVal.includes(String(targetAgeNum));
-          }) || null;
+        const idx = sizeChart.rows.findIndex((r) => {
+          const firstVal = String(Object.values(r)[0] || '').toLowerCase();
+          const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
+          if (rangeM) {
+            const lo = parseInt(rangeM[1], 10);
+            const hi = parseInt(rangeM[2], 10);
+            return targetAgeNum >= lo && targetAgeNum <= hi;
+          }
+          return firstVal.includes(String(targetAgeNum));
+        });
+        if (idx >= 0) {
+          matchedRowIndex = idx;
+          matchedRow = sizeChart.rows[idx];
+        }
       }
+      const highlightedSizeChart: AssistantSizeChartDTO = {
+        ...sizeChart,
+        highlightedRowIndex: matchedRowIndex,
+      };
 
       const unitLabel = sizeChart.unit || 'inches';
       let sizeAdviceReply: string;
@@ -752,7 +760,7 @@ export async function POST(req: NextRequest) {
         messageId: null,
         reply: sizeAdviceReply,
         products: [],
-        sizeChart,
+        sizeChart: highlightedSizeChart,
         trackedOrder: null,
         memory,
         quickReplies: chartChips,
@@ -1135,6 +1143,32 @@ export async function POST(req: NextRequest) {
               products: [...res.products, ...topUp.products].slice(0, 3),
               totalMatched: Math.max(res.totalMatched, topUp.totalMatched),
             };
+          }
+        }
+
+        // Broad Category Browse Safety: If customer asked for a category (e.g. "bottoms show") WITHOUT mentioning a size
+        // in this message and stale memory.size returned < 3 items, broaden to all sizes in that category (up to 18 for Load More!)
+        if (
+          res.products.length < 3 &&
+          memory.itemType &&
+          memory.size &&
+          detectedAge === null &&
+          detectedSizes.length === 0 &&
+          !detectedMonths
+        ) {
+          const broadCatQuery = [memory.audience, memory.itemType, memory.color].filter(Boolean).join(' ').trim();
+          const broadRes = await searchAssistantProducts({
+            rawQuery: broadCatQuery,
+            customSynonyms,
+            limit: 18,
+            excludeProductIds: excludeIds,
+            saleOnly: saleOnly || parsedQuery.saleOnly,
+            minBudget: parsedQuery.minBudget,
+            maxBudget: parsedQuery.maxBudget,
+          });
+          if (broadRes.products.length > res.products.length) {
+            delete memory.size;
+            res = broadRes;
           }
         }
 
