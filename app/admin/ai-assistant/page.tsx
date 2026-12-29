@@ -18,6 +18,8 @@ import {
   Loader2,
   Plus,
   Trash2,
+  Edit2,
+  X,
   Check,
   AlertCircle,
   MessageCircle,
@@ -76,6 +78,11 @@ function AdminAIAssistantInner() {
   const [newInput, setNewInput] = useState('');
   const [newOutput, setNewOutput] = useState('');
   const [addingTraining, setAddingTraining] = useState(false);
+  const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
+  const [editTrainingInput, setEditTrainingInput] = useState('');
+  const [editTrainingOutput, setEditTrainingOutput] = useState('');
+  const [savingTrainingEdit, setSavingTrainingEdit] = useState(false);
+  const [isDraggingJson, setIsDraggingJson] = useState(false);
   const [importingPack, setImportingPack] = useState(false);
   const [importMode, setImportMode] = useState<'replace' | 'merge' | 'append'>('merge');
   const [clearingTraining, setClearingTraining] = useState(false);
@@ -534,10 +541,7 @@ function AdminAIAssistantInner() {
     toast.success(`Smart Test Suite finished: ${passCount}/${results.length} passed!`);
   };
 
-  const handleImportTrainingPack = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const processImportJsonFile = async (file: File) => {
     setImportingPack(true);
     try {
       const text = await file.text();
@@ -601,6 +605,41 @@ function AdminAIAssistantInner() {
       toast.error(err instanceof Error ? err.message : 'Invalid training JSON file');
     } finally {
       setImportingPack(false);
+    }
+  };
+
+  const handleImportTrainingPack = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processImportJsonFile(file);
+  };
+
+  const handleSaveTrainingEdit = async (id: string) => {
+    if (!editTrainingInput.trim() && !editTrainingOutput.trim()) {
+      toast.error('Please enter input or output text');
+      return;
+    }
+    setSavingTrainingEdit(true);
+    try {
+      const res = await fetch('/api/admin/ai-assistant/training', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          input_text: editTrainingInput.trim(),
+          output_text: editTrainingOutput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update');
+      setTrainingItems((prev) => prev.map((it) => (it.id === id ? data.item : it)));
+      setEditingTrainingId(null);
+      toast.success('Training item updated!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Update failed');
+    } finally {
+      setSavingTrainingEdit(false);
     }
   };
 
@@ -1610,17 +1649,70 @@ function AdminAIAssistantInner() {
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-200/80">
-                      <div className="text-gray-400 font-bold uppercase text-[9.5px]">Size Range</div>
-                      <div className="font-extrabold text-gray-900 mt-0.5 truncate" title={brainProfile.allSizes.join(', ')}>
-                        {brainProfile.allSizes.length > 0
-                          ? `${brainProfile.allSizes[0]} → ${brainProfile.allSizes[brainProfile.allSizes.length - 1]}`
-                          : 'Standard'}
+                      <div className="text-gray-400 font-bold uppercase text-[9.5px]">Size Range (By Unit)</div>
+                      <div className="font-extrabold text-gray-900 mt-0.5 text-[10.5px] leading-snug" title={brainProfile.allSizes.join(', ')}>
+                        {(() => {
+                          const months = brainProfile.allSizes.filter((s) => /\d\s*m\b|month/i.test(s));
+                          const years = brainProfile.allSizes.filter(
+                            (s) => !/\d\s*m\b|month/i.test(s) && (/\d\s*y\b|year/i.test(s) || (/^\d{1,2}-\d{1,2}$/.test(s) && !/^(1[6-9]|2\d|3\d|4\d)/.test(s)))
+                          );
+                          const inches = brainProfile.allSizes.filter((s) => /\bin\b|^(1[6-9]|2\d|3\d|4[0-4])$/i.test(s));
+                          const alpha = brainProfile.allSizes.filter((s) => /^(xxs|xs|s|m|l|xl|xxl|2xl|3xl)$/i.test(s.trim()));
+                          const fmt = (a: string[]) => (a.length === 1 ? a[0] : `${a[0]}–${a[a.length - 1]}`);
+                          const parts: string[] = [];
+                          if (months.length) parts.push(`Mo: ${fmt(months)}`);
+                          if (years.length) parts.push(`Yr: ${fmt(years)}`);
+                          if (inches.length) parts.push(`In: ${fmt(inches)}`);
+                          if (alpha.length) parts.push(fmt(alpha));
+                          return parts.join(' · ') || 'Standard';
+                        })()}
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="h-14 rounded-xl bg-gray-100 animate-pulse" />
                 )}
+
+                {/* Drag & Drop Single-File JSON Brain Uploader */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingJson(true);
+                  }}
+                  onDragLeave={() => setIsDraggingJson(false)}
+                  onDrop={async (e) => {
+                    e.preventDefault();
+                    setIsDraggingJson(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file && (/\.json$/i.test(file.name) || file.type === 'application/json')) {
+                      await processImportJsonFile(file);
+                    } else if (file) {
+                      toast.error('Please drop a valid .json Store Brain file');
+                    }
+                  }}
+                  className={`rounded-xl border-2 border-dashed p-3 text-center transition-all ${
+                    isDraggingJson
+                      ? 'border-emerald-500 bg-emerald-50/70 text-emerald-800'
+                      : 'border-gray-200 bg-gray-50/40 text-gray-500 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold">
+                    <Upload className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {importingPack
+                        ? 'Importing JSON Brain...'
+                        : isDraggingJson
+                        ? `Drop .json file to ${importMode.toUpperCase()} now!`
+                        : `Drag & Drop Store Brain .json file here (Active Mode: ${
+                            importMode === 'merge'
+                              ? 'Merge & Upgrade'
+                              : importMode === 'replace'
+                              ? 'Replace All'
+                              : 'Append New Only'
+                          })`}
+                    </span>
+                  </div>
+                </div>
 
                 {/* Google Sheets 1-Click Auto-Sync */}
                 <div className="pt-3 border-t border-gray-100 space-y-2">
@@ -1894,25 +1986,88 @@ function AdminAIAssistantInner() {
                     {trainingItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3 flex items-center justify-between gap-3 bg-white hover:bg-gray-50/70"
+                        className="p-3 bg-white hover:bg-gray-50/70"
                       >
-                        <div className="min-w-0">
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase bg-gray-100 text-gray-600 mr-2">
-                            {item.kind}
-                          </span>
-                          <span className="text-xs font-bold text-gray-900">{item.input_text}</span>
-                          {item.output_text && (
-                            <span className="text-xs text-gray-500"> → {item.output_text}</span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTraining(item.id)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {editingTrainingId === item.id ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase bg-gray-100 text-gray-600">
+                                {item.kind}
+                              </span>
+                              <span className="text-[11px] font-bold text-gray-400">Editing item</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <textarea
+                                rows={2}
+                                value={editTrainingInput}
+                                onChange={(e) => setEditTrainingInput(e.target.value)}
+                                placeholder="Question / trigger / synonyms..."
+                                className="w-full p-2 rounded-lg border border-gray-300 text-xs font-semibold resize-y"
+                              />
+                              <textarea
+                                rows={2}
+                                value={editTrainingOutput}
+                                onChange={(e) => setEditTrainingOutput(e.target.value)}
+                                placeholder="Real answer / rule / mapped word..."
+                                className="w-full p-2 rounded-lg border border-gray-300 text-xs resize-y"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingTrainingId(null)}
+                                disabled={savingTrainingEdit}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                                <span>Cancel</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveTrainingEdit(item.id)}
+                                disabled={savingTrainingEdit}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                              >
+                                {savingTrainingEdit ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                <span>Save</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase bg-gray-100 text-gray-600 mr-2">
+                                {item.kind}
+                              </span>
+                              <span className="text-xs font-bold text-gray-900">{item.input_text}</span>
+                              {item.output_text && (
+                                <span className="text-xs text-gray-500"> → {item.output_text}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTrainingId(item.id);
+                                  setEditTrainingInput(item.input_text || '');
+                                  setEditTrainingOutput(item.output_text || '');
+                                }}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-800 hover:bg-gray-100 cursor-pointer"
+                                title="Edit manually"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTraining(item.id)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

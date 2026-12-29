@@ -127,6 +127,10 @@ const STOP_WORDS = new Set([
   'under', 'below', 'max', 'upto', 'budget', 'tak', 'kam', 'range', 'rs', 'pkr', 'se', 'to', 'less', 'than',
   'mei', 'mein', 'mn', 'kro', 'karo', 'krdo', 'kardo', 'only', 'sirf', 'just', 'bhi', 'koii', 'koi', 'kuch', 'wala', 'wali', 'wale',
   'sal', 'saal', 'salk', 'saalk', 'salka', 'saalka',
+  'is', 'are', 'am', 'was', 'were', 'be', 'been', 'do', 'does', 'did', 'have', 'has', 'had', 'can', 'could', 'will', 'would', 'you', 'your', 'we', 'our',
+  'this', 'that', 'these', 'those', 'they', 'them', 'their', 'thes', 'tthes', 'thse', 'there', 'here', 'any', 'some', 'many', 'much',
+  'avail', 'aval', 'availble', 'avaibble', 'avalable', 'avialable', 'avaiable', 'stock', 'instock',
+  'ye', 'yeh', 'wo', 'woh', 'sab', 'sub', 'sary', 'saare', 'saaray', 'inmein', 'unmein', 'konsa', 'kaunsa', 'konse', 'kaunse', 'mil', 'milega', 'milenge',
 ]);
 
 const FUZZY_CATALOG_VOCAB = [
@@ -395,6 +399,33 @@ function sizeSortRank(size?: string | null): number {
   const numMatch = s.match(/^(\d+(?:\.\d+)?)/);
   if (numMatch) return 10 + parseFloat(numMatch[1]);
   return 5000;
+}
+
+/** Formats sizes separated strictly by unit (Months / Years / Inches / Alpha) so "3-6m -> 36" never mixes units. */
+export function formatGroupedSizeRange(sizes: string[]): string {
+  if (!sizes || sizes.length === 0) return 'Standard';
+  const months: string[] = [];
+  const years: string[] = [];
+  const inches: string[] = [];
+  const alpha: string[] = [];
+  for (const raw of sizes) {
+    const s = raw.trim();
+    const low = s.toLowerCase();
+    if (!s) continue;
+    if (/\d\s*m\b|month/i.test(low)) months.push(s);
+    else if (/\d\s*y\b|year|^\d{1,2}\s*[-–]\s*\d{1,2}$/i.test(low) && !/^(?:1[6-9]|2[0-9]|3[0-9]|4[0-4])/.test(low)) years.push(s);
+    else if (/\bin\b|^(?:1[6-9]|2[0-9]|3[0-9]|4[0-4])$/i.test(low)) inches.push(s);
+    else if (low in ALPHA_SIZE_ORDER) alpha.push(s);
+    else years.push(s);
+  }
+  const rangeStr = (arr: string[], suffix = '') =>
+    arr.length === 1 ? `${arr[0]}${suffix}` : `${arr[0]}–${arr[arr.length - 1]}${suffix}`;
+  const parts: string[] = [];
+  if (months.length > 0) parts.push(`Months: ${rangeStr(months)}`);
+  if (years.length > 0) parts.push(`Years: ${rangeStr(years)}`);
+  if (inches.length > 0) parts.push(`Inches: ${rangeStr(inches)}`);
+  if (alpha.length > 0) parts.push(rangeStr(alpha));
+  return parts.join(' · ') || 'Standard';
 }
 
 function mapProductRow(row: Record<string, unknown>): AssistantProductDTO {
@@ -1263,17 +1294,27 @@ export async function getFeaturedOrBestSellerProducts(params?: {
   excludeProductIds?: string[];
   spotlightProductIds?: string[];
   spotlightCategoryIds?: string[];
+  preferredAudience?: string | null;
+  preferredSize?: string | null;
+  preferredColor?: string | null;
 }): Promise<AssistantProductDTO[]> {
   const rows = await getCachedCatalogSnapshot();
   const excludeSet = new Set(params?.excludeProductIds || []);
   const spotlightProdSet = new Set(params?.spotlightProductIds || []);
   const spotlightCatSet = new Set(params?.spotlightCategoryIds || []);
   const mode = params?.mode || 'best_sellers';
+  const aud = (params?.preferredAudience || '').toLowerCase();
+  const prefColor = (params?.preferredColor || '').toLowerCase();
+  const { age, ages, monthsRange, sizeTokens } = params?.preferredSize
+    ? extractAgeOrSizeTokens(params.preferredSize)
+    : { age: null, ages: [] as number[], monthsRange: null, sizeTokens: [] as string[] };
+  const hasSizePref = age !== null || ages.length > 0 || monthsRange !== null || sizeTokens.length > 0;
 
   const active = rows
     .map((row) => {
       const dto = mapProductRow(row);
-      const inStockVarCount = dto.variants.filter((v) => v.stock > 0).length;
+      const inStockVars = dto.variants.filter((v) => v.stock > 0);
+      const inStockVarCount = inStockVars.length;
       const isSpotProd = spotlightProdSet.has(dto.id);
       const isSpotCat = Boolean(row.category_id && spotlightCatSet.has(String(row.category_id)));
       const featured = Boolean(row.is_featured);
@@ -1283,7 +1324,7 @@ export async function getFeaturedOrBestSellerProducts(params?: {
         ? Math.max(0, (Date.now() - new Date(createdAt).getTime()) / 86_400_000)
         : 365;
 
-      // Smart Spotlight + High-Stock + Rich-Variation composite score (for broad/random/Best Seller recommendations!)
+      // Smart Spotlight + Session Memory + High-Stock + Rich-Variation composite score
       let priorityScore = 0;
       if (isSpotProd) priorityScore += 45;
       if (isSpotCat) priorityScore += 25;
@@ -1293,6 +1334,23 @@ export async function getFeaturedOrBestSellerProducts(params?: {
       priorityScore += Math.min(15, soldCount);
       if (mode === 'new_arrivals') {
         priorityScore += ageDays <= 14 ? 40 : ageDays <= 45 ? 24 : ageDays <= 90 ? 10 : 0;
+      }
+
+      // Session memory awareness: boost matching gender/size/color and pre-select the remembered size!
+      const nLower = dto.name.toLowerCase();
+      if (aud === 'boys' && (/\bboy(s)?\b/.test(nLower) || /\bunisex\b/.test(nLower))) priorityScore += 14;
+      if (aud === 'girls' && (/\bgirl(s)?|frock\b/.test(nLower) || /\bunisex\b/.test(nLower))) priorityScore += 14;
+      if (prefColor && (new RegExp(`\\b${prefColor}\\b`, 'i').test(nLower) || dto.colors.some((c) => new RegExp(`\\b${prefColor}\\b`, 'i').test(c)))) {
+        priorityScore += 10;
+      }
+      if (hasSizePref && inStockVars.length > 0) {
+        const matchedVar = inStockVars.find(
+          (v) => variantSizeMatchScore(v.size, age, sizeTokens, monthsRange) > 0
+        );
+        if (matchedVar) {
+          dto.recommended_variant_id = matchedVar.id;
+          priorityScore += 16;
+        }
       }
 
       return { dto, priorityScore, createdAt };
@@ -1377,9 +1435,17 @@ export async function searchSameCategoryRecommendation(params: {
   return candidates[0];
 }
 
+let _sizeGuideNamesCache: { names: string[]; expiresAt: number } | null = null;
+
 export async function listAssistantSizeGuideNames(): Promise<string[]> {
+  const now = Date.now();
+  if (_sizeGuideNamesCache && _sizeGuideNamesCache.expiresAt > now) {
+    return _sizeGuideNamesCache.names;
+  }
   const guides = await getSizeGuides();
-  return (guides || []).map((g) => g.name).filter(Boolean);
+  const names = (guides || []).map((g) => g.name).filter(Boolean);
+  _sizeGuideNamesCache = { names, expiresAt: now + 300_000 };
+  return names;
 }
 
 type RawSizeGuideRow = {

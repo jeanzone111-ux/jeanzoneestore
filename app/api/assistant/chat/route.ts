@@ -17,6 +17,7 @@ import {
   trackAssistantOrder,
   getStoreCatalogProfile,
   getStoreOperationsSnapshot,
+  formatGroupedSizeRange,
   parseCustomerQuery,
   applySynonyms,
   extractAgeOrSizeTokens,
@@ -237,6 +238,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Fast cookie check: skip remote Supabase auth.getUser() round-trip (350-600ms!) for guest shoppers who aren't logged in!
+    const hasAuthCookie = req.cookies.getAll().some((c) => /auth-token/i.test(c.name));
+
     // Parallel load: cached training + cached store profile + cached store ops (DC/payments/courier) + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
     const [training, catalogProfile, opsSnapshot, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
       getCachedTraining(),
@@ -251,7 +255,7 @@ export async function POST(req: NextRequest) {
             .maybeSingle()
         : Promise.resolve({ data: null }),
       cfg.data_sources.size_charts ? listAssistantSizeGuideNames() : Promise.resolve([]),
-      cfg.data_sources.order_tracking
+      cfg.data_sources.order_tracking && hasAuthCookie
         ? (async () => {
             try {
               const sb = await createClient();
@@ -333,15 +337,18 @@ export async function POST(req: NextRequest) {
 
     const { age: detectedAge, sizeTokens: detectedSizes } = parsedQuery;
     const { monthsRange: detectedMonths } = extractAgeOrSizeTokens(normUser);
-    if (detectedMonths) {
-      memory.size =
-        detectedMonths.min === detectedMonths.max
-          ? `${detectedMonths.min}m`
-          : `${detectedMonths.min}-${detectedMonths.max}m`;
-    } else if (detectedSizes.length > 0) {
-      memory.size = detectedSizes[0];
-    } else if (detectedAge !== null) {
-      memory.size = `${detectedAge}y`;
+    // When user clicks "Size Chart" button on a product card, NEVER overwrite customer's memory.size with "(1-12y)" from the product's title!
+    if (!body.sizeChartProductId) {
+      if (detectedMonths) {
+        memory.size =
+          detectedMonths.min === detectedMonths.max
+            ? `${detectedMonths.min}m`
+            : `${detectedMonths.min}-${detectedMonths.max}m`;
+      } else if (detectedSizes.length > 0) {
+        memory.size = detectedSizes[0];
+      } else if (detectedAge !== null) {
+        memory.size = `${detectedAge}y`;
+      }
     }
 
     const colorMatch = normUser.match(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/i);
@@ -695,21 +702,39 @@ export async function POST(req: NextRequest) {
     // Instant, Deep Size-Chart Advisor (reads exact measurements for requested age/size + highlights Best Fit row, ZERO unrelated product dump!)
     if (wantsSizeChart && sizeChart && !body.focusCurrentProduct) {
       const targetAgeNum =
-        detectedAge ??
+        (!body.sizeChartProductId ? detectedAge : null) ??
         (memory.size ? parseInt(memory.size.replace(/\D/g, ''), 10) || null : null);
       let matchedRow: Record<string, string> | null = null;
       let matchedRowIndex: number | null = null;
-      if (targetAgeNum !== null && sizeChart.rows.length > 0) {
-        const idx = sizeChart.rows.findIndex((r) => {
-          const firstVal = String(Object.values(r)[0] || '').toLowerCase();
-          const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
-          if (rangeM) {
-            const lo = parseInt(rangeM[1], 10);
-            const hi = parseInt(rangeM[2], 10);
-            return targetAgeNum >= lo && targetAgeNum <= hi;
+      if (sizeChart.rows.length > 0) {
+        const memSizeNorm = (memory.size || '').toLowerCase().replace(/\s+/g, '').replace(/y$/, '');
+        // 1. Exact range match against memory.size first (e.g. "2-3y" -> "2-3 Years"!)
+        let idx = memSizeNorm
+          ? sizeChart.rows.findIndex((r) =>
+              String(Object.values(r)[0] || '').toLowerCase().replace(/\s+/g, '').startsWith(memSizeNorm)
+            )
+          : -1;
+        // 2. Fallback to numeric age match (preferring lower bound: 2 -> "2-3 Years", not "1-2 Years"!)
+        if (idx < 0 && targetAgeNum !== null) {
+          idx = sizeChart.rows.findIndex((r) => {
+            const firstVal = String(Object.values(r)[0] || '').toLowerCase();
+            const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
+            if (rangeM) return parseInt(rangeM[1], 10) === targetAgeNum;
+            return false;
+          });
+          if (idx < 0) {
+            idx = sizeChart.rows.findIndex((r) => {
+              const firstVal = String(Object.values(r)[0] || '').toLowerCase();
+              const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
+              if (rangeM) {
+                const lo = parseInt(rangeM[1], 10);
+                const hi = parseInt(rangeM[2], 10);
+                return targetAgeNum >= lo && targetAgeNum <= hi;
+              }
+              return firstVal.includes(String(targetAgeNum));
+            });
           }
-          return firstVal.includes(String(targetAgeNum));
-        });
+        }
         if (idx >= 0) {
           matchedRowIndex = idx;
           matchedRow = sizeChart.rows[idx];
@@ -909,6 +934,64 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Real DB Store Location / Address / About / Contact / Timings (never dodges to WhatsApp when real DB data exists!)
+    const wantsStoreAddressOrAbout =
+      !wantsOrderTrack &&
+      /\b(shop\s*kahan|store\s*kahan|dukan\s*kahan|location|address|outlet|branch|city|kis\s*shehar|about\s*(?:us|store|you)|timing|timings|hours|open\s*time|contact\s*(?:number|details|info)|phone\s*number|helpline|email)\b/i.test(
+        lower
+      );
+    if (wantsStoreAddressOrAbout && isPureStoreInfoQuery) {
+      const addr = (settings.address || '').trim();
+      const tagline = (settings.tagline || '').trim();
+      const phone = (settings.whatsapp_number || settings.header_top_bar_phone || '').trim();
+      const email = (settings.header_top_bar_email || '').trim();
+      const hours = (cfg.business_hours || '').trim();
+      const infoParts: string[] = [];
+      if (addr) {
+        infoParts.push(
+          t(
+            `${storeLabel} Location/Address: ${addr}.`,
+            `${storeLabel} ka address: ${addr}.`,
+            `${storeLabel} کا پتہ: ${addr}۔`
+          )
+        );
+      } else {
+        infoParts.push(
+          t(
+            `${storeLabel} is an online store delivering nationwide across Pakistan (${settings.delivery_estimate_text || '2-4 working days'}).`,
+            `${storeLabel} hamara online store hai jo poore Pakistan mein delivery karta hai (${settings.delivery_estimate_text || '2-4 working days'}).`,
+            `${storeLabel} ہمارا آن لائن اسٹور ہے جو پورے پاکستان میں ڈیلیوری فراہم کرتا ہے۔`
+          )
+        );
+      }
+      if (tagline && /about|store|brand/i.test(lower)) {
+        infoParts.push(tagline);
+      }
+      const contactBits = [
+        phone ? `WhatsApp/Call: ${phone}` : '',
+        email ? `Email: ${email}` : '',
+        hours ? `Timings: ${hours}` : '',
+      ].filter(Boolean);
+      if (contactBits.length > 0) {
+        infoParts.push(contactBits.join(' · ') + '.');
+      }
+      const sid = await persistFastTurn(infoParts.join(' '), 'real-store-about-address');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: infoParts.join(' '),
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        socialLinks: realSocialLinks.slice(0, 4),
+        memory,
+        quickReplies: verifiedStarterChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'real-store-about-address',
+      });
+    }
+
     if (isGreetingOrSmallTalk) {
       const hasCart = Boolean(body.cartSummary && body.cartSummary.totalItems > 0);
       const reply = hasCart
@@ -968,12 +1051,13 @@ export async function POST(req: NextRequest) {
           : memory.audience === 'men'
           ? 'Men'
           : 'Women';
+      const groupedRange = formatGroupedSizeRange(opts.sizes);
       const sizeRangeText =
         opts.sizes.length >= 2
           ? t(
-              ` (${opts.sizes[0]} to ${opts.sizes[opts.sizes.length - 1]} in stock)`,
-              ` (${opts.sizes[0]} se ${opts.sizes[opts.sizes.length - 1]} tak available)`,
-              ` (${opts.sizes[0]} سے ${opts.sizes[opts.sizes.length - 1]} تک دستیاب)`
+              ` (${groupedRange} in stock)`,
+              ` (${groupedRange} available)`,
+              ` (${groupedRange} دستیاب)`
             )
           : '';
       const reply = t(
@@ -1065,6 +1149,9 @@ export async function POST(req: NextRequest) {
         excludeProductIds: wantsMore ? body.shownProductIds || [] : [],
         spotlightProductIds: cfg.spotlight_product_ids,
         spotlightCategoryIds: cfg.spotlight_category_ids,
+        preferredAudience: memory.audience || null,
+        preferredSize: memory.size || null,
+        preferredColor: memory.color || null,
       });
       totalMatched = products.length;
       if (products[0]) memory.lastProduct = products[0].name;
