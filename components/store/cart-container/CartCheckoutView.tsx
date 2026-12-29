@@ -9,6 +9,7 @@ import CitySelect from '@/components/store/CitySelect';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import HelpTooltip from '@/components/common/HelpTooltip';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import PaymentInstructionsCard from './PaymentInstructionsCard';
 import StickyCheckoutBar from './StickyCheckoutBar';
 
 interface CartCheckoutViewProps {
@@ -375,12 +376,7 @@ export default function CartCheckoutView({
                           </label>
                           
                           {sel && method.instructions && (
-                            <div className="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-200 dark:border-gray-800/80 text-xs text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-line shadow-inner animate-fade-in">
-                              <span className="font-extrabold block text-gray-800 dark:text-gray-200 mb-1.5 uppercase tracking-wider text-[10px]">
-                                📋 Payment Instructions:
-                              </span>
-                              {method.instructions}
-                            </div>
+                            <PaymentInstructionsCard instructions={method.instructions} variant="checkout" />
                           )}
                         </div>
                       );

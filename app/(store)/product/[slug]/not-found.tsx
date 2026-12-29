@@ -1,18 +1,45 @@
 import React from 'react';
 import Link from 'next/link';
-import ProductCard from '@/components/store/ProductCard';
-import { getProducts } from '@/lib/services/products';
-import { getSettings } from '@/lib/services/settings';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export default async function ProductNotFound() {
-  const [products, settings] = await Promise.all([
-    getProducts().catch(() => []),
-    getSettings().catch(() => null),
-  ]);
+  let suggested: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    price: number;
+    imageUrl: string;
+  }> = [];
 
-  const suggested = products
-    .filter((p) => p.is_active !== false && (p.stock > 0 || p.is_preorder))
-    .slice(0, 4);
+  try {
+    const { data } = await supabaseAdmin
+      .from('products')
+      .select('id, name, slug, price, product_images(url, is_primary, sort_order)')
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .gt('stock', 0)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(4);
+
+    suggested = (data || []).map((p: Record<string, unknown>) => {
+      const imgs = Array.isArray(p.product_images)
+        ? (p.product_images as Array<{ url?: string; is_primary?: boolean; sort_order?: number }>)
+        : [];
+      const sorted = [...imgs].sort(
+        (a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || (a.sort_order ?? 0) - (b.sort_order ?? 0)
+      );
+      return {
+        id: String(p.id),
+        name: String(p.name || ''),
+        slug: String(p.slug || ''),
+        price: Number(p.price ?? 0),
+        imageUrl: sorted[0]?.url || '',
+      };
+    });
+  } catch {
+    suggested = [];
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-12 space-y-8">
@@ -49,11 +76,29 @@ export default async function ProductNotFound() {
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             {suggested.map((prod) => (
-              <ProductCard
+              <Link
                 key={prod.id}
-                product={prod}
-                currencySymbol={settings?.currency_symbol || 'Rs.'}
-              />
+                href={`/product/${prod.slug}`}
+                className="group bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col"
+              >
+                <div className="aspect-square bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                  {prod.imageUrl ? (
+                    <img
+                      src={prod.imageUrl}
+                      alt={prod.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  ) : null}
+                </div>
+                <div className="p-3 space-y-1">
+                  <div className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white line-clamp-2 group-hover:text-[var(--color-primary,#e94560)]">
+                    {prod.name}
+                  </div>
+                  <div className="text-sm font-black text-[var(--color-primary,#e94560)]">
+                    Rs. {prod.price.toLocaleString()}
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </div>

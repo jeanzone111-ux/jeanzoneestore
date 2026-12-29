@@ -27,6 +27,7 @@ import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import ProductTitle from '@/components/common/ProductTitle';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import PaymentInstructionsCard from './PaymentInstructionsCard';
 import { formatPaymentMethodLabel, isCashOnDelivery } from '@/lib/utils/paymentMethodLabel';
 import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
 import { toast } from 'sonner';
@@ -343,9 +344,12 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
               </div>
 
               {placedOrder.paymentInstructions ? (
-                <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/30 text-xs sm:text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
-                  {placedOrder.paymentInstructions}
-                </div>
+                <PaymentInstructionsCard
+                  instructions={placedOrder.paymentInstructions}
+                  variant="success"
+                  orderNumber={placedOrder.orderNumber}
+                  orderTotalText={formatPrice(placedOrder.total, settings.currency_symbol)}
+                />
               ) : isCOD ? (
                 <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/30 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2.5">
                   <span className="text-base leading-none">💵</span>

@@ -4,7 +4,9 @@ import React from 'react';
 import { CreditCard, Loader2, Plus, Edit2, Trash2, Check, X, GripVertical, ChevronUp, ChevronDown } from '@/components/common/Icons';
 import { PaymentMethod } from '@/lib/types';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import { summarizePaymentInstructions } from '@/lib/utils/paymentInstructions';
 import ToggleSwitch from '@/components/common/ToggleSwitch';
+import StructuredPaymentFieldsEditor from './StructuredPaymentFieldsEditor';
 
 interface PaymentMethodsCardProps {
   paymentMethods: PaymentMethod[];
@@ -132,13 +134,20 @@ export default function PaymentMethodsCard({
                       <option value="westernunion">Western Union</option>
                       <option value="custom">Custom Badge (Text only)</option>
                     </select>
-                    <textarea
-                      value={editPayInstructions}
-                      onChange={(e) => setEditPayInstructions(e.target.value)}
-                      placeholder="Instructions (e.g. Bank Account details or EasyPaisa info)"
-                      rows={2}
-                      className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] px-3 py-1.5 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none resize-none"
-                    />
+                    {editPayCode !== 'cod' ? (
+                      <StructuredPaymentFieldsEditor
+                        value={editPayInstructions}
+                        onChange={setEditPayInstructions}
+                      />
+                    ) : (
+                      <textarea
+                        value={editPayInstructions}
+                        onChange={(e) => setEditPayInstructions(e.target.value)}
+                        placeholder="Optional COD note (e.g. Please keep exact cash ready)"
+                        rows={2}
+                        className="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] px-3 py-1.5 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none resize-none"
+                      />
+                    )}
                     <div className="flex justify-end gap-1.5">
                       <button
                         type="button"
@@ -208,8 +217,8 @@ export default function PaymentMethodsCard({
                         Badge Code: {method.code}
                       </div>
                       {method.instructions && (
-                        <div className="text-xs text-gray-500 dark:text-gray-400 font-normal mt-1 border-t border-gray-100 dark:border-gray-800/50 pt-1 italic whitespace-pre-line">
-                          {method.instructions}
+                        <div className="text-xs text-gray-500 dark:text-gray-400 font-normal mt-1 border-t border-gray-100 dark:border-gray-800/50 pt-1 italic line-clamp-2">
+                          {summarizePaymentInstructions(method.instructions)}
                         </div>
                       )}
                     </div>
@@ -285,13 +294,22 @@ export default function PaymentMethodsCard({
                 <option value="westernunion">Western Union</option>
                 <option value="custom">Custom Badge (Text only)</option>
               </select>
-              <textarea
-                placeholder="Payment Instructions (e.g. Account No, Bank Name, Account Title)"
-                value={newPayInstructions}
-                onChange={(e) => setNewPayInstructions(e.target.value)}
-                rows={2}
-                className="w-full sm:col-span-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-3 py-2 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560] resize-none"
-              />
+              <div className="sm:col-span-2">
+                {newPayCode !== 'cod' ? (
+                  <StructuredPaymentFieldsEditor
+                    value={newPayInstructions}
+                    onChange={setNewPayInstructions}
+                  />
+                ) : (
+                  <textarea
+                    placeholder="Optional COD instructions (e.g. Pay cash to courier rider)"
+                    value={newPayInstructions}
+                    onChange={(e) => setNewPayInstructions(e.target.value)}
+                    rows={2}
+                    className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-3 py-2 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560] resize-none"
+                  />
+                )}
+              </div>
             </div>
             <button
               type="button"

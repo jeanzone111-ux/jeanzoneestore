@@ -149,7 +149,7 @@ export default async function ProductPage({ params }: PageProps) {
   try { decodedSlug = decodeURIComponent(slug); } catch {}
   
   const [product, settings, brand] = await Promise.all([
-    getProductBySlug(decodedSlug),
+    getProductBySlug(decodedSlug).catch(() => null),
     getSettings(),
     getDomainBrand()
   ]);
