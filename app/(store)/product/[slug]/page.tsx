@@ -155,10 +155,64 @@ export default async function ProductPage({ params }: PageProps) {
   ]);
 
   if (!product) {
-    const redirectedSlug = await resolveOldProductSlug(decodedSlug);
+    // Layer 1: Clean trailing punctuation / whitespace / uppercase in shared URLs
+    const cleanedSlug = decodedSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[.,;:!?/]+$/g, '')
+      .replace(/\s+/g, '-');
+    if (cleanedSlug && cleanedSlug !== decodedSlug) {
+      const cleanedMatch = await getProductBySlug(cleanedSlug).catch(() => null);
+      if (cleanedMatch) {
+        permanentRedirect(`/product/${cleanedMatch.slug}`);
+      }
+    }
+
+    // Layer 2: Explicit slug redirect history (product_slug_history)
+    const redirectedSlug = await resolveOldProductSlug(cleanedSlug || decodedSlug).catch(() => null);
     if (redirectedSlug && redirectedSlug !== decodedSlug) {
       permanentRedirect(`/product/${redirectedSlug}`);
     }
+
+    // Layer 3: Smart truncated / edited slug auto-recovery (e.g. broken ad/WhatsApp/Google links)
+    const slugToMatch = cleanedSlug || decodedSlug;
+    if (slugToMatch.length >= 6) {
+      try {
+        const prefix = slugToMatch.slice(0, 32);
+        const { data: prefixHits } = await supabaseAdmin
+          .from('products')
+          .select('slug')
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .ilike('slug', `${prefix}%`)
+          .limit(1);
+        if (prefixHits?.[0]?.slug && prefixHits[0].slug !== decodedSlug) {
+          permanentRedirect(`/product/${prefixHits[0].slug}`);
+        }
+
+        // Layer 4: If product was archived/deleted, redirect smoothly to its category in /shop instead of a dead 404!
+        const { data: archivedProd } = await supabaseAdmin
+          .from('products')
+          .select('category_id, categories!category_id(slug)')
+          .ilike('slug', slugToMatch)
+          .maybeSingle();
+        const catSlug = (archivedProd?.categories as { slug?: string } | null)?.slug;
+        if (catSlug) {
+          permanentRedirect(`/shop?category=${encodeURIComponent(catSlug)}`);
+        }
+      } catch (redirectErr: unknown) {
+        // Re-throw Next.js redirect control-flow errors; swallow only DB lookup errors
+        if (
+          typeof redirectErr === 'object' &&
+          redirectErr !== null &&
+          'digest' in redirectErr &&
+          String((redirectErr as { digest?: unknown }).digest).startsWith('NEXT_REDIRECT')
+        ) {
+          throw redirectErr;
+        }
+      }
+    }
+
     notFound();
   }
 

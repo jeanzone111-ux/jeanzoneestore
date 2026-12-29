@@ -111,7 +111,7 @@ const BUILTIN_SYNONYMS: Array<[RegExp, string]> = [
   [/\b(garmi|garmiyan|sumer)\b/gi, 'summer'],
   [/\b(jakt|jaket|jackets)\b/gi, 'jacket'],
   [/\b(pant|pnts|trousr|trouser|trousers|rousrs|rouser|trausr|trowser|pajama|sweatpant|sweatpants|bottom|bottoms|jogger|joggers)\b/gi, 'trouser'],
-  [/\b(sal|saal|yr|yrs|year|years)\b/gi, 'y'],
+  [/\b(sal|saal|yr|yrs|ye|year|years)\b/gi, 'y'],
 ];
 
 const STOP_WORDS = new Set([
@@ -221,21 +221,30 @@ function variantMatchesSizeOrAge(
 ): boolean {
   if (!sizeStr) return false;
   const s = sizeStr.toLowerCase().trim();
+  const isMonthSize = /\b\d{1,2}\s*(?:[-–]\s*\d{1,2}\s*)?(?:m|mo|mos|month|months)\b/i.test(s);
 
   if (sizeTokens.length > 0) {
     for (const tok of sizeTokens) {
+      const tokIsMonth = /\d\s*m\b/i.test(tok);
+      // NEVER let a month variant (e.g. "6-12m") match a year token (e.g. "11-12y" or "12")!
+      if (isMonthSize !== tokIsMonth) continue;
       if (s === tok || s.includes(tok) || tok.includes(s)) return true;
     }
   }
 
   if (age !== null) {
+    // NEVER match a baby month size ("3-6m", "6-12m") when the customer asked for a child aged 2+ years!
+    if (isMonthSize) {
+      return age <= 1;
+    }
     const rangeMatch = s.match(/(\d{1,2})\s*[-–to]+\s*(\d{1,2})/);
     if (rangeMatch) {
       const lo = parseInt(rangeMatch[1], 10);
       const hi = parseInt(rangeMatch[2], 10);
-      if (age >= lo && age <= hi) return true;
+      // Guard against waist/inch sizes like "26-36" falsely matching child age
+      if (hi <= 18 && age >= lo && age <= hi) return true;
     }
-    const exactMatch = s.match(/\b(\d{1,2})\s*y/);
+    const exactMatch = s.match(/\b(\d{1,2})\s*y\b/);
     if (exactMatch && parseInt(exactMatch[1], 10) === age) return true;
   }
 
@@ -1020,7 +1029,16 @@ export async function searchAssistantProducts(params: {
         dto.recommended_variant_id = recommendedVariantId;
       }
 
-      if (Boolean(row.is_featured)) score += 2;
+      // Smart Recommendation Boost: favor well-stocked inventory, featured picks, and recently added arrivals!
+      if (Boolean(row.is_featured)) score += 5;
+      if (dto.stock > 0) {
+        score += Math.min(6, Math.floor(dto.stock / 5));
+      }
+      if (typeof row.created_at === 'string') {
+        const ageDays = (Date.now() - new Date(row.created_at).getTime()) / 86_400_000;
+        if (ageDays >= 0 && ageDays <= 30) score += 4;
+        else if (ageDays > 30 && ageDays <= 90) score += 2;
+      }
       return { dto, score };
     })
     .filter((x): x is { dto: AssistantProductDTO; score: number } => x !== null)

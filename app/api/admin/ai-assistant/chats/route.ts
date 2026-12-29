@@ -24,12 +24,12 @@ export async function GET(req: NextRequest) {
       .from('assistant_sessions')
       .select('*')
       .order('updated_at', { ascending: false })
-      .limit(50),
+      .limit(80),
     supabaseAdmin
       .from('assistant_messages')
-      .select('id, role, feedback, marked_wrong, tokens_used, created_at')
+      .select('id, role, content, products_shown, feedback, marked_wrong, tokens_used, created_at')
       .order('created_at', { ascending: false })
-      .limit(500),
+      .limit(600),
   ]);
 
   if (sessionsRes.error) {
@@ -39,8 +39,33 @@ export async function GET(req: NextRequest) {
   const sessions = sessionsRes.data || [];
   const msgs = msgStatsRes.data || [];
 
+  // Auto-Learning Insights: Aggregate top recurring customer questions from real chats!
+  const queryCounts = new Map<string, { text: string; count: number }>();
+  let productsRecommended = 0;
+  for (const m of msgs) {
+    if (m.role === 'user' && typeof m.content === 'string') {
+      const clean = m.content.trim();
+      const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+      if (norm.length >= 3 && norm.length <= 120 && !/^(hi|hello|ok|aoa|salam|load more|aur dikhao|or dikhao)$/i.test(norm)) {
+        const prev = queryCounts.get(norm);
+        if (prev) prev.count += 1;
+        else queryCounts.set(norm, { text: clean, count: 1 });
+      }
+    } else if (m.role === 'assistant' && Array.isArray(m.products_shown)) {
+      productsRecommended += m.products_shown.length;
+    }
+  }
+
+  const trendingQueries = Array.from(queryCounts.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
+
+  const uniqueVisitors = new Set(sessions.map((s) => String(s.visitor_id || s.id))).size;
+
   const stats = {
     totalChats: sessions.length,
+    uniqueVisitors,
+    productsRecommended,
     addToCarts: sessions.reduce((s, row) => s + Number(row.add_to_cart_count || 0), 0),
     ordersFromChat: sessions.filter((r) => Boolean(r.converted_order_id)).length,
     whatsappHandoffs: sessions.filter((r) => Boolean(r.handoff_triggered)).length,
@@ -50,7 +75,7 @@ export async function GET(req: NextRequest) {
     totalTokens: msgs.reduce((s, m) => s + Number(m.tokens_used || 0), 0),
   };
 
-  return NextResponse.json({ sessions, stats });
+  return NextResponse.json({ sessions, stats, trendingQueries });
 }
 
 export async function PATCH(req: NextRequest) {

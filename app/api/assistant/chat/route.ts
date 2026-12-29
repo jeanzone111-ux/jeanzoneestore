@@ -222,6 +222,21 @@ export async function POST(req: NextRequest) {
 
     const visitorId = (body.visitorId || ip || 'anon').slice(0, 64);
 
+    // Per-User Burst Shield (12 msgs / min per visitor) — protects stability under thousands of concurrent shoppers
+    const userRl = checkRateLimit(`assistant:user:${visitorId}`, { max: 12, windowMs: 60_000 });
+    if (!userRl.allowed) {
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: `Thoda sa intezar karein (kuch seconds baad dobara try karein), ya foran WhatsApp par hamari team se baat kar lein!`,
+        products: [],
+        quickReplies: ['Insaan se baat'],
+        whatsappHandoff: waUrl,
+        provider: 'fast-router',
+        model: 'per-user-rate-guard',
+      });
+    }
+
     // Parallel load: cached training + cached store profile + cached store ops (DC/payments/courier) + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
     const [training, catalogProfile, opsSnapshot, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
       getCachedTraining(),
@@ -338,7 +353,10 @@ export async function POST(req: NextRequest) {
       (Boolean(orderMatch) ||
         Boolean(phoneMatch) ||
         /\b(track|order\s*status|mera\s*order|parcel|shipment|orders?\s*check|order\s*track)\b/i.test(lower));
-    const wantsMore = /\b(aur\s*(dikhao|dikha|options|articles|items|clothes)|show\s*more|more\s*options|other\s*articles|dusre|doosre)\b/i.test(lower);
+    const wantsMore =
+      /\b((?:aur|or|mazeed|more)\s*(?:dikhao|dikha|options|articles|items|clothes|show)|load\s*more|show\s*more|next\s*items|dusre|doosre)\b/i.test(
+        lower
+      );
 
     let currentPdpProduct: AssistantProductDTO | null = null;
     const pdpMatch = (body.pagePath || '').match(/^\/product\/([^/?#]+)/);
@@ -1535,11 +1553,24 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const remainingCount = Math.max(0, totalMatched - products.length);
+    const shopFilterQuery = [memory.audience, memory.itemType, memory.color, memory.size]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    const shopFilterUrl =
+      products.length > 0 && shopFilterQuery
+        ? `/shop?search=${encodeURIComponent(shopFilterQuery)}`
+        : null;
+
     return NextResponse.json({
       sessionId,
       messageId: assistantMessageId,
       reply: replyText,
       products,
+      totalMatched,
+      remainingCount,
+      shopFilterUrl,
       sizeChart,
       trackedOrder,
       memory,

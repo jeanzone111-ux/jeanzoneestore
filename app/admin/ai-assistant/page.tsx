@@ -115,6 +115,8 @@ function AdminAIAssistantInner() {
   const [sessionMessages, setSessionMessages] = useState<ChatMessageRow[]>([]);
   const [stats, setStats] = useState({
     totalChats: 0,
+    uniqueVisitors: 0,
+    productsRecommended: 0,
     addToCarts: 0,
     ordersFromChat: 0,
     whatsappHandoffs: 0,
@@ -123,6 +125,7 @@ function AdminAIAssistantInner() {
     markedWrong: 0,
     totalTokens: 0,
   });
+  const [trendingQueries, setTrendingQueries] = useState<Array<{ text: string; count: number }>>([]);
   const [chatsLoading, setChatsLoading] = useState(false);
 
   // Dedicated Assistant API Key state (stored encrypted server-side; never returned in plaintext)
@@ -194,7 +197,8 @@ function AdminAIAssistantInner() {
       const data = await res.json();
       if (res.ok) {
         setSessions(data.sessions || []);
-        if (data.stats) setStats(data.stats);
+        if (data.stats) setStats((prev) => ({ ...prev, ...data.stats }));
+        if (Array.isArray(data.trendingQueries)) setTrendingQueries(data.trendingQueries);
       }
     } catch {
       toast.error('Failed to load chats & reports');
@@ -2008,27 +2012,77 @@ function AdminAIAssistantInner() {
             </div>
           )}
 
-          {/* TAB 7: REPORTS */}
+          {/* TAB 7: REPORTS & AUTO-LEARNING INSIGHTS */}
           {activeTab === 'reports' && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {[
-                { label: 'Total Chats', value: stats.totalChats, icon: MessageCircle },
-                { label: 'Add to Carts', value: stats.addToCarts, icon: Sparkles },
-                { label: 'Orders from Chat', value: stats.ordersFromChat, icon: Check },
-                { label: 'WhatsApp Handoffs', value: stats.whatsappHandoffs, icon: MessageCircle },
-                { label: 'Thumbs Up', value: stats.thumbsUp, icon: Check },
-                { label: 'Thumbs Down', value: stats.thumbsDown, icon: AlertCircle },
-                { label: 'Marked Wrong', value: stats.markedWrong, icon: AlertCircle },
-                { label: 'Tokens Used', value: stats.totalTokens.toLocaleString(), icon: Sparkles },
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs space-y-1"
-                >
-                  <span className="text-[11px] font-bold text-gray-500 block">{kpi.label}</span>
-                  <span className="text-2xl font-black text-gray-900">{kpi.value}</span>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {[
+                  { label: 'Total Chats', value: stats.totalChats },
+                  { label: 'Unique Shoppers', value: stats.uniqueVisitors },
+                  { label: 'Products Suggested', value: stats.productsRecommended },
+                  { label: 'Add to Carts', value: stats.addToCarts },
+                  { label: 'Orders from Chat', value: stats.ordersFromChat },
+                  { label: 'WhatsApp Handoffs', value: stats.whatsappHandoffs },
+                  { label: 'Thumbs Up', value: stats.thumbsUp },
+                  { label: 'Thumbs Down', value: stats.thumbsDown },
+                  { label: 'Marked Wrong', value: stats.markedWrong },
+                  { label: 'Tokens Used', value: stats.totalTokens.toLocaleString() },
+                ].map((kpi) => (
+                  <div
+                    key={kpi.label}
+                    className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs space-y-1"
+                  >
+                    <span className="text-[11px] font-bold text-gray-500 block">{kpi.label}</span>
+                    <span className="text-2xl font-black text-gray-900">{kpi.value}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Daily Auto-Learning: Top Customer Questions -> 1-Click Train */}
+              <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-3 shadow-2xs">
+                <div>
+                  <h3 className="text-sm font-extrabold text-gray-900">
+                    Top Shopper Questions (Auto-Learned from Chats)
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    See what shoppers ask most frequently and turn any question into permanent AI training in 1 click.
+                  </p>
                 </div>
-              ))}
+                {trendingQueries.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-gray-400">
+                    Customer questions will appear here automatically as shoppers chat.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                    {trendingQueries.map((q, idx) => (
+                      <div
+                        key={idx}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white hover:bg-gray-50/70"
+                      >
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                            {q.count}×
+                          </span>
+                          <span className="text-xs font-semibold text-gray-800 truncate">{q.text}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewKind('qa');
+                            setNewInput(q.text);
+                            setNewOutput('');
+                            setActiveTab('training');
+                            toast.info('Question loaded into Training tab — write your ideal reply & click Add!');
+                          }}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-[#1a1a2e] hover:bg-[#e94560] text-white text-[10.5px] font-bold cursor-pointer"
+                        >
+                          + Train as Q&amp;A
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
