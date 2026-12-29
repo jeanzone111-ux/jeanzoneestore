@@ -3,11 +3,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { HomepageSection, Review, SocialProof } from '@/lib/types';
+import { HomepageSection, Review, SocialProof, GoogleReviewConfig } from '@/lib/types';
 import StarRating from '../StarRating';
 import { sanitizeReviewText } from '@/lib/utils/sanitizeReview';
 import { SectionWrapper } from './SectionWrapper';
-import { Check, Package, ArrowRight, ChevronLeft, ChevronRight, Edit } from '@/components/common/Icons';
+import { Check, Package, ArrowRight, ChevronLeft, ChevronRight, Edit, Star, ExternalLink } from '@/components/common/Icons';
+import { isValidGoogleReviewUrl } from '@/components/store/reviews/ReviewPostSubmitScreen';
 import ReviewImageLightbox, { ReviewLightboxData } from '@/app/(store)/reviews/components/ReviewImageLightbox';
 import { getReviewInitials, getReviewAvatarColor } from '@/lib/utils/reviewAvatar';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
@@ -19,6 +20,7 @@ interface RecentReviewsSectionProps {
   socialProofCount?: number;
   totalReviewsCount?: number;
   avgStoreRating?: number;
+  googleReviewConfig?: GoogleReviewConfig;
 }
 
 const formatDate = (dateStr: string) => {
@@ -84,7 +86,12 @@ export function RecentReviewsSection({
   socialProofCount = 0,
   totalReviewsCount: passedTotalCount,
   avgStoreRating: passedAvgRating,
+  googleReviewConfig,
 }: RecentReviewsSectionProps) {
+  const showGoogleDirect =
+    Boolean(googleReviewConfig?.enabled) &&
+    Boolean(googleReviewConfig?.show_direct_button) &&
+    isValidGoogleReviewUrl(googleReviewConfig?.google_review_url);
   const [lightboxData, setLightboxData] = useState<ReviewLightboxData | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isProofPaused, setIsProofPaused] = useState(false);
@@ -232,7 +239,7 @@ export function RecentReviewsSection({
             Based on {displayTotalCount.toLocaleString()} verified customer ratings
             {socialProofCount > 0 && ' (Verified + Proof Wall)'}
           </p>
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
             <Link
               href="/reviews?write=1"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold tracking-wide border border-[var(--color-primary,#e94560)]/50 text-[var(--color-primary,#e94560)] bg-white dark:bg-[#16162a] hover:bg-[var(--color-primary,#e94560)] hover:text-white hover:border-transparent shadow-xs transition-all duration-200 cursor-pointer"
@@ -240,6 +247,18 @@ export function RecentReviewsSection({
               <Edit className="w-3.5 h-3.5" />
               <span>Write a Review</span>
             </Link>
+            {showGoogleDirect && (
+              <a
+                href={googleReviewConfig!.google_review_url!.trim()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold tracking-wide border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] text-gray-800 dark:text-gray-100 hover:border-[var(--color-primary,#e94560)] hover:text-[var(--color-primary,#e94560)] shadow-xs transition-all duration-200 cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                <span>Review us on Google</span>
+                <ExternalLink className="w-3 h-3 opacity-70" />
+              </a>
+            )}
           </div>
         </div>
       </div>

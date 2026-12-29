@@ -307,6 +307,7 @@ export default function StoreFront({
                 socialProofCount={socialProofCount}
                 totalReviewsCount={totalReviewsCount}
                 avgStoreRating={avgStoreRating}
+                googleReviewConfig={activeSettings.google_review_config ?? undefined}
               />
             );
             break;
