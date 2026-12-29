@@ -9,6 +9,9 @@ export interface ResolvedAssistantConfig {
   corner_style: 'rounded' | 'pill' | 'sharp';
   launcher_position: 'right' | 'left';
   launcher_label: string;
+  launcher_offset_mobile_px: number;
+  launcher_offset_desktop_px: number;
+  launcher_horizontal_px: number;
   animation_style: 'smooth' | 'snappy' | 'none';
   typing_effect: boolean;
   sound_enabled: boolean;
@@ -81,6 +84,18 @@ export function resolveAssistantConfig(
       raw.corner_style === 'pill' || raw.corner_style === 'sharp' ? raw.corner_style : 'rounded',
     launcher_position: raw.launcher_position === 'left' ? 'left' : 'right',
     launcher_label: (raw.launcher_label || '').trim() || 'Ask AI Salesman',
+    launcher_offset_mobile_px:
+      typeof raw.launcher_offset_mobile_px === 'number' && Number.isFinite(raw.launcher_offset_mobile_px)
+        ? Math.max(16, Math.min(320, raw.launcher_offset_mobile_px))
+        : 96,
+    launcher_offset_desktop_px:
+      typeof raw.launcher_offset_desktop_px === 'number' && Number.isFinite(raw.launcher_offset_desktop_px)
+        ? Math.max(16, Math.min(320, raw.launcher_offset_desktop_px))
+        : 80,
+    launcher_horizontal_px:
+      typeof raw.launcher_horizontal_px === 'number' && Number.isFinite(raw.launcher_horizontal_px)
+        ? Math.max(8, Math.min(120, raw.launcher_horizontal_px))
+        : 16,
     animation_style:
       raw.animation_style === 'snappy' || raw.animation_style === 'none'
         ? raw.animation_style

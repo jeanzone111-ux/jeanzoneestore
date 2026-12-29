@@ -311,15 +311,31 @@ export async function POST(req: NextRequest) {
       cfg.data_sources.size_charts &&
       (/\b(size\s*chart|size\s*guide|measurement|nap|naap)\b/i.test(lower) ||
         availableSizeGuideNames.some((g) => lower.includes(g.toLowerCase())));
-    const orderMatch =
-      userText.match(/\b([A-Z]{2,4}-\d{3,8})\b/i) ||
-      (/\b(track|order|status|parcel)\b/i.test(lower)
-        ? userText.match(/\b([A-Z]{2,4}[-]?\d{3,8})\b/i)
-        : null);
+    const lastAssistantText = (body.history || [])
+      .slice(-2)
+      .filter((m) => m.role === 'assistant')
+      .map((m) => m.content)
+      .join(' ');
+    const inOrderTrackFlow =
+      /\b(track|order|orders|parcel|shipment|status|dispatch|order\s*number)\b/i.test(lower) ||
+      /\b(order\s*number|order\s*id|track\s*karne|phone\s*number\s*share|phone\s*number\s*bhej)\b/i.test(
+        lastAssistantText
+      );
     const phoneMatch = userText.match(/(?:\+?92|0)?3\d{2}[- ]?\d{7}\b/);
+    const textWithoutPhone = phoneMatch ? userText.replace(phoneMatch[0], ' ') : userText;
+    const orderMatch =
+      textWithoutPhone.match(/\b([A-Z]{2,4}-\d{3,8})\b/i) ||
+      (inOrderTrackFlow || Boolean(phoneMatch)
+        ? textWithoutPhone.match(/(?:#|\b)([A-Z]{0,4}[-]?\d{4,8})\b/i)
+        : null);
+    const isOrderPrivacyQuery =
+      /\b(orders?\s*(show|dikha|bata|list|all)|all\s*orders?|name\s*k[ae]?\s*orders?)\b/i.test(lower) &&
+      !orderMatch;
     const wantsOrderTrack =
       cfg.data_sources.order_tracking &&
-      (Boolean(orderMatch) || /\b(track|order\s*status|mera\s*order|parcel)\b/i.test(lower));
+      (Boolean(orderMatch) ||
+        Boolean(phoneMatch) ||
+        /\b(track|order\s*status|mera\s*order|parcel|shipment|orders?\s*check|order\s*track)\b/i.test(lower));
     const wantsMore = /\b(aur\s*(dikhao|dikha|options|articles|items|clothes)|show\s*more|more\s*options|other\s*articles|dusre|doosre)\b/i.test(lower);
 
     let currentPdpProduct: AssistantProductDTO | null = null;
@@ -370,6 +386,116 @@ export async function POST(req: NextRequest) {
 
     if (wantsOrderTrack && orderMatch && phoneMatch) {
       trackedOrder = await trackAssistantOrder(orderMatch[1], phoneMatch[0]);
+    }
+
+    // Deterministic, 100% Grounded Order Tracking & Privacy Handler (ZERO hallucinated status, ZERO random product cards!)
+    if (isOrderPrivacyQuery) {
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: `Maazrat, privacy policy ke mutabiq main sirf aapka apna order verify kar sakta hoon. Apna Order Number (e.g. 6824) aur wohi Phone Number bhej dein jis se order place kiya tha.`,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        trackPageUrl: '/track-order',
+        memory,
+        quickReplies: ['Insaan se baat'],
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'privacy-guard',
+      });
+    }
+
+    if (wantsOrderTrack) {
+      const currencySym = settings.currency_symbol || 'Rs.';
+      if (trackedOrder) {
+        const statusPretty = trackedOrder.status.replace(/_/g, ' ').toUpperCase();
+        const courierBit = trackedOrder.tracking_number
+          ? ` Courier: ${trackedOrder.courier_name || 'Assigned'} (Tracking #${trackedOrder.tracking_number}).`
+          : '';
+        const cityBit = trackedOrder.shipping_city ? ` City: ${trackedOrder.shipping_city}.` : '';
+        const reply = `Aapka order #${trackedOrder.order_number} verify ho gaya hai! Current status: ${statusPretty} (${currencySym} ${trackedOrder.total_amount.toLocaleString()}).${courierBit}${cityBit} Neeche button se live shipment details dekh sakte hain.`;
+        return NextResponse.json({
+          sessionId: body.sessionId || null,
+          messageId: null,
+          reply,
+          products: [],
+          sizeChart: null,
+          trackedOrder,
+          trackPageUrl: trackedOrder.track_url,
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'verified-order-lookup',
+        });
+      }
+
+      if (orderMatch && !phoneMatch) {
+        return NextResponse.json({
+          sessionId: body.sessionId || null,
+          messageId: null,
+          reply: `Order #${orderMatch[1]} check karne ke liye wohi Phone Number (e.g. 03XX-XXXXXXX) bhi bhej dein jis se order kiya tha — phir main exact live status dikha doonga.`,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: `/track-order?order=${encodeURIComponent(orderMatch[1])}`,
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'order-ask-phone',
+        });
+      }
+
+      if (!orderMatch && phoneMatch) {
+        return NextResponse.json({
+          sessionId: body.sessionId || null,
+          messageId: null,
+          reply: `Phone number mil gaya hai! Ab apna Order Number (e.g. 6824 ya TV-6824) bhi bhej dein taake main exact status verify kar sakoon.`,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: '/track-order',
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'order-ask-number',
+        });
+      }
+
+      if (orderMatch && phoneMatch) {
+        return NextResponse.json({
+          sessionId: body.sessionId || null,
+          messageId: null,
+          reply: `Order #${orderMatch[1]} is phone number ke saath match nahi hua. Baraye meharbani Order Number aur Phone Number dobara check karein, ya neeche Track Order page / WhatsApp par check karein.`,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: '/track-order',
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: waUrl,
+          provider: 'fast-router',
+          model: 'order-not-found',
+        });
+      }
+
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: `Order track karne ke liye apna Order Number (e.g. 6824) aur wohi Phone Number ek saath bhej dein — ya neeche Track Order page open karein.`,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        trackPageUrl: '/track-order',
+        memory,
+        quickReplies: ['Insaan se baat'],
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'order-prompt',
+      });
     }
 
     const isAskingAboutCurrentPdp =

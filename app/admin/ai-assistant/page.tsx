@@ -1019,6 +1019,66 @@ function AdminAIAssistantInner() {
                 </div>
               </div>
 
+              {/* Fine-Grained Device Screen Placement Controls (Up / Down / Left / Right) */}
+              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-gray-600">
+                  Launcher Position Offsets (Mobile &amp; Desktop — Auto-Lifts Above Cart Bar)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-700 flex justify-between">
+                      <span>Mobile Bottom</span>
+                      <span className="font-mono text-gray-500">{resolved.launcher_offset_mobile_px}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={64}
+                      max={260}
+                      step={4}
+                      value={resolved.launcher_offset_mobile_px}
+                      onChange={(e) =>
+                        patchDraft({ launcher_offset_mobile_px: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#e94560] cursor-pointer"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-700 flex justify-between">
+                      <span>Desktop Bottom</span>
+                      <span className="font-mono text-gray-500">{resolved.launcher_offset_desktop_px}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={16}
+                      max={220}
+                      step={4}
+                      value={resolved.launcher_offset_desktop_px}
+                      onChange={(e) =>
+                        patchDraft({ launcher_offset_desktop_px: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#e94560] cursor-pointer"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-700 flex justify-between">
+                      <span>Side Margin (L/R)</span>
+                      <span className="font-mono text-gray-500">{resolved.launcher_horizontal_px}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={8}
+                      max={80}
+                      step={2}
+                      value={resolved.launcher_horizontal_px}
+                      onChange={(e) =>
+                        patchDraft({ launcher_horizontal_px: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#e94560] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <label className="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-gray-50/50 cursor-pointer">
                   <span className="text-xs font-bold text-gray-700">Typing Effect</span>

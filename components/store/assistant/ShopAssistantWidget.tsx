@@ -38,6 +38,7 @@ interface ChatMessage {
   products?: AssistantProductDTO[];
   sizeChart?: AssistantSizeChartDTO | null;
   trackedOrder?: AssistantOrderDTO | null;
+  trackPageUrl?: string | null;
   quickReplies?: string[];
   whatsappHandoff?: string | null;
   feedback?: 'up' | 'down' | null;
@@ -85,9 +86,35 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const [lang, setLang] = useState<'auto' | 'roman' | 'urdu' | 'en'>('auto');
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [showNudge, setShowNudge] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [mobileSheetHeight, setMobileSheetHeight] = useState<number | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Native mobile keyboard + visualViewport height tracking (prevents keyboard overlap & clipping on iOS/Android)
+  useEffect(() => {
+    const syncViewport = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobileViewport(mobile);
+      if (mobile && open) {
+        const vv = window.visualViewport;
+        const h = vv ? Math.round(vv.height) : window.innerHeight;
+        setMobileSheetHeight(Math.max(320, Math.min(h - 12, Math.round(window.innerHeight * 0.92))));
+      } else {
+        setMobileSheetHeight(null);
+      }
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('scroll', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+      window.visualViewport?.removeEventListener('scroll', syncViewport);
+    };
+  }, [open]);
 
   // Restore persisted chat history
   useEffect(() => {
@@ -318,6 +345,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           products: Array.isArray(data.products) ? data.products : [],
           sizeChart: data.sizeChart || null,
           trackedOrder: data.trackedOrder || null,
+          trackPageUrl: data.trackPageUrl || data.trackedOrder?.track_url || null,
           quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
           whatsappHandoff: data.whatsappHandoff || null,
         };
@@ -459,8 +487,13 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       : 'rounded-xl';
 
   const isLeft = cfg.launcher_position === 'left';
-  const launcherBottomClass =
-    totalCartItems > 0 ? 'bottom-[136px] md:bottom-20' : 'bottom-[82px] md:bottom-20';
+  // Never hide behind mobile sticky "View Bag" cart bar: auto-lift +66px on mobile when cart has items!
+  const launcherBottomPx = isMobileViewport
+    ? cfg.launcher_offset_mobile_px + (totalCartItems > 0 ? 66 : 0)
+    : cfg.launcher_offset_desktop_px;
+  const launcherSideStyle: React.CSSProperties = isLeft
+    ? { bottom: `${launcherBottomPx}px`, left: `${cfg.launcher_horizontal_px}px` }
+    : { bottom: `${launcherBottomPx}px`, right: `${cfg.launcher_horizontal_px}px` };
   const langLabel =
     lang === 'auto' ? 'Auto' : lang === 'roman' ? 'Roman' : lang === 'urdu' ? 'اردو' : 'EN';
 
@@ -469,9 +502,11 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       {/* Proactive Nudge Bubble (once per visit, dismissible) */}
       {!open && showNudge && (
         <div
-          className={`keyboard-hide fixed ${launcherBottomClass} mb-14 ${
-            isLeft ? 'left-3.5 md:left-6' : 'right-3.5 md:right-6'
-          } z-[56] max-w-[240px] bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-2xl p-3 shadow-xl animate-in fade-in zoom-in-95 duration-200`}
+          style={{
+            bottom: `${launcherBottomPx + 54}px`,
+            ...(isLeft ? { left: `${cfg.launcher_horizontal_px}px` } : { right: `${cfg.launcher_horizontal_px}px` }),
+          }}
+          className="keyboard-hide fixed z-[68] max-w-[250px] bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-2xl p-3 shadow-xl animate-in fade-in zoom-in-95 duration-200"
         >
           <button
             type="button"
@@ -487,14 +522,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
               dismissNudge();
               setOpen(true);
             }}
-            className="text-left text-xs font-semibold text-gray-800 dark:text-gray-200 leading-snug cursor-pointer"
+            className="text-left text-[13px] font-semibold text-gray-800 dark:text-gray-200 leading-snug cursor-pointer"
           >
             {cfg.proactive_nudge_text}
           </button>
         </div>
       )}
 
-      {/* Floating Launcher Pill */}
+      {/* Floating Launcher Pill (always above mobile sticky View Bag bar & configurable from Admin Look tab) */}
       {!open && (
         <button
           type="button"
@@ -503,10 +538,8 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
             setOpen(true);
           }}
           aria-label={`Open ${cfg.name}`}
-          style={{ backgroundColor: accent }}
-          className={`keyboard-hide fixed ${launcherBottomClass} ${
-            isLeft ? 'left-3.5 md:left-6' : 'right-3.5 md:right-6'
-          } z-[56] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full text-white text-xs font-extrabold shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:brightness-105 active:scale-95 transition-all cursor-pointer`}
+          style={{ backgroundColor: accent, ...launcherSideStyle }}
+          className="keyboard-hide fixed z-[68] inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-white text-[13px] font-extrabold shadow-[0_10px_28px_rgba(0,0,0,0.24)] hover:brightness-105 active:scale-95 transition-all cursor-pointer"
         >
           <Sparkles className="w-4 h-4 shrink-0" />
           <span className="hidden sm:inline">{cfg.launcher_label}</span>
@@ -514,7 +547,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         </button>
       )}
 
-      {/* Chat Overlay: Mobile Bottom Sheet / Desktop Popup or Fullscreen */}
+      {/* Chat Overlay: Mobile Native Bottom Sheet (visualViewport keyboard-safe) / Desktop Popup or Fullscreen */}
       {open && (
         <div
           className={`fixed inset-0 z-[120] flex ${
@@ -527,15 +560,20 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           }}
         >
           <div
+            style={
+              isMobileViewport && !fullScreen && mobileSheetHeight
+                ? { height: `${mobileSheetHeight}px` }
+                : undefined
+            }
             className={`pointer-events-auto flex flex-col bg-white dark:bg-[#131325] border border-gray-200/90 dark:border-gray-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 ${
               fullScreen
                 ? 'w-full h-full md:max-w-4xl md:h-[88vh] md:rounded-2xl'
-                : `w-full h-[85dvh] rounded-t-3xl md:h-[600px] md:w-[400px] md:m-5 ${radiusClass}`
+                : `w-full h-[88dvh] rounded-t-3xl md:h-[620px] md:w-[420px] md:m-5 ${radiusClass}`
             }`}
           >
             {/* Header */}
             <div
-              className="px-3.5 py-3 text-white flex items-center justify-between gap-2 shrink-0"
+              className="px-4 py-3 text-white flex items-center justify-between gap-2 shrink-0"
               style={{ backgroundColor: accent }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
@@ -543,16 +581,16 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   <img
                     src={cfg.avatar_url}
                     alt={cfg.name}
-                    className="w-8 h-8 rounded-full object-cover bg-white p-0.5 shrink-0"
+                    className="w-9 h-9 rounded-full object-cover bg-white p-0.5 shrink-0"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4" />
                   </div>
                 )}
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold truncate leading-tight">{cfg.name}</div>
-                  <div className="text-[10px] text-white/85 flex items-center gap-1">
+                  <div className="text-[14px] font-extrabold truncate leading-tight">{cfg.name}</div>
+                  <div className="text-[11px] text-white/90 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block" />
                     <span>Online · AI Assistant</span>
                   </div>
@@ -817,7 +855,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                     } space-y-2`}
                   >
                     <div
-                      className={`max-w-[88%] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed shadow-2xs whitespace-pre-wrap ${
+                      className={`max-w-[90%] px-4 py-2.5 text-[14px] sm:text-[14.5px] leading-relaxed shadow-2xs whitespace-pre-wrap ${
                         msg.role === 'user'
                           ? 'text-white rounded-2xl rounded-tr-sm font-semibold'
                           : 'bg-white dark:bg-[#16162a] text-gray-800 dark:text-gray-100 border border-gray-200/80 dark:border-gray-800 rounded-2xl rounded-tl-sm font-medium'
@@ -871,16 +909,16 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                   <Link
                                     href={`/product/${prod.slug}`}
                                     onClick={() => setOpen(false)}
-                                    className="text-xs font-bold text-gray-900 dark:text-white line-clamp-2 hover:underline"
+                                    className="text-[13.5px] font-bold text-gray-900 dark:text-white line-clamp-2 hover:underline leading-snug"
                                   >
                                     {prod.name}
                                   </Link>
-                                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                                    <span className="text-xs font-black" style={{ color: accent }}>
+                                  <div className="flex items-baseline gap-1.5 mt-1">
+                                    <span className="text-[14px] font-black" style={{ color: accent }}>
                                       {currency} {displayPrice.toLocaleString()}
                                     </span>
                                     {prod.compare_at_price && prod.compare_at_price > displayPrice && (
-                                      <span className="text-[10px] text-gray-400 line-through">
+                                      <span className="text-[11.5px] text-gray-400 line-through">
                                         {currency} {prod.compare_at_price.toLocaleString()}
                                       </span>
                                     )}
@@ -996,12 +1034,12 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                 </div>
                               ) : null}
 
-                              <div className="flex items-center gap-1.5 pt-0.5">
+                              <div className="flex items-center gap-1.5 pt-1">
                                 <button
                                   type="button"
                                   onClick={() => handleAddProductToCart(prod)}
                                   style={{ backgroundColor: accent }}
-                                  className={`flex-1 min-w-0 py-1.5 px-2.5 text-white text-[11px] font-extrabold shadow-xs cursor-pointer ${btnRadius}`}
+                                  className={`flex-1 min-w-0 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs cursor-pointer ${btnRadius}`}
                                 >
                                   Add to Cart
                                 </button>
@@ -1012,7 +1050,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                       sizeChartProductId: prod.id,
                                     })
                                   }
-                                  className={`shrink-0 whitespace-nowrap py-1.5 px-2.5 text-[10.5px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-white/5 cursor-pointer ${btnRadius}`}
+                                  className={`shrink-0 whitespace-nowrap py-2 px-3 text-[12px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-white/5 cursor-pointer ${btnRadius}`}
                                 >
                                   Size Chart
                                 </button>
@@ -1068,19 +1106,55 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       </div>
                     )}
 
-                    {/* Verified Order Status Card */}
+                    {/* Verified Order Status Card + Direct Track Order Page Link */}
                     {msg.trackedOrder && (
-                      <div className="w-full bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-xs space-y-1">
-                        <div className="font-extrabold text-emerald-900 dark:text-emerald-200">
-                          Order #{msg.trackedOrder.order_number} · {msg.trackedOrder.status.toUpperCase()}
+                      <div className="w-full bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3.5 text-[13px] space-y-2 shadow-2xs">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-extrabold text-emerald-950 dark:text-emerald-100">
+                            Order #{msg.trackedOrder.order_number}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-600 text-white">
+                            {msg.trackedOrder.status.replace(/_/g, ' ')}
+                          </span>
                         </div>
-                        <div className="text-[11px] text-emerald-800 dark:text-emerald-300">
-                          Total: {currency} {msg.trackedOrder.total_amount.toLocaleString()}
-                          {msg.trackedOrder.tracking_number
-                            ? ` · Tracking: ${msg.trackedOrder.tracking_number}`
-                            : ''}
+                        <div className="text-[12.5px] text-emerald-900 dark:text-emerald-200 space-y-0.5">
+                          <div>
+                            Total: <strong>{currency} {msg.trackedOrder.total_amount.toLocaleString()}</strong>
+                            {msg.trackedOrder.shipping_city ? ` · ${msg.trackedOrder.shipping_city}` : ''}
+                          </div>
+                          {msg.trackedOrder.tracking_number && (
+                            <div>
+                              Courier: <strong>{msg.trackedOrder.courier_name || 'Assigned'}</strong> · Tracking:{' '}
+                              <span className="font-mono font-bold">{msg.trackedOrder.tracking_number}</span>
+                            </div>
+                          )}
+                          {msg.trackedOrder.items_summary && msg.trackedOrder.items_summary.length > 0 && (
+                            <div className="pt-1 text-[12px] text-emerald-800 dark:text-emerald-300">
+                              Items: {msg.trackedOrder.items_summary.join(', ')}
+                            </div>
+                          )}
                         </div>
+                        <Link
+                          href={msg.trackedOrder.track_url || '/track-order'}
+                          onClick={() => setOpen(false)}
+                          style={{ backgroundColor: accent }}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-white text-[12.5px] font-extrabold shadow-xs ${btnRadius}`}
+                        >
+                          <span>Open Track Order Page →</span>
+                        </Link>
                       </div>
+                    )}
+
+                    {/* Track Order Page Shortcut (when order wasn't verified yet) */}
+                    {!msg.trackedOrder && msg.trackPageUrl && (
+                      <Link
+                        href={msg.trackPageUrl}
+                        onClick={() => setOpen(false)}
+                        style={{ borderColor: accent, color: accent }}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs ${btnRadius}`}
+                      >
+                        <span>Open Track Order Page →</span>
+                      </Link>
                     )}
 
                     {/* WhatsApp Handoff Card */}
@@ -1134,7 +1208,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                   type="button"
                                   onClick={() => sendMessage(chip)}
                                   style={{ borderColor: `${accent}55`, color: accent }}
-                                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-[11px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
+                                  className={`shrink-0 whitespace-nowrap px-3.5 py-2 text-[12.5px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
                                 >
                                   {chip}
                                 </button>
@@ -1160,7 +1234,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                 type="button"
                                 onClick={() => sendMessage(chip)}
                                 style={{ borderColor: `${accent}55`, color: accent }}
-                                className={`px-3 py-1.5 text-[11px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
+                                className={`px-3.5 py-2 text-[12.5px] font-bold bg-white dark:bg-[#16162a] border hover:brightness-95 transition-all cursor-pointer ${btnRadius}`}
                               >
                                 {chip}
                               </button>
@@ -1222,30 +1296,30 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                 e.preventDefault();
                 sendMessage(input);
               }}
-              className="p-2.5 bg-white dark:bg-[#16162a] border-t border-gray-200 dark:border-gray-800 space-y-2 shrink-0"
+              className="p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-[#16162a] border-t border-gray-200 dark:border-gray-800 space-y-2 shrink-0"
             >
               <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'سائز چارٹ دکھائیں' : 'Size chart')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
                 >
-                  <Ruler className="w-3 h-3" />
+                  <Ruler className="w-3.5 h-3.5" />
                   <span>{lang === 'urdu' ? 'سائز چارٹ' : lang === 'en' ? 'Size Chart' : 'Size chart'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'میرا آرڈر ٹریک کریں' : 'Track order')}
-                  className="px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 rounded-full text-[12px] font-bold bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 shrink-0 cursor-pointer"
                 >
                   {lang === 'urdu' ? 'آرڈر ٹریک' : lang === 'en' ? 'Track Order' : 'Track order'}
                 </button>
                 <button
                   type="button"
                   onClick={() => sendMessage(lang === 'urdu' ? 'انسان سے بات کرنی ہے' : lang === 'en' ? 'Talk to human' : 'Insaan se baat')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer"
                 >
-                  <MessageCircle className="w-3 h-3" />
+                  <MessageCircle className="w-3.5 h-3.5" />
                   <span>{lang === 'urdu' ? 'انسان سے بات' : lang === 'en' ? 'Talk to Human' : 'Insaan se baat'}</span>
                 </button>
               </div>
@@ -1263,14 +1337,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       ? 'Ask about products, colors, sizes, or orders...'
                       : 'Products, colors, sizes ya order ke baray mein poochein...'
                   }
-                  className="flex-1 h-10 px-3.5 rounded-xl bg-gray-100 dark:bg-[#0f0f1b] border border-transparent focus:border-gray-300 dark:focus:border-gray-700 text-xs sm:text-sm text-gray-900 dark:text-white focus:outline-none"
+                  className="flex-1 h-11 px-3.5 rounded-xl bg-gray-100 dark:bg-[#0f0f1b] border border-transparent focus:border-gray-300 dark:focus:border-gray-700 text-[16px] md:text-[14px] text-gray-900 dark:text-white focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={loading || !input.trim()}
                   style={{ backgroundColor: accent }}
                   aria-label="Send message"
-                  className={`h-10 w-10 flex items-center justify-center text-white shrink-0 disabled:opacity-50 cursor-pointer ${btnRadius}`}
+                  className={`h-11 w-11 flex items-center justify-center text-white shrink-0 disabled:opacity-50 cursor-pointer ${btnRadius}`}
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

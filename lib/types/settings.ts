@@ -102,6 +102,10 @@ export interface AssistantConfig {
   corner_style?: 'rounded' | 'pill' | 'sharp';
   launcher_position?: 'right' | 'left';
   launcher_label?: string;
+  /** Fine-grained launcher placement offsets (px) so admin can position cleanly on mobile & desktop screens */
+  launcher_offset_mobile_px?: number;
+  launcher_offset_desktop_px?: number;
+  launcher_horizontal_px?: number;
   animation_style?: 'smooth' | 'snappy' | 'none';
   typing_effect?: boolean;
   sound_enabled?: boolean;

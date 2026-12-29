@@ -42,10 +42,14 @@ export interface AssistantSizeChartDTO {
 export interface AssistantOrderDTO {
   order_number: string;
   status: string;
+  payment_status?: string | null;
   total_amount: number;
   created_at: string;
   tracking_number?: string | null;
   courier_name?: string | null;
+  shipping_city?: string | null;
+  items_summary?: string[];
+  track_url: string;
 }
 
 export interface StoreCatalogProfile {
@@ -1146,26 +1150,56 @@ export async function trackAssistantOrder(
   orderNumber: string,
   phone: string
 ): Promise<AssistantOrderDTO | null> {
-  const cleanNum = orderNumber.trim().toUpperCase();
+  const cleanNum = orderNumber.replace(/^#+/, '').trim().toUpperCase();
   const natPhone = normalizePkPhone(phone.trim());
   if (!cleanNum || !natPhone) return null;
 
-  const { data } = await supabaseAdmin
+  // Match exact order_number OR suffix (e.g. "6824" matches "TV-6824" or "6824")
+  const { data: candidates } = await supabaseAdmin
     .from('orders')
-    .select('order_number, status, total_amount, created_at, customer_phone, tracking_number, courier_name')
-    .ilike('order_number', cleanNum)
-    .maybeSingle();
+    .select(
+      'id, order_number, status, payment_status, total_amount, created_at, customer_phone, tracking_number, courier_name, shipping_city, order_items(product_name, quantity, variant_size, variant_color)'
+    )
+    .or(`order_number.ilike.${cleanNum},order_number.ilike.%-${cleanNum},order_number.ilike.%${cleanNum}`)
+    .order('created_at', { ascending: false })
+    .limit(10);
 
-  if (!data) return null;
-  const dbPhone = normalizePkPhone(String(data.customer_phone || ''));
-  if (!dbPhone || dbPhone !== natPhone) return null;
+  if (!candidates || candidates.length === 0) return null;
 
+  // Strictly match verified normalized customer phone (zero cross-customer leak!)
+  const matched = candidates.find((row) => {
+    const dbPhone = normalizePkPhone(String(row.customer_phone || ''));
+    return Boolean(dbPhone) && dbPhone === natPhone;
+  });
+
+  if (!matched) return null;
+
+  const rawItems = Array.isArray(matched.order_items)
+    ? (matched.order_items as Array<{
+        product_name?: string;
+        quantity?: number;
+        variant_size?: string | null;
+        variant_color?: string | null;
+      }>)
+    : [];
+  const itemsSummary = rawItems
+    .slice(0, 4)
+    .map((it) => {
+      const v = [it.variant_size, it.variant_color].filter(Boolean).join('/');
+      return `${it.product_name || 'Item'}${v ? ` (${v})` : ''} ×${it.quantity || 1}`;
+    });
+
+  const ordNum = String(matched.order_number);
   return {
-    order_number: String(data.order_number),
-    status: String(data.status || 'pending'),
-    total_amount: Number(data.total_amount ?? 0),
-    created_at: String(data.created_at),
-    tracking_number: data.tracking_number ? String(data.tracking_number) : null,
-    courier_name: data.courier_name ? String(data.courier_name) : null,
+    order_number: ordNum,
+    status: String(matched.status || 'pending'),
+    payment_status: matched.payment_status ? String(matched.payment_status) : null,
+    total_amount: Number(matched.total_amount ?? 0),
+    created_at: String(matched.created_at || ''),
+    tracking_number: matched.tracking_number ? String(matched.tracking_number) : null,
+    courier_name: matched.courier_name ? String(matched.courier_name) : null,
+    shipping_city: matched.shipping_city ? String(matched.shipping_city) : null,
+    items_summary: itemsSummary,
+    track_url: `/track-order?order=${encodeURIComponent(ordNum)}&phone=${encodeURIComponent(natPhone)}`,
   };
 }
