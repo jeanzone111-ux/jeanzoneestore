@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Product, Category, StoreSettings, Review, HomepageSection, Collection } from '@/lib/types';
+import { Product, Category, StoreSettings, Review, HomepageSection, Collection, SocialProof } from '@/lib/types';
 import CategoryFilter from './CategoryFilter';
 import ProductGrid from './ProductGrid';
 import { getContentWidthClass, CATALOG_SECTION_PADDING } from '@/lib/utils/responsiveGrid';
@@ -42,6 +42,7 @@ interface StoreFrontProps {
   collections?: Collection[];
   settings: StoreSettings;
   reviews?: (Review & { productName?: string; productSlug?: string; productImage?: string })[];
+  socialProofs?: SocialProof[];
   sections?: HomepageSection[];
   isPreview?: boolean;
   activeSectionId?: string | null;
@@ -57,6 +58,7 @@ export default function StoreFront({
   collections = [],
   settings,
   reviews = [],
+  socialProofs = [],
   sections = [],
   isPreview = false,
   activeSectionId = null,
@@ -301,6 +303,7 @@ export default function StoreFront({
               <RecentReviewsSection
                 section={section}
                 reviews={reviews}
+                socialProofs={socialProofs}
                 socialProofCount={socialProofCount}
                 totalReviewsCount={totalReviewsCount}
                 avgStoreRating={avgStoreRating}

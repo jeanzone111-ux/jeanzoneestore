@@ -67,7 +67,13 @@ export default function ReviewsPageClient({
   // Modals state
   const [activeProofIndex, setActiveProofIndex] = useState<number | null>(null);
   const [activeLightboxData, setActiveLightboxData] = useState<ReviewLightboxData | null>(null);
-  const [writeModalOpen, setWriteModalOpen] = useState(false);
+  const [writeModalOpen, setWriteModalOpen] = useState(() => searchParams.get('write') === '1');
+
+  useEffect(() => {
+    if (searchParams.get('write') === '1') {
+      setWriteModalOpen(true);
+    }
+  }, [searchParams]);
 
   // Overall average is derived from the full server-side distribution — never
   // from only the current page (which made the header jump between pages).
@@ -229,10 +235,19 @@ export default function ReviewsPageClient({
           />
 
           {/* ── CONTENT SECTIONS ── */}
-          <div className="space-y-8">
-            {/* Reviews List */}
+          <div className="space-y-10">
+            {/* Reviews List (Top section on All Reviews & Verified Store tabs) */}
             {showReviews && (
               <div className="min-w-0">
+                {activeTab === 'all' && (
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="h-px flex-1 bg-gray-200/80 dark:bg-gray-800/80" />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 flex-shrink-0 px-3">
+                      Verified Store Reviews ({total.toLocaleString()})
+                    </span>
+                    <div className="h-px flex-1 bg-gray-200/80 dark:bg-gray-800/80" />
+                  </div>
+                )}
                 <ReviewsList
                   loading={isPending}
                   reviews={reviews}
@@ -241,6 +256,8 @@ export default function ReviewsPageClient({
                   onImageClick={(data) => setActiveLightboxData(data)}
                   totalPages={totalPages}
                   page={page}
+                  totalReviews={total}
+                  initialVisibleCount={activeTab === 'all' ? 6 : 9}
                   handlePageChange={handlePageChange}
                 />
               </div>

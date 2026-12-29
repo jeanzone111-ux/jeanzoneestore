@@ -44,6 +44,11 @@ const nextConfig: NextConfig = {
   },
   // Allow large HEIC/RAW file uploads to the image API route (up to 25MB)
   experimental: {
+    // Keep client router cache warm so Back/Forward navigation is instant (0ms) with zero reload flash
+    staleTimes: {
+      dynamic: 60,
+      static: 300,
+    },
     serverActions: {
       bodySizeLimit: '25mb',
     },

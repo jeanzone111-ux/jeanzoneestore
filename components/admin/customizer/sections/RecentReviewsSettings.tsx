@@ -249,6 +249,40 @@ export default function RecentReviewsSettings({
 
       <hr className="border-gray-200 dark:border-gray-800" />
 
+      {/* Display Source (Store Reviews / Proof Wall / Both) */}
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+          Reviews Source
+        </label>
+        <select
+          value={settings.reviewSource || 'both'}
+          onChange={e => handleSettingsChange('reviewSource', e.target.value)}
+          className="w-full px-3 py-2 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#e94560] text-gray-900 dark:text-white"
+        >
+          <option value="both">Store Reviews + Proof Wall Below</option>
+          <option value="store">Store Reviews Only</option>
+          <option value="proof">Proof Wall Only</option>
+        </select>
+      </div>
+
+      {/* Auto-Slide Carousel Toggle */}
+      <div className="flex items-center justify-between">
+        <label className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+          Auto-Slide Infinite Carousel
+        </label>
+        <button
+          type="button"
+          onClick={() => handleSettingsChange('autoScroll', !(settings.autoScroll !== false))}
+          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+            settings.autoScroll !== false ? 'bg-[#e94560]' : 'bg-gray-300 dark:bg-gray-700'
+          }`}
+        >
+          <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${
+            settings.autoScroll !== false ? 'translate-x-4.5' : 'translate-x-0.5'
+          }`} />
+        </button>
+      </div>
+
       {/* Show Images Toggle */}
       <div className="flex items-center justify-between">
         <label className="text-[11px] font-bold text-gray-500 dark:text-gray-400">

@@ -224,7 +224,7 @@ button:disabled,
    Driven automatically by NavigationProgress.tsx via [data-nav-pending="true"]. */
 [data-nav-pending="true"] {
   opacity: 0.88 !important;
-  pointer-events: none;
+  cursor: progress !important;
 }
 
 [data-nav-pending="true"]::after {
@@ -242,7 +242,7 @@ button:disabled,
 }
 
 [data-nav-pending="true"] > svg:last-of-type {
-  display: none;
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {

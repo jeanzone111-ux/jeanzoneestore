@@ -4,6 +4,7 @@ import CartBar from '@/components/store/CartBar';
 import Footer from '@/components/common/Footer';
 import MobileBottomNav from '@/components/common/MobileBottomNav';
 import FloatingContacts from '@/components/common/FloatingContacts';
+import FloatingReviewsTab from '@/components/common/FloatingReviewsTab';
 import PremiumFeaturesProvider from '@/components/store/PremiumFeaturesProvider';
 import { SeasonalEffectsLayer } from '@/components/store/effects/SeasonalEffectsLayer';
 import ScrollRestorer from '@/components/store/ScrollRestorer';
@@ -53,6 +54,7 @@ export default async function StoreLayout({
         showLabels={settings?.mobile_bottom_nav_show_labels !== false}
       />
       <FloatingContacts settings={settings} />
+      <FloatingReviewsTab settings={settings} />
       <PremiumFeaturesProvider settings={settings} />
       <KeyboardInsetController />
       <PwaServiceWorker />

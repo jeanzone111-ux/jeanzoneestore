@@ -7,6 +7,7 @@ import Navbar from '@/components/common/Navbar';
 import Footer from '@/components/common/Footer';
 import MobileBottomNav from '@/components/common/MobileBottomNav';
 import FloatingContacts from '@/components/common/FloatingContacts';
+import FloatingReviewsTab from '@/components/common/FloatingReviewsTab';
 import CartBar from '@/components/store/CartBar';
 import PremiumFeaturesProvider from '@/components/store/PremiumFeaturesProvider';
 import { SeasonalEffectsLayer } from '@/components/store/effects/SeasonalEffectsLayer';
@@ -284,6 +285,7 @@ export default function PreviewClient({
         showLabels={settings?.mobile_bottom_nav_show_labels !== false}
       />
       <FloatingContacts settings={settings} />
+      <FloatingReviewsTab settings={settings} isPreview />
       <PremiumFeaturesProvider settings={settings} />
       <Suspense fallback={null}>
         <SeasonalEffectsLayer config={settings.seasonal_effects} ignoreSchedule />

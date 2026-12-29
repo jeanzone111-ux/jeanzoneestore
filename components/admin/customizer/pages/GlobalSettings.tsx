@@ -563,6 +563,128 @@ export default function GlobalSettings({
               <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#e94560]" />
             </label>
           </div>
+
+          {/* Floating Side "Reviews" Tab (Appearance-attached, Live Preview) */}
+          <div className="pt-3 mt-2 border-t border-gray-200/70 dark:border-gray-800 space-y-3">
+            <div className="flex justify-between items-center">
+              <div className="min-w-0 pr-3">
+                <span className="text-xs font-bold text-gray-700 dark:text-gray-300 block">Floating Side &quot;Reviews&quot; Tab</span>
+                <span className="text-[10px] text-gray-400 dark:text-gray-500">Appearance-colored quick tab linking to /reviews.</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                <input
+                  type="checkbox"
+                  checked={settings.theme_config?.floating_reviews_tab?.enabled !== false}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      theme_config: {
+                        ...(settings.theme_config || {}),
+                        floating_reviews_tab: {
+                          ...(settings.theme_config?.floating_reviews_tab || {}),
+                          enabled: e.target.checked,
+                        },
+                      } as StoreSettings['theme_config'],
+                    })
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#e94560]" />
+              </label>
+            </div>
+
+            {settings.theme_config?.floating_reviews_tab?.enabled !== false && (
+              <div className="space-y-2.5 pl-2.5 border-l-2 border-[#e94560]/30">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
+                      Side Position
+                    </label>
+                    <select
+                      value={settings.theme_config?.floating_reviews_tab?.position || 'right'}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          theme_config: {
+                            ...(settings.theme_config || {}),
+                            floating_reviews_tab: {
+                              ...(settings.theme_config?.floating_reviews_tab || {}),
+                              position: e.target.value as 'right' | 'left',
+                            },
+                          } as StoreSettings['theme_config'],
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-800 rounded-lg text-xs font-semibold text-gray-800 dark:text-gray-200"
+                    >
+                      <option value="right">Right Edge</option>
+                      <option value="left">Left Edge</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block">
+                      Tab Label
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={14}
+                      value={settings.theme_config?.floating_reviews_tab?.label ?? 'Reviews'}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          theme_config: {
+                            ...(settings.theme_config || {}),
+                            floating_reviews_tab: {
+                              ...(settings.theme_config?.floating_reviews_tab || {}),
+                              label: e.target.value,
+                            },
+                          } as StoreSettings['theme_config'],
+                        })
+                      }
+                      placeholder="Reviews"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-800 rounded-lg text-xs font-semibold text-gray-800 dark:text-gray-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">Show Star Icon</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.theme_config?.floating_reviews_tab?.show_star !== false}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        theme_config: {
+                          ...(settings.theme_config || {}),
+                          floating_reviews_tab: {
+                            ...(settings.theme_config?.floating_reviews_tab || {}),
+                            show_star: e.target.checked,
+                          },
+                        } as StoreSettings['theme_config'],
+                      })
+                    }
+                    className="h-4 w-4 accent-[#e94560] rounded cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">Show on Mobile</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.theme_config?.floating_reviews_tab?.show_on_mobile !== false}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        theme_config: {
+                          ...(settings.theme_config || {}),
+                          floating_reviews_tab: {
+                            ...(settings.theme_config?.floating_reviews_tab || {}),
+                            show_on_mobile: e.target.checked,
+                          },
+                        } as StoreSettings['theme_config'],
+                      })
+                    }
+                    className="h-4 w-4 accent-[#e94560] rounded cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );

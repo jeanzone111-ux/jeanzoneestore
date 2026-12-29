@@ -63,6 +63,17 @@ export interface ThemeConfig {
     checkout?: string;
     track?: string;
   };
+  /**
+   * Floating side "Reviews" tab settings (Customizer → Global Settings).
+   * Stored in `theme_config` JSONB — zero DB migration required.
+   */
+  floating_reviews_tab?: {
+    enabled?: boolean;
+    position?: 'right' | 'left';
+    label?: string;
+    show_star?: boolean;
+    show_on_mobile?: boolean;
+  };
 }
 
 export interface HomepageSection {

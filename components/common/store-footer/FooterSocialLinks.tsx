@@ -44,39 +44,53 @@ export function FooterSocialLinks({ settings }: FooterSocialLinksProps) {
   return (
     <div className={`pt-2 flex flex-wrap items-center gap-2 ${justifyClass}`} style={styleVars}>
       <style>{`
-        .fs-link {
+        footer a.fs-link,
+        a.fs-link {
           color: var(--fs-icon);
           background-color: var(--fs-bg);
           -webkit-tap-highlight-color: transparent;
           transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
-        .fs-link svg {
+        footer a.fs-link svg,
+        a.fs-link svg {
+          color: inherit;
           stroke: currentColor;
-          transition: transform 0.2s ease;
+          transition: transform 0.2s ease, color 0.2s ease;
         }
         /* Touch feedback (all devices) */
-        .fs-link:active {
+        footer a.fs-link:active,
+        a.fs-link:active {
           color: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
           background-color: var(--fs-item-hover-bg, var(--fs-hover-bg)) !important;
           border-color: transparent !important;
           transform: scale(0.94);
         }
+        footer a.fs-link:active svg,
+        a.fs-link:active svg {
+          color: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
+          stroke: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
+        }
         /* Keyboard focus always visible */
-        .fs-link:focus-visible {
+        footer a.fs-link:focus-visible,
+        a.fs-link:focus-visible {
           outline: 2px solid var(--fs-hover-bg);
           outline-offset: 2px;
           color: var(--fs-icon);
         }
         /* Hover ONLY on hover-capable devices → no sticky hover on mobile */
         @media (hover: hover) {
-          .fs-link:hover {
+          footer a.fs-link:hover,
+          a.fs-link:hover {
             color: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
             background-color: var(--fs-item-hover-bg, var(--fs-hover-bg)) !important;
             border-color: transparent !important;
             transform: translateY(-2px);
             box-shadow: 0 4px 14px -2px rgba(0,0,0,0.2);
           }
-          .fs-link:hover svg {
+          footer a.fs-link:hover svg,
+          a.fs-link:hover svg {
+            color: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
+            stroke: var(--fs-item-hover-color, var(--fs-hover, #ffffff)) !important;
             transform: scale(1.1);
           }
         }

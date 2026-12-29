@@ -86,13 +86,23 @@ export default function ScrollRestorer() {
     };
     const onScroll = () => {
       clearTimeout(t);
-      t = setTimeout(save, 120);
+      t = setTimeout(save, 100);
+    };
+    // Capture exact scrollY synchronously the instant any link/button is clicked
+    // so Back navigation lands at the exact pixel where the user tapped (never jumps up/down).
+    const onCaptureClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('a[href], button')) {
+        save();
+      }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('click', onCaptureClick, { capture: true, passive: true });
     window.addEventListener('pagehide', save);
     return () => {
       save();
       window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('click', onCaptureClick, { capture: true });
       window.removeEventListener('pagehide', save);
       clearTimeout(t);
     };
