@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, Suspense } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 // @ts-expect-error — nprogress doesn't ship types, already bundled by nextjs-toploader
 import NProgress from 'nprogress';
@@ -25,10 +25,22 @@ export function startNavigationProgress() {
 function NavigationProgressInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const pendingNavElRef = useRef<HTMLElement | null>(null);
+  const lastClickedBtnRef = useRef<{ el: HTMLElement; ts: number } | null>(null);
 
-  // Finish progress bar whenever route changes
+  const clearPendingNavEl = () => {
+    const el = pendingNavElRef.current;
+    if (el) {
+      el.removeAttribute('data-nav-pending');
+      el.removeAttribute('aria-busy');
+      pendingNavElRef.current = null;
+    }
+  };
+
+  // Finish progress bar & button spinner whenever route changes
   useEffect(() => {
     NProgress.done();
+    clearPendingNavEl();
     // A fresh page view gets a fresh auto-warm budget (see useIntentPrefetch).
     resetAutoWarmBudget();
   }, [pathname, searchParams]);
@@ -38,11 +50,23 @@ function NavigationProgressInner() {
     const clearTimers = new WeakMap<HTMLElement, number>();
     let navFallbackTimer: number | null = null;
 
+    const markPendingNav = (el: HTMLElement | null) => {
+      clearPendingNavEl();
+      if (!el || el.hasAttribute('data-no-nav-spin')) return;
+      // Skip giant full-card overlay links (>110px tall) — only spin compact buttons/pills/nav links
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 110 || rect.width === 0) return;
+      el.setAttribute('data-nav-pending', 'true');
+      el.setAttribute('aria-busy', 'true');
+      pendingNavElRef.current = el;
+    };
+
     const armSafetyDone = () => {
       if (navFallbackTimer !== null) window.clearTimeout(navFallbackTimer);
       navFallbackTimer = window.setTimeout(() => {
         NProgress.done();
-      }, 10_000);
+        clearPendingNavEl();
+      }, 6_000);
     };
 
     const handleCustomNavStart = () => {
@@ -60,6 +84,9 @@ function NavigationProgressInner() {
       ) as HTMLElement | null;
 
       if (interactive) {
+        if (interactive.tagName === 'BUTTON') {
+          lastClickedBtnRef.current = { el: interactive, ts: Date.now() };
+        }
         const prev = clearTimers.get(interactive);
         if (prev) window.clearTimeout(prev);
         interactive.removeAttribute('data-tap-active');
@@ -72,7 +99,7 @@ function NavigationProgressInner() {
         clearTimers.set(interactive, t);
       }
 
-      // 2. Internal anchor/Link navigation progress
+      // 2. Internal anchor/Link navigation progress + in-button spinner
       const anchor = target.closest?.('a');
       if (!anchor) return;
       const href = anchor.getAttribute('href');
@@ -91,6 +118,7 @@ function NavigationProgressInner() {
       const currentPath = window.location.pathname + window.location.search;
       if (href === currentPath) return;
 
+      markPendingNav(anchor);
       NProgress.start();
       armSafetyDone();
     };
@@ -102,6 +130,10 @@ function NavigationProgressInner() {
       const nextUrl = targetUrl ? String(targetUrl) : '';
       const currentPath = window.location.pathname + window.location.search;
       if (nextUrl && nextUrl !== currentPath && !nextUrl.includes('edit=true')) {
+        const recentBtn = lastClickedBtnRef.current;
+        if (recentBtn && Date.now() - recentBtn.ts < 350 && document.contains(recentBtn.el)) {
+          markPendingNav(recentBtn.el);
+        }
         NProgress.start();
         armSafetyDone();
       }
@@ -115,6 +147,7 @@ function NavigationProgressInner() {
       document.removeEventListener('click', handleClick, { capture: true });
       window.removeEventListener('app:nav-start', handleCustomNavStart);
       window.history.pushState = origPushState;
+      clearPendingNavEl();
       if (navFallbackTimer !== null) window.clearTimeout(navFallbackTimer);
     };
   }, []);

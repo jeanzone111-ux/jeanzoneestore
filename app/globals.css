@@ -214,6 +214,37 @@ button:disabled,
   cursor: not-allowed;
 }
 
+@keyframes nav-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Shared global in-button spinner while a page transition is opening (Storefront + Admin).
+   Driven automatically by NavigationProgress.tsx via [data-nav-pending="true"]. */
+[data-nav-pending="true"] {
+  opacity: 0.88 !important;
+  pointer-events: none;
+}
+
+[data-nav-pending="true"]::after {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: nav-btn-spin 0.65s linear infinite;
+  vertical-align: middle;
+}
+
+[data-nav-pending="true"] > svg:last-of-type {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   button:not(:disabled):not([data-no-press]):active,
   [role="button"]:not([aria-disabled="true"]):not([data-no-press]):active,
