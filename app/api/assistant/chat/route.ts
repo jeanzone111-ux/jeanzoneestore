@@ -407,6 +407,7 @@ export async function POST(req: NextRequest) {
         Boolean(phoneMatch) ||
         /\b(track|order\s*status|mera\s*order|parcel|shipment|orders?\s*check|order\s*track)\b/i.test(lower));
     const wantsMore =
+      /^\s*(more|aur|or|mazeed|next|next\s*page|more\s*pls|more\s*please)\s*[!?.]*$/i.test(lower) ||
       /\b((?:aur|or|mazeed|more)\s*(?:dikhao|dikha|options|articles|items|clothes|show)|load\s*more|show\s*more|next\s*items|dusre|doosre)\b/i.test(
         lower
       );
@@ -1183,7 +1184,7 @@ export async function POST(req: NextRequest) {
             searchAssistantProducts({
               rawQuery: seg,
               customSynonyms,
-              limit: 2,
+              limit: 9,
               excludeProductIds: excludeIds,
               saleOnly: saleOnly || parsedQuery.saleOnly,
               minBudget: parsedQuery.minBudget,
@@ -1198,7 +1199,7 @@ export async function POST(req: NextRequest) {
           }
         }
         res = {
-          products: Array.from(combined.values()).slice(0, 4),
+          products: Array.from(combined.values()).slice(0, 18),
           totalMatched: segResults.reduce((sum, s) => sum + s.totalMatched, 0),
         };
         if (res.products.length > 0) {
@@ -1226,7 +1227,7 @@ export async function POST(req: NextRequest) {
           const topUp = await searchAssistantProducts({
             rawQuery: sameItemSameSize,
             customSynonyms,
-            limit: 3,
+            limit: 18,
             excludeProductIds: [...excludeIds, ...res.products.map((p) => p.id)],
             saleOnly: saleOnly || parsedQuery.saleOnly,
             minBudget: parsedQuery.minBudget,
@@ -1234,8 +1235,8 @@ export async function POST(req: NextRequest) {
           });
           if (topUp.products.length > 0) {
             res = {
-              products: [...res.products, ...topUp.products].slice(0, 3),
-              totalMatched: Math.max(res.totalMatched, topUp.totalMatched),
+              products: [...res.products, ...topUp.products].slice(0, 18),
+              totalMatched: Math.max(res.totalMatched, res.products.length + topUp.totalMatched),
             };
           }
         }
@@ -1287,7 +1288,7 @@ export async function POST(req: NextRequest) {
             const sibRes = await searchAssistantProducts({
               rawQuery: sibQuery,
               customSynonyms,
-              limit: 3 - res.products.length,
+              limit: 18 - res.products.length,
               excludeProductIds: [...excludeIds, ...res.products.map((p) => p.id)],
               saleOnly: saleOnly || parsedQuery.saleOnly,
               minBudget: parsedQuery.minBudget,
@@ -1295,7 +1296,7 @@ export async function POST(req: NextRequest) {
             });
             if (sibRes.products.length > 0) {
               res = {
-                products: [...res.products, ...sibRes.products].slice(0, 3),
+                products: [...res.products, ...sibRes.products].slice(0, 18),
                 totalMatched: res.totalMatched + sibRes.totalMatched,
               };
               relaxationNote = `Showing exact "${memory.itemType}" match(es) first PLUS closely related in-stock "${sibType}/bottoms" options below so the customer has more great choices to pick from!`;

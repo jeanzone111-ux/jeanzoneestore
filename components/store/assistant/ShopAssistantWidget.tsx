@@ -221,6 +221,25 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       const trimmed = text.trim();
       if (!trimmed || loading) return;
 
+      // 0ms Client-Side "More" / "Aur" Expand: if the latest product batch still has preloaded unshown cards, expand instantly with ZERO API call!
+      if (
+        !opts?.afterAddProductId &&
+        !opts?.sizeChartProductId &&
+        !opts?.focusCurrentProduct &&
+        /^\s*(more|aur|or|mazeed|next|aur\s*dikhao|or\s*dikhao|show\s*more|load\s*more)\s*[!?.]*$/i.test(trimmed)
+      ) {
+        const lastWithProds = [...messages].reverse().find((m) => m.role === 'assistant' && m.products && m.products.length > 0);
+        if (lastWithProds && lastWithProds.products) {
+          const curVis = visibleCounts[lastWithProds.id] ?? 3;
+          if (curVis < lastWithProds.products.length) {
+            setVisibleCounts((prev) => ({ ...prev, [lastWithProds.id]: curVis + 3 }));
+            setInput('');
+            setShowMiniCart(false);
+            return;
+          }
+        }
+      }
+
       setShowMiniCart(false);
       if (!opts?.silentUserBubble) {
         const userMsg: ChatMessage = {
@@ -1630,6 +1649,20 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>{lang === 'urdu' ? 'انسان سے بات' : lang === 'en' ? 'Talk to Human' : 'Insaan se baat'}</span>
                 </button>
+                {totalCartItems > 0 && (
+                  <Link
+                    href="/checkout"
+                    onClick={() => setOpen(false)}
+                    style={{ backgroundColor: accent }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11.5px] font-extrabold text-white shrink-0 shadow-2xs hover:brightness-105 active:scale-95 transition-all"
+                  >
+                    <span>
+                      {lang === 'urdu'
+                        ? `چیک آؤٹ (${totalCartItems}) ←`
+                        : `Checkout (${totalCartItems}) →`}
+                    </span>
+                  </Link>
+                )}
               </div>
 
               <div className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200/90 dark:border-gray-700 shadow-inner focus-within:bg-white dark:focus-within:bg-[#131325] focus-within:border-gray-400 dark:focus-within:border-gray-500 transition-all">

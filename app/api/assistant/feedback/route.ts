@@ -10,9 +10,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      type?: 'feedback' | 'add_to_cart' | 'handoff';
+      type?: 'feedback' | 'add_to_cart' | 'handoff' | 'order_converted';
       messageId?: string;
       sessionId?: string;
+      orderId?: string;
       feedback?: 'up' | 'down';
       note?: string;
     };
@@ -70,6 +71,28 @@ export async function POST(req: NextRequest) {
       await supabaseAdmin
         .from('assistant_sessions')
         .update({ handoff_triggered: true, updated_at: new Date().toISOString() })
+        .eq('id', body.sessionId);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.type === 'order_converted' && body.sessionId && body.orderId) {
+      let resolvedOrderId = body.orderId;
+      // If an order_number (e.g. TV-6825) was passed instead of UUID, resolve its real orders.id
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedOrderId)) {
+        const { data: ord } = await supabaseAdmin
+          .from('orders')
+          .select('id')
+          .eq('order_number', resolvedOrderId)
+          .maybeSingle();
+        if (!ord?.id) return NextResponse.json({ ok: false }, { status: 200 });
+        resolvedOrderId = ord.id;
+      }
+      await supabaseAdmin
+        .from('assistant_sessions')
+        .update({
+          converted_order_id: resolvedOrderId,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', body.sessionId);
       return NextResponse.json({ ok: true });
     }

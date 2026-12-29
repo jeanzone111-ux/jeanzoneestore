@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ResilientImage from '@/components/common/ResilientImage';
 import {
@@ -42,6 +42,31 @@ interface CartSuccessViewProps {
 export default function CartSuccessView({ placedOrder, settings, onContinueShopping }: CartSuccessViewProps) {
   const [copied, setCopied] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  // Attribute real checkout conversion back to active AI Assistant session (non-blocking, 0ms checkout impact)
+  useEffect(() => {
+    if (!placedOrder?.orderNumber) return;
+    try {
+      const raw = localStorage.getItem('store_ai_assistant_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { sessionId?: string };
+      if (!parsed?.sessionId) return;
+      const attrKey = `ai_attr_${placedOrder.orderNumber}`;
+      if (sessionStorage.getItem(attrKey)) return;
+      sessionStorage.setItem(attrKey, '1');
+      fetch('/api/assistant/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'order_converted',
+          sessionId: parsed.sessionId,
+          orderId: placedOrder.orderNumber,
+        }),
+      }).catch(() => {});
+    } catch {
+      // ignore storage errors
+    }
+  }, [placedOrder?.orderNumber]);
 
   if (!placedOrder) return null;
 
