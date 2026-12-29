@@ -139,6 +139,8 @@ export interface AssistantConfig {
   /** Optional Admin Spotlight priority product & category IDs (boosted on broad/random/Best Seller recommendations) */
   spotlight_product_ids?: string[];
   spotlight_category_ids?: string[];
+  /** Auto-clear idle shopper chat session after N minutes (0 = never; default 30 min) */
+  session_ttl_minutes?: number;
 }
 
 export interface GoogleReviewConfig {

@@ -90,6 +90,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const [lang, setLang] = useState<'auto' | 'roman' | 'urdu' | 'en'>('auto');
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({});
+  const [loadingMoreMsgId, setLoadingMoreMsgId] = useState<string | null>(null);
   const [cartBump, setCartBump] = useState(false);
   const [imgFallbackIds, setImgFallbackIds] = useState<Record<string, boolean>>({});
   const [dislikePromptMsgId, setDislikePromptMsgId] = useState<string | null>(null);
@@ -125,19 +126,25 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     };
   }, [open]);
 
-  // Restore persisted chat history
+  // Restore persisted chat history (auto-clear cleanly when idle longer than session_ttl_minutes!)
   useEffect(() => {
+    const ttlMs = (cfg.session_ttl_minutes ?? 30) * 60_000;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+        const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
+        const isExpired = ttlMs > 0 && lastAt > 0 && Date.now() - lastAt > ttlMs;
+        if (!isExpired && Array.isArray(parsed.messages) && parsed.messages.length > 0) {
           setMessages(parsed.messages);
           setSessionId(parsed.sessionId || null);
           if (parsed.memory && typeof parsed.memory === 'object') {
             setSessionMemory(parsed.memory);
           }
           return;
+        }
+        if (isExpired) {
+          localStorage.removeItem(STORAGE_KEY);
         }
       }
     } catch {
@@ -154,13 +161,47 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist history on change
+  // Also check idle session expiry whenever shopper re-opens the popup after being away
+  useEffect(() => {
+    if (!open) return;
+    const ttlMs = (cfg.session_ttl_minutes ?? 30) * 60_000;
+    if (ttlMs <= 0) return;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
+      if (lastAt > 0 && Date.now() - lastAt > ttlMs) {
+        localStorage.removeItem(STORAGE_KEY);
+        setSessionId(null);
+        setSessionMemory({});
+        setVisibleCounts({});
+        setMessages([
+          {
+            id: `welcome_${Date.now()}`,
+            role: 'assistant',
+            content: cfg.greeting,
+            quickReplies: cfg.quick_buttons,
+          },
+        ]);
+      }
+    } catch {
+      // ignore
+    }
+  }, [open, cfg.session_ttl_minutes, cfg.greeting, cfg.quick_buttons]);
+
+  // Persist history on change with lastActivityAt timestamp
   useEffect(() => {
     if (messages.length === 0) return;
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ sessionId, memory: sessionMemory, messages: messages.slice(-24) })
+        JSON.stringify({
+          sessionId,
+          memory: sessionMemory,
+          messages: messages.slice(-24),
+          lastActivityAt: Date.now(),
+        })
       );
     } catch {
       // ignore storage quota errors
@@ -216,6 +257,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         sizeChartProductId?: string;
         focusCurrentProduct?: boolean;
         silentUserBubble?: boolean;
+        appendToMsgId?: string;
       }
     ) => {
       const trimmed = text.trim();
@@ -226,6 +268,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         !opts?.afterAddProductId &&
         !opts?.sizeChartProductId &&
         !opts?.focusCurrentProduct &&
+        !opts?.appendToMsgId &&
         /^\s*(more|aur|or|mazeed|next|aur\s*dikhao|or\s*dikhao|show\s*more|load\s*more)\s*[!?.]*$/i.test(trimmed)
       ) {
         const lastWithProds = [...messages].reverse().find((m) => m.role === 'assistant' && m.products && m.products.length > 0);
@@ -238,6 +281,10 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
             return;
           }
         }
+      }
+
+      if (opts?.appendToMsgId) {
+        setLoadingMoreMsgId(opts.appendToMsgId);
       }
 
       setShowMiniCart(false);
@@ -378,6 +425,23 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           setSessionMemory(data.memory);
         }
 
+        // Seamless infinite Load More: append newly fetched batch right into the same message card list!
+        if (opts?.appendToMsgId && Array.isArray(data.products) && data.products.length > 0) {
+          const targetId = opts.appendToMsgId;
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id !== targetId) return m;
+              const existingIds = new Set((m.products || []).map((p) => p.id));
+              const fresh = (data.products as AssistantProductDTO[]).filter((p) => !existingIds.has(p.id));
+              const mergedProds = [...(m.products || []), ...fresh];
+              const nextRem = typeof data.remainingCount === 'number' ? data.remainingCount : 0;
+              return { ...m, products: mergedProds, remainingCount: nextRem };
+            })
+          );
+          setVisibleCounts((prev) => ({ ...prev, [targetId]: (prev[targetId] ?? 3) + 3 }));
+          return;
+        }
+
         const aiMsg: ChatMessage = {
           id: `a_${Date.now()}`,
           serverMessageId: data.messageId || null,
@@ -413,10 +477,11 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         ]);
       } finally {
         setLoading(false);
+        setLoadingMoreMsgId(null);
         abortRef.current = null;
       }
     },
-    [loading, messages, sessionId, sessionMemory, cartItems, totalCartItems, totalCartPrice, pathname, lang, settings.whatsapp_number, cfg.whatsapp_handoff_message]
+    [loading, messages, visibleCounts, sessionId, sessionMemory, cartItems, totalCartItems, totalCartPrice, pathname, lang, settings.whatsapp_number, cfg.whatsapp_handoff_message]
   );
 
   const handleStop = () => {
@@ -833,6 +898,48 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
               );
             })()}
 
+            {/* Active Memory Filter Pills Strip (Shopify-Plus UX: shopper sees & can clear any remembered filter in 1 tap!) */}
+            {!showMiniCart && (() => {
+              const activeFilterKeys = (['audience', 'size', 'color', 'itemType'] as const).filter(
+                (k) => Boolean(sessionMemory[k])
+              );
+              if (activeFilterKeys.length === 0) return null;
+              return (
+                <div className="px-3 py-1.5 bg-white dark:bg-[#16162a] border-b border-gray-100 dark:border-gray-800 flex items-center gap-1.5 overflow-x-auto scrollbar-hide shrink-0">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 shrink-0">
+                    Filters:
+                  </span>
+                  {activeFilterKeys.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setSessionMemory((prev) => {
+                          const next = { ...prev };
+                          delete next[k];
+                          return next;
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-600 dark:bg-white/10 text-[11px] font-bold text-gray-700 dark:text-gray-200 capitalize shrink-0 cursor-pointer transition-colors"
+                      title={`Remove ${k} filter`}
+                    >
+                      <span>{sessionMemory[k]}</span>
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  ))}
+                  {activeFilterKeys.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setSessionMemory({})}
+                      className="ml-auto text-[10.5px] font-bold text-gray-400 hover:text-red-500 shrink-0 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Mini Cart Panel inside Chat */}
             {showMiniCart ? (
               <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-3 bg-gray-50 dark:bg-[#0f0f1b]">
@@ -978,11 +1085,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       {msg.content}
                     </div>
 
-                    {/* Real In-Stock Product Cards (Instant Client-Side Shop-Style Batch Load More!) */}
+                    {/* Real In-Stock Product Cards (Seamless Infinite Load More: 0ms client batch + automatic next-batch fetch!) */}
                     {msg.products && msg.products.length > 0 && (() => {
                       const shownCount = visibleCounts[msg.id] ?? 3;
                       const visibleProducts = msg.products.slice(0, shownCount);
                       const clientRemaining = Math.max(0, msg.products.length - visibleProducts.length);
+                      const serverRemaining = Math.max(0, msg.remainingCount ?? 0);
+                      const totalRemaining = clientRemaining + serverRemaining;
+                      const isFetchingMore = loadingMoreMsgId === msg.id;
                       return (
                       <div className="w-full space-y-2">
                         {visibleProducts.map((prod) => {
@@ -1207,26 +1317,42 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                           );
                         })}
 
-                        {/* Instant Client-Side Load More (+N) — ZERO chat message, ZERO AI call! */}
-                        {(clientRemaining > 0 || msg.shopFilterUrl) && (
+                        {/* Seamless Infinite Load More (+N): 0ms client expand first, then auto-fetches next batch until all 61+ items are shown! */}
+                        {(totalRemaining > 0 || msg.shopFilterUrl) && (
                           <div className="flex items-center gap-2 pt-1">
-                            {clientRemaining > 0 && (
+                            {totalRemaining > 0 && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setVisibleCounts((prev) => ({
-                                    ...prev,
-                                    [msg.id]: (prev[msg.id] ?? 3) + 3,
-                                  }))
-                                }
+                                disabled={isFetchingMore}
+                                onClick={() => {
+                                  if (clientRemaining > 0) {
+                                    setVisibleCounts((prev) => ({
+                                      ...prev,
+                                      [msg.id]: (prev[msg.id] ?? 3) + 3,
+                                    }));
+                                  } else if (serverRemaining > 0) {
+                                    sendMessage('more', {
+                                      silentUserBubble: true,
+                                      appendToMsgId: msg.id,
+                                    });
+                                  }
+                                }}
                                 style={{ borderColor: accent, color: accent }}
-                                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer ${btnRadius}`}
+                                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white dark:bg-[#16162a] border text-[12.5px] font-extrabold shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer disabled:opacity-60 ${btnRadius}`}
                               >
-                                <Plus className="w-3.5 h-3.5" />
+                                {isFetchingMore ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Plus className="w-3.5 h-3.5" />
+                                )}
                                 <span>
-                                  {lang === 'urdu'
-                                    ? `مزید دکھائیں (+${clientRemaining})`
-                                    : `Load More (+${clientRemaining})`}
+                                  {isFetchingMore
+                                    ? lang === 'urdu'
+                                      ? 'مزید لوڈ ہو رہے ہیں...'
+                                      : 'Loading more...'
+                                    : lang === 'urdu'
+                                    ? `مزید دکھائیں (+${totalRemaining})`
+                                    : `Load More (+${totalRemaining})`}
                                 </span>
                               </button>
                             )}
@@ -1668,8 +1794,15 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
               <div className="flex items-center gap-2 p-1.5 pl-3.5 rounded-2xl bg-gray-50 dark:bg-[#0f0f1b] border border-gray-200/90 dark:border-gray-700 shadow-inner focus-within:bg-white dark:focus-within:bg-[#131325] focus-within:border-gray-400 dark:focus-within:border-gray-500 transition-all">
                 <input
                   type="text"
+                  enterKeyHint="send"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      sendMessage(input);
+                    }
+                  }}
                   dir={lang === 'urdu' ? 'rtl' : 'ltr'}
                   placeholder={
                     lang === 'urdu'

@@ -1198,6 +1198,26 @@ function AdminAIAssistantInner() {
                 </div>
               </div>
 
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-gray-700">
+                  Auto-Clear Idle Chat Session (Fresh Start for Returning Shoppers)
+                </label>
+                <select
+                  value={draft.session_ttl_minutes ?? resolved.session_ttl_minutes}
+                  onChange={(e) => patchDraft({ session_ttl_minutes: Number(e.target.value) })}
+                  className="w-full sm:w-72 h-10 px-3 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-800 cursor-pointer"
+                >
+                  <option value={15}>15 Minutes</option>
+                  <option value={20}>20 Minutes</option>
+                  <option value={30}>30 Minutes (Recommended)</option>
+                  <option value={60}>60 Minutes (1 Hour)</option>
+                  <option value={0}>Never (Keep Until New Chat)</option>
+                </select>
+                <p className="text-[11px] text-gray-400">
+                  Automatically clears old chat history &amp; stale filters after inactivity so shoppers never see old products again.
+                </p>
+              </div>
+
               <label className="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-gray-50/50 cursor-pointer">
                 <div>
                   <span className="text-xs font-bold text-gray-800 block">

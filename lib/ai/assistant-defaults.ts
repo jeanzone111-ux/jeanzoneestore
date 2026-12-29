@@ -38,6 +38,7 @@ export interface ResolvedAssistantConfig {
   custom_instructions: string;
   spotlight_product_ids: string[];
   spotlight_category_ids: string[];
+  session_ttl_minutes: number;
 }
 
 export const DEFAULT_QUICK_BUTTONS = [
@@ -150,5 +151,9 @@ export function resolveAssistantConfig(
     spotlight_category_ids: Array.isArray(raw.spotlight_category_ids)
       ? raw.spotlight_category_ids.map(String).filter(Boolean)
       : [],
+    session_ttl_minutes:
+      typeof raw.session_ttl_minutes === 'number' && Number.isFinite(raw.session_ttl_minutes)
+        ? Math.max(0, Math.min(1440, raw.session_ttl_minutes))
+        : 30,
   };
 }
