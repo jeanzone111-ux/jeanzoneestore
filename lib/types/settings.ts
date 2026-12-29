@@ -91,6 +91,25 @@ export interface HomepageSection {
   updated_at?: string;
 }
 
+export interface GoogleReviewConfig {
+  /** Master opt-in switch (default false). */
+  enabled?: boolean;
+  /** Direct Google Business Profile review link (e.g. https://g.page/r/.../review). */
+  google_review_url?: string;
+  /** Minimum star rating to show the Google Review prompt (default 4). */
+  min_stars?: 4 | 5;
+  /** Show friendly WhatsApp support option when rating is below min_stars (default true). */
+  low_rating_whatsapp_enabled?: boolean;
+  /** Optional custom heading shown for low-rating feedback. */
+  low_rating_title?: string;
+  /** Optional custom message shown for low-rating feedback. */
+  low_rating_message?: string;
+  /** Optional custom pre-filled WhatsApp support message template ({product}, {name}, {comment}). */
+  whatsapp_support_template?: string;
+  /** Also show a subtle "Review us on Google" button in /reviews header (default false). */
+  show_direct_button?: boolean;
+}
+
 export interface StoreSettings {
   id: string;
   store_name: string;
@@ -578,6 +597,9 @@ export interface StoreSettings {
 
   /** Seasonal & event particle effects (single JSONB config — SSOT). */
   seasonal_effects?: SeasonalEffectsConfig | null;
+
+  /** Smart Google Review + low-rating WhatsApp support prompt config (100% opt-in). */
+  google_review_config?: GoogleReviewConfig | null;
 
   updated_at: string;
 }

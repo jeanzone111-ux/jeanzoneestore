@@ -5,15 +5,24 @@ import { submitReview } from '@/lib/services/reviews';
 import { uploadReviewImage } from '@/lib/uploadImage';
 import StarRating from './StarRating';
 import { toast } from 'sonner';
-import { Send, Upload, X, Image as ImageIcon } from '@/components/common/Icons';
+import { Send, Upload, X, Image as ImageIcon, Loader2 } from '@/components/common/Icons';
 import Image from 'next/image';
+import { useSettings } from '@/lib/hooks/useSettings';
+import ReviewPostSubmitScreen, {
+  shouldShowPostSubmitScreen,
+  type SubmittedReviewContext,
+} from '@/components/store/reviews/ReviewPostSubmitScreen';
 
 interface ReviewFormProps {
   productId: string;
+  productName?: string;
   onReviewSubmitted?: () => void;
+  onDone?: () => void;
 }
 
-export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormProps) {
+export default function ReviewForm({ productId, productName, onReviewSubmitted, onDone }: ReviewFormProps) {
+  const { settings } = useSettings();
+  const [submittedContext, setSubmittedContext] = useState<SubmittedReviewContext | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [contact, setContact] = useState('');
   const [rating, setRating] = useState(5);
@@ -100,6 +109,10 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
 
       toast.success('Review submitted! It will appear after approval.');
 
+      const submittedRating = rating;
+      const submittedComment = comment.trim();
+      const submittedName = customerName.trim();
+
       // Reset form
       setCustomerName('');
       setContact('');
@@ -112,6 +125,23 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
       if (onReviewSubmitted) {
         onReviewSubmitted();
       }
+
+      if (
+        shouldShowPostSubmitScreen(
+          submittedRating,
+          settings?.google_review_config ?? undefined,
+          settings?.whatsapp_number
+        )
+      ) {
+        setSubmittedContext({
+          rating: submittedRating,
+          comment: submittedComment || undefined,
+          customerName: submittedName,
+          productName,
+        });
+      } else if (onDone) {
+        onDone();
+      }
     } catch (err: unknown) {
       console.error('Failed to submit review:', err);
       const message = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
@@ -121,6 +151,23 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
       setUploadStatus('');
     }
   };
+
+  if (submittedContext) {
+    return (
+      <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800/80 shadow-sm">
+        <ReviewPostSubmitScreen
+          submitted={submittedContext}
+          config={settings?.google_review_config ?? undefined}
+          whatsappNumber={settings?.whatsapp_number}
+          storeName={settings?.store_name}
+          onDone={() => {
+            setSubmittedContext(null);
+            if (onDone) onDone();
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <form
@@ -255,7 +302,11 @@ export default function ReviewForm({ productId, onReviewSubmitted }: ReviewFormP
         disabled={submitting || !customerName.trim() || !contact.trim()}
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1a2e] hover:bg-[#e94560] active:scale-98 disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white px-5 py-3 text-sm font-bold transition-all duration-200 shadow-md cursor-pointer"
       >
-        <Send className="h-4 w-4" />
+        {submitting ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Send className="h-4 w-4" />
+        )}
         <span>{submitting ? uploadStatus || 'Submitting...' : 'Submit Review'}</span>
       </button>
     </form>

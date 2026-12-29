@@ -111,10 +111,9 @@ export default function ProductReviews({
           </div>
           <ReviewForm
             productId={product.id}
-            onReviewSubmitted={() => {
-              setShowForm(false);
-              handleReviewSubmitted();
-            }}
+            productName={product.name}
+            onReviewSubmitted={handleReviewSubmitted}
+            onDone={() => setShowForm(false)}
           />
         </div>
       )}

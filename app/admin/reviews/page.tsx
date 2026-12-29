@@ -6,7 +6,7 @@ import { getAllSocialProofs } from '@/lib/services/social-proof/read';
 import { deleteSocialProof } from '@/lib/services/social-proof/mutate';
 import { SocialProof } from '@/lib/types';
 import { formatDistanceToNow, parseISO } from 'date-fns';
-import { Plus, Image } from '@/components/common/Icons';
+import { Plus, Image, Star } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import { getClientSiteUrl } from '@/lib/site-url';
@@ -23,12 +23,13 @@ import {
   ReviewMediaTab,
   ReviewsTable,
 } from './components';
+import GoogleReviewSettingsTab from './components/GoogleReviewSettingsTab';
 
 function AdminReviewsPageInner() {
   const [reviews, setReviews] = useState<ReviewWithProduct[]>([]);
   const [socialProofs, setSocialProofs] = useState<SocialProof[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useAdminTab<'all' | 'pending' | 'approved' | 'custom' | 'review_media'>('all');
+  const [activeTab, setActiveTab] = useAdminTab<'all' | 'pending' | 'approved' | 'custom' | 'review_media' | 'google_reviews'>('all');
   const { confirm } = useConfirm();
   const [selectedReview, setSelectedReview] = useState<ReviewWithProduct | null>(null);
   const [showPostModal, setShowPostModal] = useState(false);
@@ -222,7 +223,7 @@ function AdminReviewsPageInner() {
 
       {/* Filter Tabs */}
       <div className="flex border-b border-gray-200 dark:border-gray-800 gap-1.5 overflow-x-auto">
-        {(['all', 'pending', 'approved', 'custom', 'review_media'] as const).map((tab) => (
+        {(['all', 'pending', 'approved', 'custom', 'review_media', 'google_reviews'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -242,17 +243,26 @@ function AdminReviewsPageInner() {
                 <Image className="w-3.5 h-3.5" />
                 Review Media
               </>
+            ) : tab === 'google_reviews' ? (
+              <>
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                Google Reviews
+              </>
             ) : (
               tab.charAt(0).toUpperCase() + tab.slice(1)
             )}
-            <span className="text-xs bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400 px-2 py-0.5 rounded-full">
-              {countByTab(tab)}
-            </span>
+            {tab !== 'google_reviews' && (
+              <span className="text-xs bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400 px-2 py-0.5 rounded-full">
+                {countByTab(tab)}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      {loading ? (
+      {activeTab === 'google_reviews' ? (
+        <GoogleReviewSettingsTab />
+      ) : loading ? (
         <div className="space-y-4">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="h-24 bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl animate-pulse" />

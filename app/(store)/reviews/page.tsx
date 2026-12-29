@@ -202,6 +202,9 @@ export default async function ReviewsPage({ searchParams }: PageProps) {
         initialTotal={total}
         initialSocialProofs={socialProofs}
         storeUrl={siteUrl}
+        storeName={storeName}
+        googleReviewConfig={settings.google_review_config ?? undefined}
+        whatsappNumber={settings.whatsapp_number}
         ratingDistribution={distribution}
         averageRating={overallAverageRating}
         products={activeProducts}

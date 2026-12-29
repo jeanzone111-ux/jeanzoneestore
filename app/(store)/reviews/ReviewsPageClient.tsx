@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useTransition, useMemo, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Review, SocialProof } from '@/lib/types';
+import { Review, SocialProof, GoogleReviewConfig } from '@/lib/types';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import { getAverageFromDistribution } from '@/lib/utils/ratingStats';
 
@@ -20,6 +20,9 @@ interface ReviewsPageClientProps {
   initialTotal: number;
   initialSocialProofs: SocialProof[];
   storeUrl: string;
+  storeName?: string;
+  googleReviewConfig?: GoogleReviewConfig;
+  whatsappNumber?: string;
   ratingDistribution: Record<number, number>;
   /** Overall average across ALL approved reviews + proof wall (server-computed). */
   averageRating?: number;
@@ -33,6 +36,9 @@ export default function ReviewsPageClient({
   initialReviews,
   initialTotal,
   initialSocialProofs,
+  storeName,
+  googleReviewConfig,
+  whatsappNumber,
   ratingDistribution,
   averageRating,
   products,
@@ -68,12 +74,24 @@ export default function ReviewsPageClient({
   const [activeProofIndex, setActiveProofIndex] = useState<number | null>(null);
   const [activeLightboxData, setActiveLightboxData] = useState<ReviewLightboxData | null>(null);
   const [writeModalOpen, setWriteModalOpen] = useState(() => searchParams.get('write') === '1');
+  const writeAutoOpenedRef = useRef(false);
 
   useEffect(() => {
-    if (searchParams.get('write') === '1') {
+    if (searchParams.get('write') === '1' && !writeAutoOpenedRef.current) {
+      writeAutoOpenedRef.current = true;
       setWriteModalOpen(true);
     }
   }, [searchParams]);
+
+  const handleCloseWriteModal = useCallback(() => {
+    setWriteModalOpen(false);
+    if (searchParams.get('write') === '1') {
+      const sp = new URLSearchParams(searchParams.toString());
+      sp.delete('write');
+      const qs = sp.toString();
+      router.replace(`/reviews${qs ? `?${qs}` : ''}`, { scroll: false });
+    }
+  }, [searchParams, router]);
 
   // Overall average is derived from the full server-side distribution — never
   // from only the current page (which made the header jump between pages).
@@ -206,6 +224,7 @@ export default function ReviewsPageClient({
             activeRating={ratingFilter}
             onRatingFilter={handleRatingFilter}
             onWriteReview={() => setWriteModalOpen(true)}
+            googleReviewConfig={googleReviewConfig}
           />
 
           {/* ── TABS (segmented control: All Reviews | Verified Store | Proof Wall) ── */}
@@ -303,8 +322,11 @@ export default function ReviewsPageClient({
       {/* Write a Review Modal */}
       <WriteReviewModal
         open={writeModalOpen}
-        onClose={() => setWriteModalOpen(false)}
+        onClose={handleCloseWriteModal}
         products={products}
+        googleReviewConfig={googleReviewConfig}
+        whatsappNumber={whatsappNumber}
+        storeName={storeName}
         onSubmitted={() => {
           startTransition(() => {
             router.refresh();

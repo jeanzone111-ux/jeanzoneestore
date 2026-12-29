@@ -7,13 +7,21 @@ import StarRating from '@/components/store/StarRating';
 import { submitReview } from '@/lib/services/reviews';
 import { uploadReviewImage } from '@/lib/uploadImage';
 import { toast } from 'sonner';
-import { Send, Upload, X } from '@/components/common/Icons';
+import { Send, Upload, X, Loader2 } from '@/components/common/Icons';
 import ProductSearchPicker, { ProductPickerItem } from '@/components/common/ProductSearchPicker';
+import { GoogleReviewConfig } from '@/lib/types';
+import ReviewPostSubmitScreen, {
+  shouldShowPostSubmitScreen,
+  type SubmittedReviewContext,
+} from '@/components/store/reviews/ReviewPostSubmitScreen';
 
 interface WriteReviewModalProps {
   open: boolean;
   onClose: () => void;
   products: ProductPickerItem[];
+  googleReviewConfig?: GoogleReviewConfig;
+  whatsappNumber?: string;
+  storeName?: string;
   onSubmitted?: () => void;
 }
 
@@ -21,8 +29,12 @@ export default function WriteReviewModal({
   open,
   onClose,
   products,
+  googleReviewConfig,
+  whatsappNumber,
+  storeName,
   onSubmitted,
 }: WriteReviewModalProps) {
+  const [submittedContext, setSubmittedContext] = useState<SubmittedReviewContext | null>(null);
   const [productId, setProductId] = useState<string>(products[0]?.id || '');
   const [customerName, setCustomerName] = useState('');
   const [contact, setContact] = useState('');
@@ -108,6 +120,11 @@ export default function WriteReviewModal({
 
       toast.success('Review submitted! It will appear after approval.');
 
+      const submittedRating = rating;
+      const submittedComment = comment.trim();
+      const submittedName = customerName.trim();
+      const selectedProd = products.find((p) => p.id === productId);
+
       // Reset
       setCustomerName('');
       setContact('');
@@ -117,8 +134,18 @@ export default function WriteReviewModal({
       previewUrls.forEach((url) => URL.revokeObjectURL(url));
       setPreviewUrls([]);
 
-      onClose();
       if (onSubmitted) onSubmitted();
+
+      if (shouldShowPostSubmitScreen(submittedRating, googleReviewConfig, whatsappNumber)) {
+        setSubmittedContext({
+          rating: submittedRating,
+          comment: submittedComment || undefined,
+          customerName: submittedName,
+          productName: selectedProd?.name,
+        });
+      } else {
+        onClose();
+      }
     } catch (err: unknown) {
       console.error('Failed to submit review:', err);
       const msg = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
@@ -129,15 +156,29 @@ export default function WriteReviewModal({
     }
   };
 
+  const handleModalClose = () => {
+    setSubmittedContext(null);
+    onClose();
+  };
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleModalClose}
       variant="sheet"
       size="md"
-      title="Write a Customer Review"
+      title={submittedContext ? 'Thank You!' : 'Write a Customer Review'}
       ariaLabel="Write a Customer Review modal"
     >
+      {submittedContext ? (
+        <ReviewPostSubmitScreen
+          submitted={submittedContext}
+          config={googleReviewConfig}
+          whatsappNumber={whatsappNumber}
+          storeName={storeName}
+          onDone={handleModalClose}
+        />
+      ) : (
       <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
         {/* Invisible anti-bot honeypot (offscreen, hidden from humans) */}
         <div
@@ -284,11 +325,16 @@ export default function WriteReviewModal({
             disabled={submitting || !customerName.trim() || !contact.trim()}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-gray-900 hover:bg-[#e94560] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:cursor-not-allowed text-white h-11 text-sm font-bold transition-all shadow-sm cursor-pointer"
           >
-            <Send className="h-4 w-4" />
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
             <span>{submitting ? uploadStatus || 'Submitting...' : 'Submit Review'}</span>
           </button>
         </div>
       </form>
+      )}
     </Modal>
   );
 }

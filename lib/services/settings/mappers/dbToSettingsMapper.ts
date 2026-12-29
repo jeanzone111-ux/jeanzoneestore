@@ -408,6 +408,18 @@ export const mapSettings = (row: SettingsRow): StoreSettings => ({
   postex_whatsapp_template: row.postex_whatsapp_template ?? 'Dear {name}, your order has been booked. You can track it here: {url}\n{note}',
   postex_whatsapp_note: row.postex_whatsapp_note ?? 'Thank you for shopping with us!',
   postex_auto_download_label: row.postex_auto_download_label ?? false,
+  google_review_config: (() => {
+    const raw = row.google_review_config;
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === 'object' ? raw : {};
+  })(),
 
   updated_at: row.updated_at
 });
