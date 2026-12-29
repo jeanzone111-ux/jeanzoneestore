@@ -10,6 +10,8 @@ export interface StructuredPaymentConfig {
   show_whatsapp: boolean;
   whatsapp_message: string;
   show_qr: boolean;
+  qr_data: string;
+  qr_label: string;
   custom_note: string;
   show_custom_note: boolean;
 }
@@ -29,7 +31,9 @@ export function createEmptyPaymentConfig(): StructuredPaymentConfig {
     whatsapp_number: '',
     show_whatsapp: true,
     whatsapp_message: DEFAULT_WHATSAPP_PAYMENT_MSG,
-    show_qr: true,
+    show_qr: false,
+    qr_data: '',
+    qr_label: 'Scan & Pay QR',
     custom_note: '',
     show_custom_note: true,
   };
@@ -60,7 +64,9 @@ export function parsePaymentInstructions(raw?: string | null): StructuredPayment
           whatsapp_number: String(parsed.whatsapp_number || ''),
           show_whatsapp: parsed.show_whatsapp !== false,
           whatsapp_message: String(parsed.whatsapp_message || DEFAULT_WHATSAPP_PAYMENT_MSG),
-          show_qr: parsed.show_qr !== false,
+          show_qr: Boolean(parsed.show_qr),
+          qr_data: String(parsed.qr_data || ''),
+          qr_label: String(parsed.qr_label || 'Scan & Pay QR'),
           custom_note: String(parsed.custom_note || ''),
           show_custom_note: parsed.show_custom_note !== false,
         };
@@ -119,7 +125,7 @@ export function parsePaymentInstructions(raw?: string | null): StructuredPayment
   }
 
   base.custom_note = remaining.join('\n').trim();
-  base.show_qr = Boolean(base.account_number);
+  base.show_qr = false;
   base.show_whatsapp = Boolean(base.whatsapp_number);
   return base;
 }
@@ -130,6 +136,7 @@ export function serializePaymentInstructions(cfg: StructuredPaymentConfig): stri
     cfg.account_title.trim() ||
     cfg.account_number.trim() ||
     cfg.whatsapp_number.trim() ||
+    cfg.qr_data.trim() ||
     cfg.custom_note.trim();
   if (!hasAny) return '';
   return JSON.stringify({
@@ -144,6 +151,8 @@ export function serializePaymentInstructions(cfg: StructuredPaymentConfig): stri
     show_whatsapp: cfg.show_whatsapp,
     whatsapp_message: cfg.whatsapp_message.trim() || DEFAULT_WHATSAPP_PAYMENT_MSG,
     show_qr: cfg.show_qr,
+    qr_data: cfg.qr_data.trim(),
+    qr_label: cfg.qr_label.trim() || 'Scan & Pay QR',
     custom_note: cfg.custom_note.trim(),
     show_custom_note: cfg.show_custom_note,
   });

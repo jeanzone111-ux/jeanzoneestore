@@ -82,18 +82,56 @@ export default function StructuredPaymentFieldsEditor({
         />
       </div>
 
-      {/* 4. Scan & Pay QR Code Toggle */}
-      <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-white/5 border border-gray-200/80 dark:border-gray-800 cursor-pointer">
-        <span className="text-[11px] font-bold text-gray-700 dark:text-gray-200">
-          Enable Scan &amp; Pay QR Code (Auto-generated from Account Number)
-        </span>
-        <input
-          type="checkbox"
-          checked={cfg.show_qr}
-          onChange={(e) => patch({ show_qr: e.target.checked })}
-          className="h-4 w-4 accent-[#e94560] cursor-pointer"
-        />
-      </label>
+      {/* 4. Separate Scan & Pay QR Code Generator (Independent link/text input — never uses Account Number!) */}
+      <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-white/5 border border-gray-200/80 dark:border-gray-800 space-y-2">
+        <label className="flex items-center justify-between gap-2 cursor-pointer">
+          <span className="text-[11px] font-bold text-gray-700 dark:text-gray-200">
+            Enable QR Code Generator (Custom Link / Raast / Payment Text)
+          </span>
+          <input
+            type="checkbox"
+            checked={cfg.show_qr}
+            onChange={(e) => patch({ show_qr: e.target.checked })}
+            className="h-4 w-4 accent-[#e94560] cursor-pointer"
+          />
+        </label>
+        {cfg.show_qr && (
+          <div className="space-y-1.5">
+            <input
+              type="text"
+              value={cfg.qr_label}
+              onChange={(e) => patch({ qr_label: e.target.value })}
+              placeholder="QR Heading (e.g. Scan & Pay QR / Raast QR)"
+              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560]"
+            />
+            <input
+              type="text"
+              value={cfg.qr_data}
+              onChange={(e) => patch({ qr_data: e.target.value })}
+              placeholder="Paste QR link, Raast/EasyPaisa QR text, or custom text to generate QR..."
+              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] px-2.5 py-1.5 text-[11px] font-mono text-gray-900 dark:text-white focus:outline-none focus:border-[#e94560]"
+            />
+            {cfg.qr_data.trim() && (
+              <div className="flex items-center gap-2.5 pt-1">
+                <div className="w-16 h-16 rounded-lg bg-white p-1 border border-gray-200 shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${encodeURIComponent(cfg.qr_data.trim())}`}
+                    alt="QR Preview"
+                    width={56}
+                    height={56}
+                    loading="lazy"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <span className="text-[10.5px] text-gray-500 leading-snug">
+                  Live QR generated strictly from your QR input above (separate from Account Number).
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* 5. WhatsApp Screenshot Redirect */}
       <div className="space-y-1.5 pt-0.5">

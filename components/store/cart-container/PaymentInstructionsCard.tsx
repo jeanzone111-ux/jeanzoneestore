@@ -57,8 +57,8 @@ export default function PaymentInstructionsCard({
     ? `https://wa.me/${cleanWa}?text=${encodeURIComponent(waTextParts.join('\n'))}`
     : '';
 
-  const showQrOption = cfg.show_qr && Boolean(cfg.account_number);
-  const qrPayload = cfg.account_number.trim();
+  const qrPayload = cfg.qr_data.trim();
+  const showQrOption = cfg.show_qr && Boolean(qrPayload);
   const qrImageUrl = showQrOption
     ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(qrPayload)}`
     : '';
@@ -98,7 +98,7 @@ export default function PaymentInstructionsCard({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 text-[11px] font-bold text-gray-800 dark:text-gray-200 hover:border-[#e94560] hover:text-[#e94560] transition-colors cursor-pointer"
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span>{qrExpanded ? 'Hide QR' : 'Scan & Pay QR'}</span>
+              <span>{qrExpanded ? 'Hide QR' : cfg.qr_label || 'Scan & Pay QR'}</span>
             </button>
           )}
         </div>
@@ -160,24 +160,32 @@ export default function PaymentInstructionsCard({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={qrImageUrl}
-              alt={`Scan QR for ${cfg.account_number}`}
+              alt={cfg.qr_label || 'Scan & Pay QR'}
               width={84}
               height={84}
               loading="lazy"
               className="w-full h-full object-contain"
             />
           </div>
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="text-xs font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5">
               <QrCode className="w-3.5 h-3.5 text-[#e94560]" />
-              <span>Scan &amp; Pay QR</span>
+              <span>{cfg.qr_label || 'Scan & Pay QR'}</span>
             </div>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">
-              Scan with your banking app or phone camera to copy the account number instantly.
+            <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-snug">
+              Apni <strong>Bank App</strong> (Meezan, HBL, EasyPaisa, JazzCash, NayaPay, SadaPay) open karein → <strong>Scan &amp; Pay / QR Scanner</strong> ke andar ja kar is QR code ko scan karein.
             </p>
-            <span className="block text-[10.5px] font-mono font-bold text-gray-700 dark:text-gray-300 truncate">
-              {cfg.account_number}
-            </span>
+            <div className="flex flex-wrap gap-1">
+              <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[9.5px] font-bold text-gray-600 dark:text-gray-300">
+                1. Open Bank App
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[9.5px] font-bold text-gray-600 dark:text-gray-300">
+                2. Tap QR Scan
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-[9.5px] font-bold text-gray-600 dark:text-gray-300">
+                3. Pay &amp; Send Screenshot
+              </span>
+            </div>
           </div>
         </div>
       )}
