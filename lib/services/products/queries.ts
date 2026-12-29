@@ -149,6 +149,73 @@ export const getProductBySlug = cache(async (slug: string) => {
   }
 });
 
+const SLUG_FILLER_TOKENS = new Set([
+  'set', 'for', 'with', 'and', 'the', 'of', 'in', 'to', 'a', 'an',
+  'premium', 'quality', 'winter', 'summer', 'wear', 'outfit', 'kids', 'children',
+]);
+
+/**
+ * Fallback resolver called ONLY on a 404 product-slug miss (zero queries on normal hits).
+ * Matches renamed slugs (e.g. old wishlist/shared links) to the active product slug so
+ * shoppers get a clean 308 permanent redirect instead of a dead 404 page.
+ */
+export async function resolveOldProductSlug(missingSlug: string): Promise<string | null> {
+  try {
+    const clean = missingSlug.toLowerCase().trim();
+    if (!clean) return null;
+    const rawTokens = clean.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+    const coreTokens = new Set(rawTokens.filter((t) => !SLUG_FILLER_TOKENS.has(t)));
+    if (coreTokens.size < 2) return null;
+
+    const wantBoys = rawTokens.includes('boys');
+    const wantGirls = rawTokens.includes('girls');
+
+    const { data, error } = await supabaseAdmin
+      .from('products')
+      .select('slug')
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .limit(500);
+
+    if (error || !data || data.length === 0) return null;
+
+    let bestSlug: string | null = null;
+    let bestScore = 0;
+
+    for (const row of data) {
+      const candidate = String(row.slug || '').toLowerCase();
+      if (!candidate) continue;
+      if (candidate.startsWith(clean) || clean.startsWith(candidate)) {
+        return row.slug;
+      }
+      const candRaw = candidate.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+      if (wantBoys && !wantGirls && candRaw.includes('girls') && !candRaw.includes('boys')) continue;
+      if (wantGirls && !wantBoys && candRaw.includes('boys') && !candRaw.includes('girls')) continue;
+
+      const candCore = new Set(candRaw.filter((t) => !SLUG_FILLER_TOKENS.has(t)));
+      if (candCore.size === 0) continue;
+
+      let shared = 0;
+      for (const tok of candCore) {
+        if (coreTokens.has(tok)) shared++;
+      }
+      const minLen = Math.min(coreTokens.size, candCore.size);
+      const coverage = shared / Math.max(1, minLen);
+      if (shared >= 3 && coverage >= 0.6) {
+        const score = coverage * 100 + shared;
+        if (score > bestScore) {
+          bestScore = score;
+          bestSlug = row.slug;
+        }
+      }
+    }
+
+    return bestSlug;
+  } catch {
+    return null;
+  }
+}
+
 export const getProductById = async (id: string): Promise<Product | null> => {
   try {
     const { data, error } = await supabaseAdmin

@@ -1,9 +1,9 @@
 import React, { cache } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import ProductDetail from '@/components/store/ProductDetail';
 import ProductReviews from '@/components/store/ProductReviews';
 import ProductCard from '@/components/store/ProductCard';
-import { getProducts, getProductBySlug, getRelatedProducts } from '@/lib/services/products';
+import { getProducts, getProductBySlug, getRelatedProducts, resolveOldProductSlug } from '@/lib/services/products';
 import { getSettings } from '@/lib/services/settings';
 import { getProductReviews, getAverageRating } from '@/lib/services/reviews';
 import { getSocialProofCountForProduct } from '@/lib/services/social-proof';
@@ -155,6 +155,10 @@ export default async function ProductPage({ params }: PageProps) {
   ]);
 
   if (!product) {
+    const redirectedSlug = await resolveOldProductSlug(decodedSlug);
+    if (redirectedSlug && redirectedSlug !== decodedSlug) {
+      permanentRedirect(`/product/${redirectedSlug}`);
+    }
     notFound();
   }
 
