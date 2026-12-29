@@ -363,15 +363,22 @@ export async function POST(req: NextRequest) {
     const lower = userText.toLowerCase();
     const wantsHuman =
       /\b(insaan|human|agent|whatsapp|call|support|baat\s*karni|real\s*person)\b/i.test(lower);
-    const wantsSizeChart =
-      cfg.data_sources.size_charts &&
-      (/\b(size\s*chart|size\s*guide|measurement|nap|naap)\b/i.test(lower) ||
-        availableSizeGuideNames.some((g) => lower.includes(g.toLowerCase())));
     const lastAssistantText = (body.history || [])
       .slice(-2)
       .filter((m) => m.role === 'assistant')
       .map((m) => m.content)
       .join(' ');
+    const inSizeChartFlow =
+      /\b(kis\s*item\s*ka\s*size\s*chart|size\s*chart\s*dekhna\s*chahte|which\s*size\s*(?:chart|guide)|available\s*size\s*guides)\b/i.test(
+        lastAssistantText
+      );
+    const wantsSizeChart =
+      cfg.data_sources.size_charts &&
+      (inSizeChartFlow ||
+        /\b(size\s*chart|size\s*guide|measurement|measurements|nap|naap|what\s*size|which\s*size|size\s*(?:kya|kia|konsa|kaunsa|hona|aana|ayega|aayega|fit|fits|recommend|suggest|chahiye|chahye)|(?:pant|trouser|shirt|hoodie|jeans|frock|tracksuit)\s*(?:ka|ki)?\s*size|length\s*(?:kya|kia|kitni))\b/i.test(
+          lower
+        ) ||
+        availableSizeGuideNames.some((g) => normUser.includes(g.toLowerCase())));
     const inOrderTrackFlow =
       /\b(track|order|orders|parcel|shipment|status|dispatch|order\s*number)\b/i.test(lower) ||
       /\b(order\s*number|order\s*id|track\s*karne|phone\s*number\s*share|phone\s*number\s*bhej)\b/i.test(
@@ -425,17 +432,22 @@ export async function POST(req: NextRequest) {
       if (targetProdId) {
         sizeChart = await fetchSizeChartForProduct(targetProdId);
       }
-      // 2. Otherwise match ONLY by specific category/guide keyword (never random unrelated guide!)
+      // 2. Otherwise match ONLY by specific category/guide keyword (normalized with fuzzy synonyms like "racksuts" -> "tracksuit"!)
       if (!sizeChart) {
-        const specificGuideHint =
+        const rawGuideHint =
           (userText.replace(/size\s*(chart|guide)/gi, '').trim()) ||
           memory.itemType ||
           currentPdpProduct?.category_name ||
           currentPdpProduct?.name ||
           memory.lastProduct ||
           '';
+        const specificGuideHint = rawGuideHint ? applySynonyms(rawGuideHint, customSynonyms) : '';
         if (specificGuideHint) {
           sizeChart = await fetchAssistantSizeChart(specificGuideHint);
+        }
+        // 3. If customer asked for an age's size advice (e.g. "9 sal ka bacha pant/shirt size") and no specific guide matched, pick first available guide
+        if (!sizeChart && (detectedAge !== null || memory.size) && !body.sizeChartProductId && availableSizeGuideNames.length > 0) {
+          sizeChart = await fetchAssistantSizeChart(availableSizeGuideNames[0]);
         }
       }
       if (!sizeChart && availableSizeGuideNames.length > 0) {
@@ -576,15 +588,25 @@ export async function POST(req: NextRequest) {
       !/\b(sale|discount|best|new|all|dikhao|show)\b/i.test(lower) &&
       normUser.replace(/\b(boys|girls|men|women|beta|beti)\b/gi, '').replace(/[^a-z0-9]/g, '').length <= 2;
 
-    // Step 2 — Age/Size selected right after Gender (no itemType/color/season/budget yet)
+    // Step 2 — Age/Size + Gender given with NO category/color/season/budget yet (including natural phrases like "bacha h 12 sal k show kro")
+    const strippedStep2 = normUser
+      .replace(
+        /\b(boys|girls|men|women|beta|beti|bacha|bachi|bache|kids?|baby|hai|he|h|ka|ki|ke|k|liye|show|dikhao|dikha|dikhaiye|dikhaein|karo|kro|krdo|kardo|plz|please|mein|me|mn|for|a|an|the|old|years?|yrs?|saal|sal|months?|mos?|\d{1,2}\s*[-–]?\s*\d{0,2}\s*[ym]?)\b/gi,
+        ' '
+      )
+      .replace(/[^a-z0-9]/g, '');
     const isAudienceAndSizeOnly =
       Boolean(memory.audience) &&
       Boolean(memory.size) &&
       !memory.itemType &&
       !memory.color &&
+      !wantsMore &&
+      !parsedQuery.saleOnly &&
+      !parsedQuery.requestedSeason &&
+      parsedQuery.maxBudget === null &&
+      parsedQuery.minBudget === null &&
       (detectedSizes.length > 0 || detectedAge !== null) &&
-      !/\b(sale|discount|best|new|all|dikhao|show|summer|winter|under|below)\b/i.test(lower) &&
-      normUser.replace(/\b(boys|girls|men|women|beta|beti|\d{1,2}\s*[-–]?\s*\d{0,2}\s*(?:y|m|years?|saal|sal)?)\b/gi, '').replace(/[^a-z0-9]/g, '').length <= 2;
+      strippedStep2.length <= 2;
 
     const userSentGreeting =
       /\b(salam|salaam|assalam|aoa|slm|hi|hii|hey|hello)\b/i.test(userText);
@@ -592,17 +614,25 @@ export async function POST(req: NextRequest) {
     const isGreetingOrSmallTalk =
       !body.focusCurrentProduct &&
       !body.afterAddProductId &&
-      /^(hi|hii|hey|hello|aoa|assalam[\s-]*o?[\s-]*alaikum|salam|salaam|slm|thanks|thank\s*you|shukriya|thx|ok|okay|theek|thik|g|ji)[\s!.,?]*$/i.test(
+      (/^(hi|hii|hey|hello|aoa|assalam[\s-]*o?[\s-]*alaikum|salam|salaam|slm|thanks|thank\s*you|shukriya|thx|ok|okay|theek|thik|g|ji)[\s!.,?]*$/i.test(
         userText
-      );
+      ) ||
+        /^(?:hi|hii|hey|hello|aoa|salam|salaam|assalam[\s-]*o?[\s-]*alaikum)[\s,!.]*(?:mein|main|i\s*am|im|my\s*name\s*is|mera\s*naam)\s+[a-z]{2,20}(?:\s+(?:hun|hoon|hu|hai))?[\s!.,?]*$/i.test(
+          userText
+        ));
 
-    // Fast deterministic off-topic guard (0ms LLM cost & instant reply!)
+    // Fast deterministic off-topic & internal DB/privacy guard (0ms LLM cost & instant reply!)
+    const isDbSecurityProbe =
+      /\b(database|supabase|sql|schema|table\s*names?|kitne\s*orders?\s*(?:hain|hue|total)|total\s*orders?|total\s*revenue|total\s*customers?|all\s*customers?|admin\s*password|api\s*key|secret\s*key)\b/i.test(
+        lower
+      );
     const isOffTopic =
       !body.focusCurrentProduct &&
       !body.afterAddProductId &&
-      /\b(weather|mausam|barish|temperature|python|javascript|code|coding|program|fibonacci|politics|imran\s*khan|nawaz|cricket|match\s*score|joke|lateefa|recipe|biryani|math|homework|essay|chatgpt|openai)\b/i.test(
-        lower
-      );
+      (isDbSecurityProbe ||
+        /\b(weather|mausam|barish|temperature|python|javascript|code|coding|program|fibonacci|politics|imran\s*khan|nawaz|cricket|match\s*score|joke|lateefa|recipe|biryani|math|homework|essay|chatgpt|openai)\b/i.test(
+          lower
+        ));
 
     const storeLabel = settings.store_name || 'hamare store';
     const verifiedStarterChips = Array.from(
@@ -661,6 +691,99 @@ export async function POST(req: NextRequest) {
       }
       return sid;
     };
+
+    // Instant, Deep Size-Chart Advisor (reads exact measurements for requested age/size, ZERO unrelated product dump!)
+    if (wantsSizeChart && sizeChart && !body.focusCurrentProduct) {
+      const targetAgeNum =
+        detectedAge ??
+        (memory.size ? parseInt(memory.size.replace(/\D/g, ''), 10) || null : null);
+      let matchedRow: Record<string, string> | null = null;
+      if (targetAgeNum !== null && sizeChart.rows.length > 0) {
+        matchedRow =
+          sizeChart.rows.find((r) => {
+            const firstVal = String(Object.values(r)[0] || '').toLowerCase();
+            const rangeM = firstVal.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})/);
+            if (rangeM) {
+              const lo = parseInt(rangeM[1], 10);
+              const hi = parseInt(rangeM[2], 10);
+              return targetAgeNum >= lo && targetAgeNum <= hi;
+            }
+            return firstVal.includes(String(targetAgeNum));
+          }) || null;
+      }
+
+      const unitLabel = sizeChart.unit || 'inches';
+      let sizeAdviceReply: string;
+      if (matchedRow) {
+        const entries = Object.entries(matchedRow).filter(([, v]) => String(v || '').trim() !== '');
+        const sizeName = entries[0]?.[1] || memory.size || `${targetAgeNum}y`;
+        const measurements = entries
+          .slice(1)
+          .map(([k, v]) => `${k}: ${v} ${unitLabel}`)
+          .join(' · ');
+        sizeAdviceReply = t(
+          `Based on our ${sizeChart.name}, for ${targetAgeNum} years the recommended size is ${sizeName} (${measurements}). If the child is on the healthier side, consider 1 size up. Full chart below:`,
+          `Hamare ${sizeChart.name} ke mutabiq ${targetAgeNum} saal ke liye best size ${sizeName} hai (${measurements}). Agar bacha thoda healthy ho to 1 size bara prefer karein — poora chart neeche hai:`,
+          `ہمارے ${sizeChart.name} کے مطابق ${targetAgeNum} سال کے لیے بہترین سائز ${sizeName} ہے (${measurements})۔ اگر بچہ تھوڑا ہیلتھی ہو تو 1 سائز بڑا منتخب کریں — مکمل چارٹ نیچے ہے:`
+        );
+      } else {
+        sizeAdviceReply = t(
+          `Here is our ${sizeChart.name} (${unitLabel}). Tell me the age or measurements and I'll recommend the exact best-fitting size!`,
+          `Ye hamara ${sizeChart.name} (${unitLabel}) hai. Apni age ya measurements batayein to main exact best size recommend kar doon!`,
+          `یہ ہمارا ${sizeChart.name} (${unitLabel}) ہے۔ عمر یا ناپ بتائیں تاکہ میں بالکل درست سائز تجویز کر سکوں!`
+        );
+      }
+
+      const sizeForChip = matchedRow ? String(Object.values(matchedRow)[0] || '').replace(/\s*years?/i, 'y').trim() : memory.size;
+      const followCats = await getActiveOptionsForFilter({
+        audience: memory.audience,
+        size: sizeForChip || undefined,
+      });
+      const chartChips = Array.from(
+        new Set([
+          ...followCats.categories.slice(0, 3).map((c) => (sizeForChip ? `${sizeForChip} ${c}` : c)),
+          ...availableSizeGuideNames.filter((g) => g.toLowerCase() !== sizeChart!.name.toLowerCase()).slice(0, 2),
+        ])
+      ).slice(0, 5);
+
+      const sid = await persistFastTurn(sizeAdviceReply, 'instant-size-chart-advisor');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: sizeAdviceReply,
+        products: [],
+        sizeChart,
+        trackedOrder: null,
+        memory,
+        quickReplies: chartChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'instant-size-chart-advisor',
+      });
+    }
+
+    // When a product has no linked size chart or user asked generically "size chart do" -> show ALL available size guides (ZERO random product dump!)
+    if (wantsSizeChart && sizeChartNeedsClarification && !body.focusCurrentProduct) {
+      const clarifyReply = t(
+        `Which size chart would you like to view? Tap any of our official size guides below:`,
+        `Aap kis item ka size chart dekhna chahte hain? Neeche hamare tamam official size guides mein se choose karein:`,
+        `آپ کس آئٹم کا سائز چارٹ دیکھنا چاہتے ہیں؟ نیچے دیے گئے آفیشل سائز گائیڈز میں سے منتخب کریں:`
+      );
+      const sid = await persistFastTurn(clarifyReply, 'size-chart-picker');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: clarifyReply,
+        products: [],
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: availableSizeGuideNames.slice(0, 8),
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'size-chart-picker',
+      });
+    }
 
     // Real clickable Social Media Links strictly from store_settings (zero guessed handles!)
     const rawSettings = settings as unknown as Record<string, unknown>;
@@ -916,6 +1039,8 @@ export async function POST(req: NextRequest) {
       const rec = await searchSameCategoryRecommendation({
         productId: body.afterAddProductId,
         preferredSize: body.afterAddSize || memory.size || null,
+        excludeProductIds: body.shownProductIds || [],
+        preferredAudience: memory.audience || null,
       });
       if (rec) {
         products = [rec];
@@ -925,7 +1050,7 @@ export async function POST(req: NextRequest) {
       const mode = wantsNewArrivals ? 'new_arrivals' : wantsSaleCatalog ? 'sale' : 'best_sellers';
       products = await getFeaturedOrBestSellerProducts({
         mode,
-        limit: 3,
+        limit: 18,
         excludeProductIds: wantsMore ? body.shownProductIds || [] : [],
       });
       totalMatched = products.length;
@@ -934,6 +1059,7 @@ export async function POST(req: NextRequest) {
       cfg.data_sources.products &&
       !wantsHuman &&
       !wantsOrderTrack &&
+      !wantsSizeChart &&
       !sizeChartNeedsClarification &&
       !isBroadAudienceOnly
     ) {
@@ -1053,23 +1179,24 @@ export async function POST(req: NextRequest) {
       // Stage 2 (Same-Category & Title/SKU Honest Fallback — NEVER fall back to random Hoodies for a Jeans/MIU query!)
       const isStrictSeasonRequest = /\b(summer|winter)\b/i.test(normUser);
 
-      // Step 0 (Title / Design / SKU Priority): If customer typed a specific design/title/SKU word (e.g. "MIU", "Barbie", "Doomsday")
-      // that failed only because of stale memory.color / memory.itemType / memory.size, search that exact title directly!
+      // Step 0 (Title / Design / SKU Priority): Keep memory.audience & memory.size intact so Girls never gets Boys items!
       const cleanUserWords = userText.replace(/[^a-z0-9\s-]/gi, ' ').trim();
+      const userHasGenderWord = /\b(boys?|girls?|men|women|beta|beti|bacha|bachi)\b/i.test(cleanUserWords);
+      const scopedUserWords = [userHasGenderWord ? '' : memory.audience, cleanUserWords].filter(Boolean).join(' ').trim();
       if (res.products.length === 0 && !isStrictSeasonRequest && cleanUserWords.length >= 2 && !wantsMore) {
-        const titleWithSize = [cleanUserWords, memory.size].filter(Boolean).join(' ').trim();
+        const titleWithSize = [scopedUserWords, memory.size].filter(Boolean).join(' ').trim();
         let rTitle = await searchAssistantProducts({
           rawQuery: titleWithSize,
           customSynonyms,
-          limit: 3,
+          limit: 18,
           excludeProductIds: excludeIds,
           saleOnly,
         });
-        if (rTitle.products.length === 0 && titleWithSize !== cleanUserWords) {
+        if (rTitle.products.length === 0 && titleWithSize !== scopedUserWords) {
           rTitle = await searchAssistantProducts({
-            rawQuery: cleanUserWords,
+            rawQuery: scopedUserWords,
             customSynonyms,
-            limit: 3,
+            limit: 18,
             excludeProductIds: excludeIds,
             saleOnly,
           });
@@ -1087,7 +1214,7 @@ export async function POST(req: NextRequest) {
           const r2 = await searchAssistantProducts({
             rawQuery: withoutColor,
             customSynonyms,
-            limit: 3,
+            limit: 18,
             excludeProductIds: excludeIds,
             saleOnly,
           });
@@ -1105,7 +1232,7 @@ export async function POST(req: NextRequest) {
           const r3 = await searchAssistantProducts({
             rawQuery: sameItemAnySize,
             customSynonyms,
-            limit: 3,
+            limit: 18,
             excludeProductIds: excludeIds,
             saleOnly,
           });
@@ -1139,7 +1266,7 @@ export async function POST(req: NextRequest) {
           let rSib = await searchAssistantProducts({
             rawQuery: siblingWithSize,
             customSynonyms,
-            limit: 3,
+            limit: 18,
             excludeProductIds: excludeIds,
             saleOnly,
           });
@@ -1148,7 +1275,7 @@ export async function POST(req: NextRequest) {
             rSib = await searchAssistantProducts({
               rawQuery: siblingAnySize,
               customSynonyms,
-              limit: 3,
+              limit: 18,
               excludeProductIds: excludeIds,
               saleOnly,
             });
@@ -1184,6 +1311,73 @@ export async function POST(req: NextRequest) {
       /\b(detail|details|stuff|fabric|material|kapra|kapda|quality|gsm|wash|care|feature|features|description|kaisa\s*hai|kesa\s*hai|kaisi\s*hai|spec|specs)\b/i.test(
         lower
       );
+
+    // ULTRA-FAST SUB-SECOND CATALOG FAST-PATH (<200ms, ZERO LLM wait, 100% DB-grounded!):
+    // When exact in-stock products matched a direct browse/filter query (e.g. "10 y all show kro red mei girkls k",
+    // "girls red aur black 9 aur 10 saal", "only pants", "sale"), reply instantaneously without waiting 4-6s for LLM!
+    const isDirectCatalogBrowse =
+      products.length > 0 &&
+      !wantsPolicyOrFaq &&
+      !wantsProductDetails &&
+      !body.afterAddProductId &&
+      !body.focusCurrentProduct &&
+      !sizeChart &&
+      !relaxationNote &&
+      !parsedQuery.wantsRestockInfo &&
+      !/\?/.test(userText) &&
+      !/\b(compare|farq|better|behtar|suggest\s*me|konsa\s*best|konsa\s*lu|review|reviews)\b/i.test(lower);
+
+    if (isDirectCatalogBrowse) {
+      const currencySym = settings.currency_symbol || 'Rs.';
+      const top2 = products
+        .slice(0, 2)
+        .map((p) => `${p.name.split('–')[0].trim().slice(0, 48)} (${currencySym} ${p.price.toLocaleString()})`)
+        .join(replyLang === 'en' ? ' and ' : ' aur ');
+      const filterDesc = [memory.audience, memory.color, memory.itemType, memory.size]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      const fastReply = t(
+        `Here are ${totalMatched} in-stock match${totalMatched === 1 ? '' : 'es'}${filterDesc ? ` for ${filterDesc}` : ''}, including ${top2}. Pick your size & color below to Add to Cart!`,
+        `${filterDesc ? `${filterDesc} mein ` : ''}${totalMatched} in-stock option${totalMatched === 1 ? '' : 's'} mil gaye hain — jaise ${top2}. Neeche apna size/color select karke Add to Cart karein!`,
+        `${filterDesc ? `${filterDesc} میں ` : ''}${totalMatched} ان اسٹاک آئٹمز دستیاب ہیں، جن میں ${top2} شامل ہیں۔ نیچے سائز اور رنگ منتخب کر کے کارٹ میں شامل کریں!`
+      );
+
+      const activeOpts = await getActiveOptionsForFilter({
+        audience: memory.audience,
+        size: memory.size,
+      });
+      const topicCats = activeOpts.categories.filter(
+        (c) => !lower.includes(c.toLowerCase()) && (!memory.itemType || !c.toLowerCase().includes(memory.itemType))
+      );
+      const topicColors = activeOpts.colors
+        .filter((c) => !lower.includes(c.toLowerCase()) && (!memory.color || c.toLowerCase() !== memory.color.toLowerCase()))
+        .map((c) => `${c} color`);
+      const fastChips = Array.from(new Set([...topicCats.slice(0, 3), ...topicColors.slice(0, 2)])).slice(0, 5);
+      const shopFilterQuery = [memory.audience, memory.itemType, memory.color, memory.size]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      const shopFilterUrl = shopFilterQuery ? `/shop?search=${encodeURIComponent(shopFilterQuery)}` : null;
+      const sid = await persistFastTurn(fastReply, 'instant-catalog-match');
+
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: fastReply,
+        products,
+        totalMatched,
+        remainingCount: Math.max(0, totalMatched - products.length),
+        shopFilterUrl,
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: fastChips,
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'instant-catalog-match',
+      });
+    }
 
     // Store-type & persona auto-detection (compact & token-efficient — policies/FAQs auto-synced from Store Settings!)
     const persona = settings.ai_persona_config;
@@ -1542,13 +1736,21 @@ export async function POST(req: NextRequest) {
         'Size chart'
       );
     } else if (products.length > 0) {
-      if (totalMatched > products.length) quickReplies.push('Aur dikhao');
-      if (cfg.data_sources.size_charts) quickReplies.push('Size chart');
-      if (catalogProfile.topColors.length > 0) {
-        const nextColor = catalogProfile.topColors.find((c) => !lower.includes(c.toLowerCase()));
-        if (nextColor) quickReplies.push(`${nextColor} color`);
+      // Topic-aware follow-up chips: real in-stock sibling categories & colors for the active audience/size (no redundant footer buttons!)
+      const activeOpts = await getActiveOptionsForFilter({
+        audience: memory.audience,
+        size: memory.size,
+      });
+      const topicCats = activeOpts.categories.filter(
+        (c) => !lower.includes(c.toLowerCase()) && (!memory.itemType || !c.toLowerCase().includes(memory.itemType))
+      );
+      const topicColors = activeOpts.colors
+        .filter((c) => !lower.includes(c.toLowerCase()) && (!memory.color || c.toLowerCase() !== memory.color.toLowerCase()))
+        .map((c) => `${c} color`);
+      quickReplies.push(...topicCats.slice(0, 3), ...topicColors.slice(0, 2));
+      if (quickReplies.length === 0 && catalogProfile.saleCount > 0) {
+        quickReplies.push('Sale Items');
       }
-      quickReplies.push('Insaan se baat');
     } else if (wantsOrderTrack) {
       quickReplies.push(...catalogProfile.categories.slice(0, 2), 'Insaan se baat');
     } else {

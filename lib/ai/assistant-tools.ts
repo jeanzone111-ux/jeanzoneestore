@@ -124,6 +124,7 @@ const STOP_WORDS = new Set([
   'kitna', 'items', 'item', 'kapray', 'kapre', 'clothes', 'batao', 'bataen', 'mujhe',
   'aur', 'more', 'other', 'options', 'best', 'sellers', 'new', 'arrivals', 'sale',
   'under', 'below', 'max', 'upto', 'budget', 'tak', 'kam', 'range', 'rs', 'pkr', 'se', 'to', 'less', 'than',
+  'mei', 'mein', 'mn', 'kro', 'karo', 'krdo', 'kardo', 'only', 'sirf', 'just', 'bhi', 'koii', 'koi', 'kuch', 'wala', 'wali', 'wale',
 ]);
 
 const FUZZY_CATALOG_VOCAB = [
@@ -192,12 +193,14 @@ export function applySynonyms(
 
 export interface ParsedSizeIntent {
   age: number | null;
+  ages: number[];
   monthsRange: { min: number; max: number } | null;
   sizeTokens: string[];
 }
 
 export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeIntent {
   let age: number | null = null;
+  const agesSet = new Set<number>();
   let monthsRange: { min: number; max: number } | null = null;
 
   // 1. MONTHS FIRST (strictly isolated from years & inches: "12-18m", "6-12m", "18 m", "18 months")
@@ -216,19 +219,37 @@ export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeInten
 
   // Strip month expressions before parsing years/inches so "18 m" NEVER becomes "18 in" or "12-18m" NEVER becomes "12y"!
   const withoutMonths = normalizedQuery
-    .replace(/\b\d{1,2}\s*[-–to]+\s*\d{1,2}\s*(?:months?|mos?|m)\b/gi, ' ')
+    .replace(/\b\d{1,2}\s*[-–to]+\s*(\d{1,2})\s*(?:months?|mos?|m)\b/gi, ' ')
     .replace(/\b\d{1,2}\s*(?:months?|mos?|m)\b/gi, ' ');
 
-  // 2. YEARS ("4 y", "4-5y", "9 saal", bare "8")
+  // 2. YEARS — supports single ("4 y", "10 saal") AND multi-age ("10 aur 9 saal", "6 and 8 years")
   if (!monthsRange) {
-    const ageMatch =
-      withoutMonths.match(/\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?y\b/i) ||
-      withoutMonths.match(/\b(\d{1,2})\s*(?:ka|ki|ke|size|saal|sal)\b/i) ||
-      withoutMonths.match(/^\s*(\d{1,2})\s*$/);
-    if (ageMatch) {
-      const n = parseInt(ageMatch[1], 10);
-      if (n >= 0 && n <= 18) age = n;
+    const multiAgeRx = /\b(\d{1,2})\s*(?:aur|and|&|,|ya)\s*(\d{1,2})\s*(?:y|years?|saal|sal|ka|ki|ke)?\b/gi;
+    let mMulti: RegExpExecArray | null;
+    while ((mMulti = multiAgeRx.exec(withoutMonths)) !== null) {
+      const a1 = parseInt(mMulti[1], 10);
+      const a2 = parseInt(mMulti[2], 10);
+      if (a1 >= 0 && a1 <= 18) agesSet.add(a1);
+      if (a2 >= 0 && a2 <= 18) agesSet.add(a2);
     }
+
+    const singleAgeRx = /\b(\d{1,2})\s*(?:-\s*\d{1,2}\s*)?(?:y|ka|ki|ke|size|saal|sal)\b/gi;
+    let mSingle: RegExpExecArray | null;
+    while ((mSingle = singleAgeRx.exec(withoutMonths)) !== null) {
+      const n = parseInt(mSingle[1], 10);
+      if (n >= 0 && n <= 18) agesSet.add(n);
+    }
+
+    if (agesSet.size === 0) {
+      const bareMatch = withoutMonths.match(/^\s*(\d{1,2})\s*$/);
+      if (bareMatch) {
+        const n = parseInt(bareMatch[1], 10);
+        if (n >= 0 && n <= 18) agesSet.add(n);
+      }
+    }
+
+    const agesArr = Array.from(agesSet);
+    if (agesArr.length > 0) age = agesArr[0];
   }
 
   // 3. EXPLICIT SIZE TOKENS (year ranges "4-5y", inch/waist "20 in" / "28", alpha "xs".."3xl")
@@ -246,11 +267,11 @@ export function extractAgeOrSizeTokens(normalizedQuery: string): ParsedSizeInten
   if (rawMatches) {
     for (const m of rawMatches) {
       const tok = m.toLowerCase().trim();
-      if (age !== null && tok === String(age)) continue;
+      if (agesSet.has(Number(tok))) continue;
       sizeTokens.push(tok);
     }
   }
-  return { age, monthsRange, sizeTokens };
+  return { age, ages: Array.from(agesSet), monthsRange, sizeTokens };
 }
 
 /** Map child age (years) to kids trouser/jeans inch size (20 in – 34 in) when a product uses inch sizing. */
@@ -260,8 +281,9 @@ function ageYearsToKidsInch(ageYears: number): number {
   if (ageYears <= 6) return 24;
   if (ageYears <= 8) return 26;
   if (ageYears <= 10) return 28;
-  if (ageYears <= 12) return 30;
-  return 32;
+  if (ageYears <= 11) return 30;
+  if (ageYears <= 12) return 34;
+  return 36;
 }
 
 /** Returns match quality score: 0 = no match, 1 = fallback/range-upper match, 2 = exact/preferred match (e.g. 4y -> 4-5y). */
@@ -905,7 +927,8 @@ export async function searchAssistantProducts(params: {
   maxBudget?: number | null;
 }): Promise<{ products: AssistantProductDTO[]; totalMatched: number }> {
   const normalized = applySynonyms(params.rawQuery, params.customSynonyms);
-  const { age, monthsRange, sizeTokens } = extractAgeOrSizeTokens(normalized);
+  const { age, ages, monthsRange, sizeTokens } = extractAgeOrSizeTokens(normalized);
+  const strictOnlyMode = /\b(only|sirf)\b/i.test(params.rawQuery);
 
   const gender: 'boys' | 'girls' | 'men' | 'women' | null = /\bboys\b/.test(normalized)
     ? 'boys'
@@ -1010,15 +1033,26 @@ export async function searchAssistantProducts(params: {
         if (/\bwomen|ladies|unisex\b/.test(haystack)) score += 14;
       }
 
-      // Size / age match against real IN-STOCK variants (months, years, and inches strictly separated!)
+      // Size / age match against real IN-STOCK variants (supports single AND multi-age like "9 aur 10 saal"!)
       const inStockVariants = dto.variants.filter((v) => v.stock > 0);
       const wantsPack = /\b(pack|bundle|combo)\b/i.test(cleanRawPhrase);
-      if (age !== null || monthsRange !== null || sizeTokens.length > 0) {
+      const agesToCheck = ages.length > 0 ? ages : age !== null ? [age] : [];
+      const bestMultiSizeScore = (sizeLabel?: string | null) => {
+        if (agesToCheck.length > 0) {
+          return agesToCheck.reduce(
+            (best, a) => Math.max(best, variantSizeMatchScore(sizeLabel, a, sizeTokens, monthsRange)),
+            0
+          );
+        }
+        return variantSizeMatchScore(sizeLabel, null, sizeTokens, monthsRange);
+      };
+
+      if (agesToCheck.length > 0 || monthsRange !== null || sizeTokens.length > 0) {
         const bestSizeScore = inStockVariants.reduce(
-          (best, v) => Math.max(best, variantSizeMatchScore(v.size, age, sizeTokens, monthsRange)),
+          (best, v) => Math.max(best, bestMultiSizeScore(v.size)),
           0
         );
-        const titleScore = variantSizeMatchScore(dto.name, age, sizeTokens, monthsRange);
+        const titleScore = bestMultiSizeScore(dto.name);
         if (bestSizeScore > 0) {
           score += bestSizeScore === 2 ? 26 : 18;
         } else if (titleScore > 0 && dto.variants.length === 0) {
@@ -1053,7 +1087,15 @@ export async function searchAssistantProducts(params: {
         .split(/\s+/)
         .filter((w) => w.length >= 3);
 
-      let keywordHits = 0;
+      const KNOWN_COLORS = new Set([
+        'black', 'white', 'red', 'blue', 'navy', 'pink', 'green', 'olive', 'yellow',
+        'brown', 'grey', 'gray', 'maroon', 'purple', 'orange', 'beige', 'cream', 'peach', 'sky', 'mustard', 'teal',
+      ]);
+      const queryColorTokens = nonGenderTokens.filter((t) => KNOWN_COLORS.has(t));
+      const queryOtherTokens = nonGenderTokens.filter((t) => !KNOWN_COLORS.has(t));
+
+      let colorHitCount = 0;
+      let otherHitCount = 0;
       for (const tok of nonGenderTokens) {
         // Expand "trouser" to match trousers / sweatpants / cargo pants / joggers / bottoms
         const matchTokens =
@@ -1080,9 +1122,30 @@ export async function searchAssistantProducts(params: {
           ? hitTags
           : matchTokens.some((mt) => haystack.includes(mt));
 
+        // Strict "only pants" / "only shirts" isolation: exclude full sets/tracksuits when user explicitly says "only"!
+        if (
+          strictOnlyMode &&
+          /^(trouser|trousers|pant|pants|jeans|denim|jogger|joggers|sweatpant|sweatpants|cargo|bottoms)$/.test(tok) &&
+          /\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)
+        ) {
+          return null;
+        }
+        if (
+          strictOnlyMode &&
+          /^(shirt|shirts|tshirt|t-shirt|sweatshirt|hoodie|top|tops)$/.test(tok) &&
+          /\b(tracksuit|co-?ord|set|trouser|pant|jogger)\b/.test(nameLower)
+        ) {
+          return null;
+        }
+
+        const matched = hitName || hitColor || hitCat || hitHay;
+        if (matched) {
+          if (KNOWN_COLORS.has(tok)) colorHitCount++;
+          else otherHitCount++;
+        }
+
         if (hitName) {
           score += hitNameExact ? 14 : 11;
-          keywordHits++;
           // Strictly separate single bottoms (joggers/sweatpants/trousers) from full tracksuit sets!
           if (tok === 'trouser') {
             if (!/\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)) {
@@ -1093,27 +1156,28 @@ export async function searchAssistantProducts(params: {
           }
         } else if (hitColor) {
           score += 11;
-          keywordHits++;
         } else if (hitCat) {
           score += 10;
-          keywordHits++;
           if (tok === 'trouser' && /bottom/i.test(dto.category_name || '')) score += 18;
         } else if (hitHay) {
           score += 5;
-          keywordHits++;
         }
       }
 
-      // Require majority of non-gender keywords to match when 3+ keywords given (prevents random single-word false matches)
-      if (nonGenderTokens.length > 0 && keywordHits === 0) {
+      // Multi-color OR-matching: "red and black" requires AT LEAST ONE color match (not both on same item!),
+      // while non-color tokens (e.g. "pants", "hoodie") still enforce majority match!
+      if (queryColorTokens.length > 0 && colorHitCount === 0) {
         return null;
       }
-      if (nonGenderTokens.length >= 3 && keywordHits < Math.ceil(nonGenderTokens.length * 0.5)) {
+      if (queryOtherTokens.length > 0 && otherHitCount === 0) {
+        return null;
+      }
+      if (queryOtherTokens.length >= 3 && otherHitCount < Math.ceil(queryOtherTokens.length * 0.5)) {
         return null;
       }
 
       // Pick the exact matching IN-STOCK variant (preferring single non-pack colors & lower-bound age like 4y -> 4-5y!)
-      const hasSizeReq = age !== null || monthsRange !== null || sizeTokens.length > 0;
+      const hasSizeReq = agesToCheck.length > 0 || monthsRange !== null || sizeTokens.length > 0;
       const isPackColor = (c?: string | null) => Boolean(c && /\b(pack|bundle|combo|off|%)\b/i.test(c));
       const colorTokens = nonGenderTokens.filter((t) =>
         dto.variants.some((v) => v.color && v.color.toLowerCase().includes(t))
@@ -1124,7 +1188,7 @@ export async function searchAssistantProducts(params: {
       for (const v of inStockVariants) {
         let vs = 0;
         if (!wantsPack && isPackColor(v.color)) vs -= 20; // NEVER auto-select Pack of 3 unless requested!
-        const szScore = hasSizeReq ? variantSizeMatchScore(v.size, age, sizeTokens, monthsRange) : 0;
+        const szScore = hasSizeReq ? bestMultiSizeScore(v.size) : 0;
         if (szScore === 2) vs += 30;
         else if (szScore === 1) vs += 16;
         if (colorTokens.length > 0 && v.color) {
@@ -1199,6 +1263,8 @@ export async function getFeaturedOrBestSellerProducts(params?: {
 export async function searchSameCategoryRecommendation(params: {
   productId: string;
   preferredSize?: string | null;
+  excludeProductIds?: string[];
+  preferredAudience?: string | null;
 }): Promise<AssistantProductDTO | null> {
   const { data: source } = await supabaseAdmin
     .from('products')
@@ -1207,6 +1273,20 @@ export async function searchSameCategoryRecommendation(params: {
     .maybeSingle();
 
   if (!source?.category_id) return null;
+
+  const srcName = String(source.name || '').toLowerCase();
+  const srcGender: 'boys' | 'girls' | 'men' | 'women' | null =
+    /\bboy(s)?\b/.test(srcName)
+      ? 'boys'
+      : /\bgirl(s)?|frock\b/.test(srcName)
+      ? 'girls'
+      : /\bmen|gents\b/.test(srcName)
+      ? 'men'
+      : /\bwomen|ladies\b/.test(srcName)
+      ? 'women'
+      : (params.preferredAudience as 'boys' | 'girls' | 'men' | 'women' | null) || null;
+
+  const excludeSet = new Set([source.id, ...(params.excludeProductIds || [])]);
 
   const { data: siblings } = await supabaseAdmin
     .from('products')
@@ -1217,22 +1297,32 @@ export async function searchSameCategoryRecommendation(params: {
     .neq('id', source.id)
     .order('is_featured', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(20);
+    .limit(30);
 
   const candidates = ((siblings || []) as unknown as Array<Record<string, unknown>>)
     .map(mapProductRow)
-    .filter((p) => p.is_preorder || p.stock > 0);
+    .filter((p) => {
+      if (excludeSet.has(p.id)) return false;
+      if (!p.is_preorder && p.stock <= 0) return false;
+      const n = p.name.toLowerCase();
+      // Strict gender match: NEVER recommend Girls for a Boys item or Boys for a Girls item!
+      if (srcGender === 'boys' && /\bgirl(s)?|frock\b/.test(n) && !/\bunisex\b/.test(n)) return false;
+      if (srcGender === 'girls' && /\bboy(s)?\b/.test(n) && !/\bunisex\b/.test(n)) return false;
+      if (srcGender === 'men' && /\bwomen|ladies|girl(s)?\b/.test(n) && !/\bunisex\b/.test(n)) return false;
+      if (srcGender === 'women' && /\bmen|gents|boy(s)?\b/.test(n) && !/\bunisex\b/.test(n)) return false;
+      return true;
+    });
 
   if (candidates.length === 0) return null;
 
   if (params.preferredSize) {
     const szLower = params.preferredSize.toLowerCase().trim();
     const sameSizeMatch = candidates.find((p) =>
-      p.variants.some((v) => v.size && v.size.toLowerCase().trim() === szLower)
+      p.variants.some((v) => v.stock > 0 && v.size && v.size.toLowerCase().trim() === szLower)
     );
     if (sameSizeMatch) {
       const matchedVar = sameSizeMatch.variants.find(
-        (v) => v.size && v.size.toLowerCase().trim() === szLower
+        (v) => v.stock > 0 && v.size && v.size.toLowerCase().trim() === szLower
       );
       if (matchedVar) sameSizeMatch.recommended_variant_id = matchedVar.id;
       return sameSizeMatch;

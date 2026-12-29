@@ -14,13 +14,39 @@ export async function POST(req: NextRequest) {
       messageId?: string;
       sessionId?: string;
       feedback?: 'up' | 'down';
+      note?: string;
     };
 
-    if (body.type === 'feedback' && body.messageId && (body.feedback === 'up' || body.feedback === 'down')) {
-      await supabaseAdmin
-        .from('assistant_messages')
-        .update({ feedback: body.feedback })
-        .eq('id', body.messageId);
+    if (body.type === 'feedback' && (body.feedback === 'up' || body.feedback === 'down')) {
+      const cleanNote = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : null;
+      if (body.messageId) {
+        await supabaseAdmin
+          .from('assistant_messages')
+          .update({
+            feedback: body.feedback,
+            ...(body.feedback === 'down' && cleanNote ? { marked_wrong: true, wrong_note: cleanNote } : {}),
+          })
+          .eq('id', body.messageId);
+      } else if (body.sessionId) {
+        // Session-level quick rating (stored safely inside assistant_sessions.metadata, zero schema change)
+        const { data: sRow } = await supabaseAdmin
+          .from('assistant_sessions')
+          .select('metadata')
+          .eq('id', body.sessionId)
+          .maybeSingle();
+        const prevMeta = (sRow?.metadata && typeof sRow.metadata === 'object' ? sRow.metadata : {}) as Record<string, unknown>;
+        await supabaseAdmin
+          .from('assistant_sessions')
+          .update({
+            metadata: {
+              ...prevMeta,
+              sessionRating: body.feedback,
+              ...(cleanNote ? { sessionFeedbackNote: cleanNote } : {}),
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', body.sessionId);
+      }
       return NextResponse.json({ ok: true });
     }
 

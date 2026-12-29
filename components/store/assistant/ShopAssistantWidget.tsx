@@ -92,6 +92,8 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({});
   const [cartBump, setCartBump] = useState(false);
   const [imgFallbackIds, setImgFallbackIds] = useState<Record<string, boolean>>({});
+  const [dislikePromptMsgId, setDislikePromptMsgId] = useState<string | null>(null);
+  const [sessionRated, setSessionRated] = useState<'up' | 'down' | 'dismissed' | null>(null);
   const [showNudge, setShowNudge] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [mobileSheetHeight, setMobileSheetHeight] = useState<number | null>(null);
@@ -178,6 +180,19 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     }, 9000);
     return () => window.clearTimeout(timer);
   }, [cfg.proactive_nudge_enabled, open]);
+
+  // Lock background page scroll on mobile/tablet or fullscreen so swiping inside chat never scrolls the page underneath
+  useEffect(() => {
+    if (!open || (!isMobileViewport && !fullScreen)) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.documentElement.style.overscrollBehaviorY;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehaviorY = 'none';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overscrollBehaviorY = prevOverscroll;
+    };
+  }, [open, isMobileViewport, fullScreen]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -478,7 +493,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       }).catch(() => {});
     }
 
-    // Gently suggest 1 same-category / same-size matching item (non-pushy)
+    // Gently suggest 1 strictly same-gender, same-category, same-size, non-repeated item
     sendMessage(`Added ${prod.name} (${variantDto?.size || 'standard'}) to cart`, {
       afterAddProductId: prod.id,
       afterAddSize: variantDto?.size || undefined,
@@ -486,15 +501,41 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     });
   };
 
-  const handleFeedback = (msg: ChatMessage, val: 'up' | 'down') => {
+  const handleFeedback = (msg: ChatMessage, val: 'up' | 'down', note?: string) => {
     setMessages((prev) =>
       prev.map((m) => (m.id === msg.id ? { ...m, feedback: val } : m))
     );
-    if (msg.serverMessageId) {
+    if (val === 'down' && !note) {
+      setDislikePromptMsgId(msg.id);
+    } else {
+      setDislikePromptMsgId(null);
+      if (val === 'up' || note) {
+        toast.success(lang === 'urdu' ? 'فیڈبیک کا شکریہ!' : 'Thanks for your feedback!');
+      }
+    }
+    if (msg.serverMessageId || sessionId) {
       fetch('/api/assistant/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'feedback', messageId: msg.serverMessageId, feedback: val }),
+        body: JSON.stringify({
+          type: 'feedback',
+          messageId: msg.serverMessageId,
+          sessionId: sessionId || undefined,
+          feedback: val,
+          ...(note ? { note } : {}),
+        }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleSessionRate = (val: 'up' | 'down') => {
+    setSessionRated(val);
+    toast.success(lang === 'urdu' ? 'ریٹنگ کا شکریہ!' : 'Thanks for rating our assistant!');
+    if (sessionId) {
+      fetch('/api/assistant/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'feedback', sessionId, feedback: val }),
       }).catch(() => {});
     }
   };
@@ -587,7 +628,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       {/* Chat Overlay: Mobile Native Bottom Sheet (visualViewport keyboard-safe) / Desktop Popup or Fullscreen */}
       {open && (
         <div
-          className={`fixed inset-0 z-[120] flex ${
+          className={`fixed inset-0 z-[9990] flex overscroll-contain ${
             fullScreen
               ? 'items-center justify-center p-0 md:p-4 bg-black/50'
               : `items-end ${isLeft ? 'md:justify-start' : 'md:justify-end'} bg-black/35 md:bg-transparent md:pointer-events-none`
@@ -770,7 +811,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
 
             {/* Mini Cart Panel inside Chat */}
             {showMiniCart ? (
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50 dark:bg-[#0f0f1b]">
+              <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-3 bg-gray-50 dark:bg-[#0f0f1b]">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-gray-900 dark:text-white">
                     {lang === 'urdu' ? `آپ کا کارٹ (${totalCartItems})` : `Your Cart (${totalCartItems})`}
@@ -894,7 +935,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
               </div>
             ) : (
               /* Chat Messages Stream */
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-gray-50/70 dark:bg-[#0f0f1b]">
+              <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3.5 space-y-3 bg-gray-50/70 dark:bg-[#0f0f1b]">
                 {messages.map((msg) => (
                   <div
                     key={msg.id}
@@ -921,6 +962,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       return (
                       <div className="w-full space-y-2">
                         {visibleProducts.map((prod) => {
+                          const varSelKey = `${msg.id}:${prod.id}`;
                           const firstInStockVar = prod.variants.find((v) => v.stock > 0) || prod.variants[0];
                           const preferredRec =
                             prod.recommended_variant_id &&
@@ -928,7 +970,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               ? prod.recommended_variant_id
                               : null;
                           const activeVarId =
-                            selectedVariants[prod.id] ||
+                            selectedVariants[varSelKey] ||
                             preferredRec ||
                             firstInStockVar?.id ||
                             '';
@@ -1016,7 +1058,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                                 (v) => v.color === col && v.size === activeVar?.size && v.stock > 0
                                               ) || prod.variants.find((v) => v.color === col && v.stock > 0);
                                             if (match) {
-                                              setSelectedVariants((prev) => ({ ...prev, [prod.id]: match.id }));
+                                              setSelectedVariants((prev) => ({ ...prev, [varSelKey]: match.id, [prod.id]: match.id }));
                                             }
                                           }}
                                           style={
@@ -1050,7 +1092,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                           type="button"
                                           disabled={isOos}
                                           onClick={() =>
-                                            setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
+                                            setSelectedVariants((prev) => ({ ...prev, [varSelKey]: v.id, [prod.id]: v.id }))
                                           }
                                           style={
                                             isSel && !isOos
@@ -1093,7 +1135,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                           type="button"
                                           disabled={isOos}
                                           onClick={() =>
-                                            setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
+                                            setSelectedVariants((prev) => ({ ...prev, [varSelKey]: v.id, [prod.id]: v.id }))
                                           }
                                           style={
                                             isSel && !isOos
@@ -1179,29 +1221,35 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       );
                     })()}
 
-                    {/* Size Chart Table / Image */}
+                    {/* Size Chart Table / Image (Modern, Beginner-Friendly, Readable Typography) */}
                     {msg.sizeChart && (
-                      <div className="w-full bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-xl p-3 space-y-2 text-xs">
-                        <div className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5">
-                          <Ruler className="w-3.5 h-3.5" style={{ color: accent }} />
+                      <div className="w-full bg-white dark:bg-[#16162a] border border-gray-200/90 dark:border-gray-800 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+                        <div className="text-[13.5px] font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                          <Ruler className="w-4 h-4 shrink-0" style={{ color: accent }} />
                           <span>
-                            {msg.sizeChart.name} ({msg.sizeChart.unit})
+                            {msg.sizeChart.name}{' '}
+                            <span className="text-[11.5px] font-bold text-gray-500 dark:text-gray-400">
+                              ({msg.sizeChart.unit})
+                            </span>
                           </span>
                         </div>
                         {msg.sizeChart.image_url && (
                           <img
                             src={msg.sizeChart.image_url}
                             alt={msg.sizeChart.name}
-                            className="w-full rounded-lg border border-gray-100"
+                            className="w-full rounded-xl border border-gray-100"
                           />
                         )}
                         {msg.sizeChart.rows.length > 0 && (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-[10.5px] border-collapse">
+                          <div className="overflow-x-auto rounded-xl border border-gray-200/80 dark:border-gray-800">
+                            <table className="w-full text-[12.5px] sm:text-[13px] border-collapse">
                               <thead>
-                                <tr className="border-b border-gray-200 dark:border-gray-700">
+                                <tr className="bg-gray-50 dark:bg-white/5 border-b border-gray-200 dark:border-gray-700">
                                   {Object.keys(msg.sizeChart.rows[0]).map((col) => (
-                                    <th key={col} className="text-left py-1 pr-2 font-extrabold text-gray-600">
+                                    <th
+                                      key={col}
+                                      className="text-left py-2 px-2.5 font-extrabold text-gray-700 dark:text-gray-200 whitespace-nowrap"
+                                    >
                                       {col}
                                     </th>
                                   ))}
@@ -1209,9 +1257,19 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               </thead>
                               <tbody>
                                 {msg.sizeChart.rows.map((row, ri) => (
-                                  <tr key={ri} className="border-b border-gray-100 dark:border-gray-800">
+                                  <tr
+                                    key={ri}
+                                    className="border-b last:border-b-0 border-gray-100 dark:border-gray-800 odd:bg-white even:bg-gray-50/50 dark:odd:bg-transparent dark:even:bg-white/[0.02]"
+                                  >
                                     {Object.values(row).map((val, ci) => (
-                                      <td key={ci} className="py-1 pr-2 text-gray-700 dark:text-gray-300">
+                                      <td
+                                        key={ci}
+                                        className={`py-2 px-2.5 whitespace-nowrap ${
+                                          ci === 0
+                                            ? 'font-extrabold text-gray-900 dark:text-white'
+                                            : 'font-medium text-gray-700 dark:text-gray-300'
+                                        }`}
+                                      >
                                         {val}
                                       </td>
                                     ))}
@@ -1396,33 +1454,97 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                         )
                       )}
 
-                    {/* Thumbs Up / Down Feedback */}
-                    {msg.role === 'assistant' && msg.serverMessageId && (
-                      <div className="flex items-center gap-1.5 pl-1">
-                        <button
-                          type="button"
-                          onClick={() => handleFeedback(msg, 'up')}
-                          aria-label="Helpful"
-                          className={`p-1 rounded cursor-pointer ${
-                            msg.feedback === 'up' ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'
-                          }`}
-                        >
-                          <ThumbsUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleFeedback(msg, 'down')}
-                          aria-label="Not helpful"
-                          className={`p-1 rounded cursor-pointer ${
-                            msg.feedback === 'down' ? 'text-red-500' : 'text-gray-400 hover:text-gray-600'
-                          }`}
-                        >
-                          <ThumbsDown className="w-3 h-3" />
-                        </button>
+                    {/* Thumbs Up / Down Feedback + Optional Dislike Reason Picker */}
+                    {msg.role === 'assistant' && msg.id !== 'welcome' && (
+                      <div className="space-y-1.5 pl-1">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleFeedback(msg, 'up')}
+                            aria-label="Helpful"
+                            className={`p-1 rounded cursor-pointer transition-colors ${
+                              msg.feedback === 'up' ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'
+                            }`}
+                          >
+                            <ThumbsUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleFeedback(msg, 'down')}
+                            aria-label="Not helpful"
+                            className={`p-1 rounded cursor-pointer transition-colors ${
+                              msg.feedback === 'down' ? 'text-red-500' : 'text-gray-400 hover:text-gray-600'
+                            }`}
+                          >
+                            <ThumbsDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {dislikePromptMsgId === msg.id && (
+                          <div className="flex flex-wrap items-center gap-1.5 animate-in fade-in zoom-in-95 duration-200">
+                            <span className="text-[11px] font-bold text-gray-500">Issue?</span>
+                            {['Wrong size', 'Wrong item', 'Wrong chart', 'Slow'].map((reason) => (
+                              <button
+                                key={reason}
+                                type="button"
+                                onClick={() => handleFeedback(msg, 'down', reason)}
+                                className="px-2 py-0.5 rounded-full border border-red-200 bg-red-50/70 hover:bg-red-100 text-[11px] font-bold text-red-700 cursor-pointer"
+                              >
+                                {reason}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setDislikePromptMsgId(null)}
+                              aria-label="Dismiss feedback"
+                              className="p-0.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 ))}
+
+                {/* Gentle, 1-click removable session rating bar after 3+ assistant replies */}
+                {!loading &&
+                  !sessionRated &&
+                  messages.filter((m) => m.role === 'assistant' && m.id !== 'welcome').length >= 3 && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#16162a] border border-gray-200/80 dark:border-gray-800 shadow-2xs animate-in fade-in zoom-in-95 duration-200">
+                      <span className="text-[12px] font-bold text-gray-700 dark:text-gray-200">
+                        {lang === 'urdu' ? 'کیا یہ اسسٹنٹ مددگار رہا؟' : 'Was this assistant helpful?'}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleSessionRate('up')}
+                          aria-label="Rate helpful"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11.5px] font-bold cursor-pointer"
+                        >
+                          <ThumbsUp className="w-3 h-3" />
+                          <span>Yes</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSessionRate('down')}
+                          aria-label="Rate not helpful"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11.5px] font-bold cursor-pointer"
+                        >
+                          <ThumbsDown className="w-3 h-3" />
+                          <span>No</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSessionRated('dismissed')}
+                          aria-label="Dismiss rating prompt"
+                          className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                 {loading && (
                   <div className="flex items-center gap-2">

@@ -62,6 +62,17 @@ export async function GET(req: NextRequest) {
 
   const uniqueVisitors = new Set(sessions.map((s) => String(s.visitor_id || s.id))).size;
 
+  const recentDislikeFeedback = msgs
+    .filter((m) => m.feedback === 'down' || Boolean(m.marked_wrong))
+    .slice(0, 20)
+    .map((m) => ({
+      id: m.id,
+      content: typeof m.content === 'string' ? m.content.slice(0, 180) : '',
+      feedback: m.feedback,
+      note: (m as unknown as { wrong_note?: string | null }).wrong_note || null,
+      created_at: m.created_at,
+    }));
+
   const stats = {
     totalChats: sessions.length,
     uniqueVisitors,
@@ -75,7 +86,7 @@ export async function GET(req: NextRequest) {
     totalTokens: msgs.reduce((s, m) => s + Number(m.tokens_used || 0), 0),
   };
 
-  return NextResponse.json({ sessions, stats, trendingQueries });
+  return NextResponse.json({ sessions, stats, trendingQueries, recentDislikeFeedback });
 }
 
 export async function PATCH(req: NextRequest) {
