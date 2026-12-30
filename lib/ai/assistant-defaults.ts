@@ -39,6 +39,7 @@ export interface ResolvedAssistantConfig {
   spotlight_product_ids: string[];
   spotlight_category_ids: string[];
   session_ttl_minutes: number;
+  allow_web_search: boolean;
 }
 
 export const DEFAULT_QUICK_BUTTONS = [
@@ -60,7 +61,7 @@ export const DEFAULT_SYNONYMS: Array<{ input_text: string; output_text: string }
 
 /**
  * Resolves the active AssistantConfig with 100% dynamic store Appearance & brand fallbacks.
- * Nothing is hardcoded to a specific store — works identically across TotVogue, JeanZone, and clones.
+ * Nothing is hardcoded to a specific store — works identically across unlimited stores of any type.
  */
 export function resolveAssistantConfig(
   settings?: Partial<StoreSettings> | null,
@@ -155,5 +156,6 @@ export function resolveAssistantConfig(
       typeof raw.session_ttl_minutes === 'number' && Number.isFinite(raw.session_ttl_minutes)
         ? Math.max(0, Math.min(1440, raw.session_ttl_minutes))
         : 30,
+    allow_web_search: Boolean(raw.allow_web_search),
   };
 }

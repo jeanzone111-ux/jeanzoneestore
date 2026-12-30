@@ -1094,12 +1094,21 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                     } space-y-2`}
                   >
                     <div
-                      className={`max-w-[90%] px-4 py-2.5 text-[14px] sm:text-[14.5px] leading-relaxed shadow-2xs whitespace-pre-wrap ${
+                      dir={/[\u0600-\u06FF]/.test(msg.content) ? 'rtl' : 'auto'}
+                      className={`max-w-[90%] px-4 py-2.5 text-[15px] sm:text-[15.5px] leading-[1.55] shadow-2xs whitespace-pre-wrap break-words ${
+                        /[\u0600-\u06FF]/.test(msg.content) ? 'text-right' : 'text-left'
+                      } ${
                         msg.role === 'user'
                           ? 'text-white rounded-2xl rounded-tr-sm font-semibold'
                           : 'bg-white dark:bg-[#16162a] text-gray-800 dark:text-gray-100 border border-gray-200/80 dark:border-gray-800 rounded-2xl rounded-tl-sm font-medium'
                       }`}
-                      style={msg.role === 'user' ? { backgroundColor: accent } : undefined}
+                      style={
+                        msg.role === 'user'
+                          ? { backgroundColor: accent }
+                          : /[\u0600-\u06FF]/.test(msg.content)
+                          ? { fontFamily: '"Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Sans Arabic", system-ui, sans-serif' }
+                          : undefined
+                      }
                     >
                       {msg.content}
                     </div>
@@ -1815,7 +1824,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       sendMessage(input);
                     }
                   }}
-                  dir={lang === 'urdu' ? 'rtl' : 'ltr'}
+                  dir={lang === 'urdu' || /[\u0600-\u06FF]/.test(input) ? 'rtl' : 'auto'}
                   placeholder={
                     lang === 'urdu'
                       ? 'پروڈکٹس، سائز، رنگ یا آرڈر کے بارے میں پوچھیں...'
@@ -1823,7 +1832,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       ? 'Ask about products, colors, sizes, or orders...'
                       : 'Products, colors, sizes ya order ke baray mein poochein...'
                   }
-                  className="flex-1 h-9 bg-transparent text-[15.5px] md:text-[14px] font-medium text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none"
+                  className="flex-1 h-10 bg-transparent text-[16px] font-medium text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none"
                 />
                 <button
                   type="submit"

@@ -114,3 +114,28 @@
    - **Security attack suite:** prompt injection, cross-customer order access, cross-visitor session tampering, guest order enumeration/brute-force, cross-store access, SQL/RPC abuse, secret exfiltration.
    - **Local/staging `EXPLAIN ANALYZE` + 50,000-product benchmark & load test (mocked AI provider):** measure p95 latency, DB queries per message, index usage, and concurrency breaking point.
    - **CI gates:** `tsc --noEmit`, `npm run build`, `npm run lint`, `npm run check:setup`, `npm run ui:check`, `npm run db:verify` — all green.
+
+---
+
+## RULE AI-ASSIST10 — Server-Enforced Intent, Card & Size-Chart Relevance Laws
+1. **Product Cards Strictly Shopping-Only (`lib/ai/assistant-intent-guard.ts`):**
+   - `classifyAssistantIntent()` classifies every message into `shopping | size_chart | policy_info | order_tracking | account_cart | complaint | other`.
+   - Server code strictly enforces `products = []` whenever intent is `policy_info` (return, exchange, refund, delivery, timing, address), `order_tracking`, `complaint`, or `size_chart`-only — even if an LLM tool call attempted to return products.
+2. **Size-Chart Relevance Guard (`doesSizeChartMatchTopic`):**
+   - When a customer requests a size chart for a specific category/item (e.g. `"Jeans ka size chart"`), never return an unrelated chart (e.g. Tracksuit). If no matching chart exists, say so honestly, ask for measurements, and log `missing_size_chart_topic` for Admin Store Tasks.
+3. **Import Diff Preview & No Silent Append:**
+   - Default Brain JSON import mode is `replace`. Always preview `added`, `changed`, `removed`, `duplicates`, and `conflicts` (`BrainImportPreviewModal.tsx`) before saving. Never silently append old `custom_instructions` onto new ones.
+
+---
+
+## RULE AI-ASSIST11 — One-Click Self-Training ("Improve from Searches") & Audit Log
+1. **PII-Masked Search Telemetry:** Mask phone numbers, order numbers, and emails (`maskAssistantPII`) in `assistant_messages.masked_query` alongside `detected_intent`, `response_ms`, `zero_results`, and `missing_size_chart_topic`.
+2. **Grounded Proposals Only (`app/api/admin/ai-assistant/improve/route.ts`):**
+   - `"Improve from Searches"` scans failed/disliked/missing-chart searches against THIS store's own DB (`categories`, `store_settings`, `shipping_methods`) and writes pending rows to `assistant_improvement_proposals`.
+   - **Never auto-publish** customer messages without admin approval, and **never learn prices, stock, discounts, or policies from customer text**.
+   - Every approval auto-creates a rollback snapshot in `assistant_brain_versions` and logs an entry in `assistant_audit_logs`.
+
+---
+
+## RULE AI-ASSIST12 — Readable Chat Typography & RTL Urdu Support
+1. Message text MUST be `15px–16px` with `leading-[1.55]`, input strictly `16px` (prevents iOS zoom), and Urdu/Arabic script messages (`[\u0600-\u06FF]`) automatically switch to `dir="rtl"`, right alignment, and Urdu-safe font stack.

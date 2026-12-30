@@ -19,17 +19,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ messages: messages || [] });
   }
 
+  const daysParam = Number(req.nextUrl.searchParams.get('days')) || 30;
+  const days = Math.max(1, Math.min(365, daysParam));
+  const sinceIso = new Date(Date.now() - days * 86_400_000).toISOString();
+
   const [sessionsRes, msgStatsRes] = await Promise.all([
     supabaseAdmin
       .from('assistant_sessions')
       .select('*')
+      .gte('updated_at', sinceIso)
       .order('updated_at', { ascending: false })
-      .limit(80),
+      .limit(120),
     supabaseAdmin
       .from('assistant_messages')
-      .select('id, role, content, products_shown, feedback, marked_wrong, wrong_note, provider, tokens_used, created_at')
+      .select('id, role, content, masked_query, detected_intent, response_ms, zero_results, products_shown, feedback, marked_wrong, wrong_note, provider, tokens_used, created_at')
+      .gte('created_at', sinceIso)
       .order('created_at', { ascending: false })
-      .limit(600),
+      .limit(1000),
   ]);
 
   if (sessionsRes.error) {
@@ -126,6 +132,7 @@ export async function GET(req: NextRequest) {
   };
 
   return NextResponse.json({
+    days,
     sessions,
     stats,
     trendingQueries,
@@ -133,6 +140,36 @@ export async function GET(req: NextRequest) {
     topRecommendedProducts,
     topEntryPages,
   });
+}
+
+export async function DELETE(req: NextRequest) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
+  try {
+    const olderThanDays = Math.max(7, Math.min(365, Number(req.nextUrl.searchParams.get('olderThanDays')) || 90));
+    const cutoffIso = new Date(Date.now() - olderThanDays * 86_400_000).toISOString();
+
+    const { count, error } = await supabaseAdmin
+      .from('assistant_sessions')
+      .delete({ count: 'exact' })
+      .lt('updated_at', cutoffIso);
+
+    if (error) throw error;
+
+    await supabaseAdmin.from('assistant_audit_logs').insert({
+      action: 'retention_cleanup',
+      summary: `Deleted ${count || 0} chat sessions older than ${olderThanDays} days`,
+      details: { olderThanDays, deleted: count || 0 },
+    });
+
+    return NextResponse.json({ ok: true, deleted: count || 0, olderThanDays });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Retention cleanup failed' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function PATCH(req: NextRequest) {

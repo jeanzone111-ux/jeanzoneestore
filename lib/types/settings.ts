@@ -141,6 +141,8 @@ export interface AssistantConfig {
   spotlight_category_ids?: string[];
   /** Auto-clear idle shopper chat session after N minutes (0 = never; default 30 min) */
   session_ttl_minutes?: number;
+  /** Optional general-knowledge Web Search toggle (default false — only for general questions, never store prices/stock/policies) */
+  allow_web_search?: boolean;
 }
 
 export interface GoogleReviewConfig {

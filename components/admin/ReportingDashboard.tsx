@@ -24,7 +24,7 @@ import {
   StatusBreakdownCard,
   InventoryReportTable,
   PaymentLedger,
-  CancellationsRefundsTable,
+  OrderReportingTable,
   CouponReportTable,
   ProductSalesReport,
   BookerCommissionReport,
@@ -43,7 +43,7 @@ const TAB_LABELS: { key: ReportTab; label: string }[] = [
   { key: 'bookers',       label: 'Team / Bookers' },
   { key: 'payments',      label: 'Payments' },
   { key: 'coupons',       label: 'Coupons' },
-  { key: 'cancellations', label: 'Cancellations & Refunds' },
+  { key: 'orders',        label: 'Order Reporting' },
   { key: 'inventory',     label: 'Inventory' },
 ];
 
@@ -402,9 +402,9 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
               }`}
           >
             {label}
-            {key === 'cancellations' && cancellationRows.length > 0 && (
-              <span className="ml-1.5 bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 text-[10px] font-black px-1.5 py-0.5 rounded-full">
-                {cancellationRows.length}
+            {key === 'orders' && dateFilteredOrders.length > 0 && (
+              <span className="ml-1.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-[10px] font-black px-1.5 py-0.5 rounded-full">
+                {dateFilteredOrders.length}
               </span>
             )}
             {key === 'coupons' && couponReport.couponOrders > 0 && (
@@ -473,17 +473,21 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
         />
       )}
 
-      {activeTab === 'cancellations' && (
-        <CancellationsRefundsTable
-          rows={cancellationRows}
+      {activeTab === 'orders' && (
+        <OrderReportingTable
+          orders={dateFilteredOrders}
           currencySymbol={cur}
-          cancelledTotal={filteredOrders.filter(o => o.status === 'cancelled').reduce((s, o) => s + o.total, 0)}
-          refundedTotal={metrics.refundedTotal}
+          onSyncCourierStatus={handleSyncCourierStatus}
+          isSyncingCourier={isSyncingCourier}
         />
       )}
 
       {activeTab === 'inventory' && (
-        <InventoryReportTable inventoryData={inventoryData} currencySymbol={cur} />
+        <InventoryReportTable
+          inventoryData={inventoryData}
+          products={products}
+          currencySymbol={cur}
+        />
       )}
     </div>
   );

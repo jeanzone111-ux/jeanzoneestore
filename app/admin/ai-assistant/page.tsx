@@ -13,6 +13,13 @@ import { getModelAvailabilityWarning } from '@/lib/ai/assistant-model-guard';
 import { PROVIDERS, TEXT_MODELS } from '@/components/admin/settings/ai/aiModelsData';
 import AssistantLivePreview from './components/AssistantLivePreview';
 import AssistantSpotlightPicker from './components/AssistantSpotlightPicker';
+import AssistantImprovePanel from './components/AssistantImprovePanel';
+import BrainImportPreviewModal from './components/BrainImportPreviewModal';
+import {
+  computeBrainImportDiff,
+  type BrainImportDiff,
+  type DiffItem,
+} from '@/lib/ai/assistant-intent-guard';
 import {
   Sparkles,
   Save,
@@ -29,7 +36,7 @@ import {
 import { Download, Upload, Copy, Play, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 
-type AdminTab = 'look' | 'behaviour' | 'data' | 'model' | 'training' | 'chats' | 'reports';
+type AdminTab = 'look' | 'behaviour' | 'data' | 'model' | 'training' | 'improve' | 'chats' | 'reports';
 
 interface TrainingItem {
   id: string;
@@ -83,7 +90,12 @@ function AdminAIAssistantInner() {
   const [savingTrainingEdit, setSavingTrainingEdit] = useState(false);
   const [isDraggingJson, setIsDraggingJson] = useState(false);
   const [importingPack, setImportingPack] = useState(false);
-  const [importMode, setImportMode] = useState<'replace' | 'merge' | 'append'>('merge');
+  const [importMode, setImportMode] = useState<'replace' | 'merge' | 'append'>('replace');
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    parsed: Record<string, unknown>;
+    diff: BrainImportDiff;
+  } | null>(null);
   const [clearingTraining, setClearingTraining] = useState(false);
   const [confirmClearArmed, setConfirmClearArmed] = useState(false);
   const [copyingClaudePrompt, setCopyingClaudePrompt] = useState(false);
@@ -489,6 +501,21 @@ function AdminAIAssistantInner() {
         hint: 'All returned cards must strictly fall within Rs. 500 - Rs. 1,500',
       },
       {
+        label: 'Policy Guard (No Cards)',
+        prompt: 'Return policy kya hai?',
+        check: (d: { products?: unknown[]; reply?: string }) =>
+          (d.products?.length ?? 0) === 0 && Boolean(d.reply && d.reply.length > 10),
+        hint: 'Policy/Return questions must NEVER return product cards',
+      },
+      {
+        label: 'Size Chart Relevance Guard',
+        prompt: 'Jeans ka size chart',
+        check: (d: { products?: unknown[]; sizeChart?: { name?: string } | null }) =>
+          (d.products?.length ?? 0) === 0 &&
+          (!d.sizeChart || !/tracksuit/i.test(d.sizeChart.name || '')),
+        hint: 'Never show an unrelated Tracksuit chart when shopper asks for Jeans size chart',
+      },
+      {
         label: 'Around Budget (2000 ke round about)',
         prompt: '2000 ke round about',
         check: (d: { products?: Array<{ price?: number }> }) =>
@@ -550,13 +577,50 @@ function AdminAIAssistantInner() {
   };
 
   const processImportJsonFile = async (file: File) => {
-    setImportingPack(true);
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text);
-      const prof = parsed?.assistant_profile || parsed;
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const rawItems = Array.isArray(parsed?.training_items)
+        ? parsed.training_items
+        : Array.isArray(parsed?.items)
+        ? parsed.items
+        : [];
+      const incomingItems: DiffItem[] = (rawItems as Array<Record<string, unknown>>)
+        .filter((r) => r && typeof r === 'object')
+        .map((r) => ({
+          kind: (['instruction', 'qa', 'synonym', 'test_case'].includes(String(r.kind))
+            ? String(r.kind)
+            : 'qa') as DiffItem['kind'],
+          title: String(r.title || r.input_text || '').slice(0, 120),
+          input_text: String(r.input_text || '').trim(),
+          output_text: String(r.output_text || '').trim(),
+          active: r.active !== false,
+        }))
+        .filter((r) => r.input_text || r.output_text);
 
-      // Apply editable profile fields (never touches API keys or secrets!)
+      const existingItems: DiffItem[] = trainingItems.map((t) => ({
+        kind: t.kind,
+        title: t.title,
+        input_text: t.input_text,
+        output_text: t.output_text,
+        active: t.active,
+      }));
+
+      const diff = computeBrainImportDiff(existingItems, incomingItems, importMode);
+      setPendingImport({ fileName: file.name, parsed, diff });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Invalid training JSON file');
+    }
+  };
+
+  const confirmImportJsonFile = async () => {
+    if (!pendingImport) return;
+    setImportingPack(true);
+    try {
+      const parsed = pendingImport.parsed;
+      const prof = (parsed?.assistant_profile as Record<string, unknown>) || parsed;
+
+      // Apply editable profile fields (never touches API keys/secrets; NEVER silently appends old instructions to new ones!)
       const nextPatch: Partial<AssistantConfig> = {};
       if (typeof prof.greeting === 'string') nextPatch.greeting = prof.greeting;
       if (typeof prof.custom_instructions === 'string') nextPatch.custom_instructions = prof.custom_instructions;
@@ -570,16 +634,7 @@ function AdminAIAssistantInner() {
       if (typeof prof.tone === 'string') nextPatch.tone = prof.tone as AssistantConfig['tone'];
 
       if (Object.keys(nextPatch).length > 0 && importMode !== 'append') {
-        const merged: AssistantConfig =
-          importMode === 'merge' && nextPatch.custom_instructions && resolved.custom_instructions
-            ? {
-                ...resolved,
-                ...nextPatch,
-                custom_instructions: resolved.custom_instructions.includes(nextPatch.custom_instructions.slice(0, 40))
-                  ? nextPatch.custom_instructions
-                  : `${resolved.custom_instructions}\n\n${nextPatch.custom_instructions}`,
-              }
-            : { ...resolved, ...nextPatch };
+        const merged: AssistantConfig = { ...resolved, ...nextPatch };
         const saveRes = await updateSettingsSafe({ assistant_config: merged });
         if (!saveRes.success) throw new Error(saveRes.error || 'Failed to save imported profile');
         setDraft(merged);
@@ -587,13 +642,18 @@ function AdminAIAssistantInner() {
 
       let importedCount = 0;
       let updatedCount = 0;
-      if (Array.isArray(parsed?.training_items) && parsed.training_items.length > 0) {
+      const itemsToImport = Array.isArray(parsed?.training_items)
+        ? parsed.training_items
+        : Array.isArray(parsed?.items)
+        ? parsed.items
+        : [];
+      if (itemsToImport.length > 0) {
         const res = await fetch('/api/admin/ai-assistant/training', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             importMode,
-            items: parsed.training_items,
+            items: itemsToImport,
           }),
         });
         const data = await res.json();
@@ -602,6 +662,7 @@ function AdminAIAssistantInner() {
         updatedCount = data.updated || 0;
         await loadTraining();
       }
+      setPendingImport(null);
       toast.success(
         importMode === 'merge'
           ? `Merged & Upgraded! (${updatedCount} upgraded, ${importedCount} new added)`
@@ -610,7 +671,7 @@ function AdminAIAssistantInner() {
           : `Appended ${importedCount} new training items!`
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Invalid training JSON file');
+      toast.error(err instanceof Error ? err.message : 'Import failed');
     } finally {
       setImportingPack(false);
     }
@@ -996,6 +1057,7 @@ function AdminAIAssistantInner() {
             { id: 'data', label: 'Data' },
             { id: 'model', label: 'Model' },
             { id: 'training', label: 'Training' },
+            { id: 'improve', label: 'Improve & Searches' },
             { id: 'chats', label: 'Chats' },
             { id: 'reports', label: 'Reports' },
           ] as const
@@ -1423,6 +1485,29 @@ function AdminAIAssistantInner() {
                   />
                 </label>
               ))}
+
+              {/* Optional Optimized Web Search Toggle (Default OFF) */}
+              <label className="flex items-center justify-between p-3.5 rounded-xl border border-indigo-200/80 bg-indigo-50/40 cursor-pointer">
+                <div className="pr-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-gray-900">
+                      Optional Web Search (General Questions Only)
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-extrabold uppercase">
+                      2.5s Cached · Safe
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-gray-600 block mt-0.5">
+                    Default OFF for maximum speed. When ON, helps answer general/complex non-store questions (e.g. fabric care, comparisons) with 10-min cache — NEVER used for store prices, stock, orders, or policies, and logs queries for self-training.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={resolved.allow_web_search}
+                  onChange={(e) => patchDraft({ allow_web_search: e.target.checked })}
+                  className="h-4 w-4 accent-[#e94560] shrink-0"
+                />
+              </label>
             </div>
 
             <AssistantSpotlightPicker
@@ -2584,6 +2669,10 @@ function AdminAIAssistantInner() {
               </div>
             </div>
           )}
+          {/* TAB: IMPROVE & SEARCHES (One-Click Self-Training) */}
+          {activeTab === 'improve' && (
+            <AssistantImprovePanel onTrainingUpdated={() => void loadTraining()} />
+          )}
         </div>
 
         {/* Right Side: Live Preview */}
@@ -2596,6 +2685,16 @@ function AdminAIAssistantInner() {
           </div>
         )}
       </div>
+
+      <BrainImportPreviewModal
+        open={Boolean(pendingImport)}
+        fileName={pendingImport?.fileName || ''}
+        importMode={importMode}
+        diff={pendingImport?.diff || null}
+        applying={importingPack}
+        onClose={() => setPendingImport(null)}
+        onConfirm={confirmImportJsonFile}
+      />
     </div>
   );
 }
