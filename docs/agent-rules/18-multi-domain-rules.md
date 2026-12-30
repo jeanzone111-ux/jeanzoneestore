@@ -47,3 +47,7 @@ Permanent rules:
 
 
 
+
+## RULE MD2 — Universal Brand-Neutral Placeholders & Examples (MANDATORY)
+- NEVER hardcode any client/supplier/store brand name or specific third-party brand (e.g., `Mini Mahal`, `Dior`, `TotVogue`, `JeanZone`, real staff names) in UI placeholders, helper copy, default labels, or example strings anywhere in Admin, Storefront, or POS.
+- ALWAYS use generic, universal examples (e.g. `Supplier A`, `Featured Sets`, `#staff1`, `Collection 1`). The **ONLY** allowed example brand word when an example store name is needed is **`Zaynahs`**.

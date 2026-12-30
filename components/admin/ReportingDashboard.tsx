@@ -2,8 +2,10 @@
 import { extractPaymentMethodFromNotes } from '@/lib/utils/paymentMethodLabel';
 
 import React, { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { Order, StoreSettings, Product } from '@/lib/types';
 import { Calendar } from '@/components/common/Icons';
+import { toast } from 'sonner';
 import { extractCouponCodeFromNotes } from '@/lib/pricing/discounts';
 import {
   DateRange,
@@ -24,6 +26,8 @@ import {
   PaymentLedger,
   CancellationsRefundsTable,
   CouponReportTable,
+  ProductSalesReport,
+  BookerCommissionReport,
 } from './reporting';
 
 interface ReportingDashboardProps {
@@ -35,6 +39,8 @@ interface ReportingDashboardProps {
 
 const TAB_LABELS: { key: ReportTab; label: string }[] = [
   { key: 'overview',      label: 'Overview' },
+  { key: 'products',      label: 'Product Sales' },
+  { key: 'bookers',       label: 'Team / Bookers' },
   { key: 'payments',      label: 'Payments' },
   { key: 'coupons',       label: 'Coupons' },
   { key: 'cancellations', label: 'Cancellations & Refunds' },
@@ -42,11 +48,42 @@ const TAB_LABELS: { key: ReportTab; label: string }[] = [
 ];
 
 export default function ReportingDashboard({ orders, settings, products = [] }: ReportingDashboardProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab]           = useState<ReportTab>('overview');
   const [dateFilter, setDateFilter]         = useState<DateRange>('last30');
   const [statusFilter, setStatusFilter]     = useState<StatusFilter>('all');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate]   = useState('');
+  const [isSyncingCourier, setIsSyncingCourier] = useState(false);
+
+  const handleSyncCourierStatus = async () => {
+    setIsSyncingCourier(true);
+    try {
+      const res = await fetch('/api/admin/orders/sync-courier-status', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        checked?: number;
+        updated?: number;
+        delivered?: number;
+        outForDelivery?: number;
+        returned?: number;
+        inTransit?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Courier sync failed');
+      toast.success(
+        `Synced ${data.checked ?? 0} CNs: ${data.delivered ?? 0} Delivered · ${data.outForDelivery ?? 0} Out for Delivery · ${data.returned ?? 0} Returned`
+      );
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Courier sync failed');
+    } finally {
+      setIsSyncingCourier(false);
+    }
+  };
 
   // ── Date filtering ────────────────────────────────────────────────────
   const getStartOfDay = (d: Date) => { const c = new Date(d); c.setHours(0,0,0,0); return c.getTime(); };
@@ -79,7 +116,15 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
 
   const filteredOrders = useMemo(() => {
     if (statusFilter === 'all') return dateFilteredOrders;
-    return dateFilteredOrders.filter(o => o.status === statusFilter);
+    if (statusFilter === 'non_delivered') {
+      return dateFilteredOrders.filter(
+        (o) => o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'refunded'
+      );
+    }
+    if (statusFilter === 'cancelled_refunded') {
+      return dateFilteredOrders.filter((o) => o.status === 'cancelled' || o.status === 'refunded');
+    }
+    return dateFilteredOrders.filter((o) => o.status === statusFilter);
   }, [dateFilteredOrders, statusFilter]);
 
   // ── Metrics ───────────────────────────────────────────────────────────
@@ -292,18 +337,23 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-[#16162a] p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs">
         <div>
           <h1 className="text-xl font-black text-gray-900 dark:text-white">Financial &amp; Sales Reporting</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mt-0.5">Revenue · Payments · Coupons · Cancellations · Inventory</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mt-0.5">Revenue · Product Sales · Team Payouts · Payments · Inventory</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as StatusFilter)}
             className="text-xs font-bold bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl px-3 py-2 focus:outline-none text-gray-900 dark:text-white cursor-pointer">
             <option value="all">All Orders</option>
-            <option value="pending">Pending</option>
-            <option value="confirmed">Confirmed</option>
+            <option value="delivered">Delivered Only</option>
+            <option value="non_delivered">Non-Delivered (Active)</option>
             <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="refunded">Refunded</option>
+            <option value="out_for_delivery">Out for Delivery</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="processing">Processing</option>
+            <option value="pending">Pending</option>
+            <option value="placed">Placed</option>
+            <option value="cancelled_refunded">Cancelled &amp; Refunded</option>
+            <option value="cancelled">Cancelled Only</option>
+            <option value="refunded">Refunded Only</option>
           </select>
           <div className="flex items-center gap-1.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800 rounded-xl px-3 py-1.5">
             <Calendar className="h-4 w-4 text-gray-400" />
@@ -378,6 +428,27 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
             <StatusBreakdownCard statusBreakdown={statusBreakdown} totalOrders={filteredOrders.length} currencySymbol={cur} />
           </div>
         </>
+      )}
+
+      {activeTab === 'products' && (
+        <ProductSalesReport
+          orders={filteredOrders}
+          products={products}
+          currencySymbol={cur}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          onSyncCourierStatus={handleSyncCourierStatus}
+          isSyncingCourier={isSyncingCourier}
+        />
+      )}
+
+      {activeTab === 'bookers' && (
+        <BookerCommissionReport
+          orders={dateFilteredOrders}
+          currencySymbol={cur}
+          onSyncCourierStatus={handleSyncCourierStatus}
+          isSyncingCourier={isSyncingCourier}
+        />
       )}
 
       {activeTab === 'payments' && (

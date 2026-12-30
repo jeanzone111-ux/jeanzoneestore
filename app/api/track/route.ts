@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { PostExClient } from '@/lib/postex/client';
 import { getLatestPostExStatus, mapPostExToFulfillmentStatus } from '@/lib/postex/statusMapper';
 import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
@@ -61,7 +61,55 @@ export async function GET(req: NextRequest) {
     });
 
     const isDelivered = cleanStatus === 'DELIVERED';
+    const isOutForDelivery = cleanStatus === 'OUT_FOR_DELIVERY';
     const isReturnedOrCancelled = cleanStatus === 'RETURNED' || cleanStatus === 'CANCELLED';
+
+    // Non-blocking background sync: keeps orders.status in sync with real courier status
+    // at 0ms extra response time and zero writes if already synced.
+    if (isDelivered || isOutForDelivery || isReturnedOrCancelled) {
+      after(async () => {
+        try {
+          const nowIso = new Date().toISOString();
+          if (isDelivered) {
+            await supabaseAdmin
+              .from('orders')
+              .update({
+                status: 'delivered',
+                fulfillment_status: 'fulfilled',
+                delivered_at: nowIso,
+                updated_at: nowIso,
+              })
+              .eq('tracking_number', cn)
+              .neq('status', 'delivered')
+              .is('deleted_at', null);
+          } else if (isOutForDelivery) {
+            await supabaseAdmin
+              .from('orders')
+              .update({
+                status: 'out_for_delivery',
+                fulfillment_status: 'fulfilled',
+                updated_at: nowIso,
+              })
+              .eq('tracking_number', cn)
+              .in('status', ['shipped', 'confirmed', 'processing', 'pending', 'placed'])
+              .is('deleted_at', null);
+          } else if (isReturnedOrCancelled) {
+            await supabaseAdmin
+              .from('orders')
+              .update({
+                status: 'cancelled',
+                cancel_reason: 'Returned / Cancelled by courier',
+                updated_at: nowIso,
+              })
+              .eq('tracking_number', cn)
+              .not('status', 'in', '("cancelled","refunded","delivered")')
+              .is('deleted_at', null);
+          }
+        } catch {
+          // Never affect tracking response
+        }
+      });
+    }
     // Delivered/Returned parcels never change → cache for 24 hours at Cloudflare edge
     // Active parcels → cache for 5 minutes (300s) to prevent spamming PostEx or Vercel
     const cacheHeader = (isDelivered || isReturnedOrCancelled)

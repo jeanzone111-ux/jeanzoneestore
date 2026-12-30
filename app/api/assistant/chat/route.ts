@@ -402,13 +402,36 @@ export async function POST(req: NextRequest) {
       /\b(order\s*number|order\s*id|track\s*karne|phone\s*number\s*share|phone\s*number\s*bhej)\b/i.test(
         lastAssistantText
       );
-    const phoneMatch = userText.match(/(?:\+?92|0)?[\s-]*3\d{2}[\s-]*\d{3}[\s-]*\d{4}\b/);
-    const textWithoutPhone = phoneMatch ? userText.replace(phoneMatch[0], ' ') : userText;
-    const orderMatch =
-      textWithoutPhone.match(/\b([A-Z]{2,4}[\s-]?\d{3,8})\b/i) ||
-      (inOrderTrackFlow || Boolean(phoneMatch)
-        ? textWithoutPhone.match(/(?:#|\b)([A-Z]{0,4}[\s-]?\d{3,8})\b/i)
-        : null);
+    const extractPhone = (txt: string): string | null => {
+      const m = txt.match(/(?:\+?92|0)?[\s-]*3\d{2}[\s-]*\d{3}[\s-]*\d{4}\b/);
+      return m ? m[0] : null;
+    };
+    const extractOrderNum = (txt: string, allowBareDigits: boolean): string | null => {
+      const p = extractPhone(txt);
+      const cleaned = p ? txt.replace(p, ' ') : txt;
+      const m =
+        cleaned.match(/\b([A-Z]{2,4}[\s-]?\d{3,8})\b/i) ||
+        (allowBareDigits ? cleaned.match(/(?:#|\b)([A-Z]{0,4}[\s-]?\d{3,8})\b/i) : null);
+      return m ? m[1] : null;
+    };
+
+    const currentPhone = extractPhone(userText);
+    const currentOrderNum = extractOrderNum(userText, inOrderTrackFlow || Boolean(currentPhone));
+
+    // Remember Order ID or Phone Number from recent chat turns (2-step guest tracking memory!)
+    const recentUserTurns = (Array.isArray(body.history) ? body.history : [])
+      .filter((h) => h.role === 'user')
+      .slice(-4)
+      .reverse();
+    const historyPhone = currentPhone ? null : (recentUserTurns.map((h) => extractPhone(h.content)).find(Boolean) ?? null);
+    const historyOrderNum = currentOrderNum
+      ? null
+      : (recentUserTurns.map((h) => extractOrderNum(h.content, inOrderTrackFlow || Boolean(currentPhone))).find(Boolean) ?? null);
+
+    const resolvedPhone = currentPhone || (inOrderTrackFlow || Boolean(currentOrderNum) ? historyPhone : null);
+    const resolvedOrderNum = currentOrderNum || (inOrderTrackFlow || Boolean(currentPhone) ? historyOrderNum : null);
+    const phoneMatch = resolvedPhone ? [resolvedPhone] : null;
+    const orderMatch = resolvedOrderNum ? [resolvedOrderNum, resolvedOrderNum] : null;
     const isOrderPrivacyQuery =
       /\b(orders?\s*(show|dikha|bata|list|all)|all\s*orders?|name\s*k[ae]?\s*orders?)\b/i.test(lower) &&
       !orderMatch;
@@ -591,10 +614,65 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // Step 2a: Customer gave ONLY Order Number -> remember it and ask ONLY for Phone Number!
+      if (orderMatch && !phoneMatch) {
+        const ordLabel = String(orderMatch[1]).toUpperCase();
+        const askPhoneReply =
+          replyLang === 'en'
+            ? `Got your Order #${ordLabel}! For verification, please share the phone number you used at checkout (e.g. 03001234567) so I can fetch your live tracking status.`
+            : replyLang === 'urdu'
+              ? `آپ کا آرڈر نمبر #${ordLabel} نوٹ کر لیا ہے! تصدیق کے لیے برائے مہربانی وہی فون نمبر بھیج دیں جو آپ نے آرڈر کرتے وقت دیا تھا تاکہ میں لائیو ٹریکنگ اسٹیٹس چیک کر سکوں۔`
+              : `Aapka Order #${ordLabel} note kar liya hai! Verification ke liye wohi Phone Number bhej dein jo aapne checkout par diya tha (e.g. 03001234567) taake main live tracking status check kar sakoon.`;
+        return NextResponse.json({
+          sessionId: verifiedSessionId,
+          messageId: null,
+          reply: askPhoneReply,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: '/track-order',
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'order-track-ask-phone',
+        });
+      }
+
+      // Step 2b: Customer gave ONLY Phone Number -> remember it and ask ONLY for Order Number (+ tell them where to find it!)
+      if (phoneMatch && !orderMatch) {
+        const askOrderReply =
+          replyLang === 'en'
+            ? `Got your phone number! Now please share your Order Number (e.g. #1234). You can find it on your order confirmation message/email, or sign in with your phone number and check Profile → Orders.`
+            : replyLang === 'urdu'
+              ? `آپ کا فون نمبر نوٹ کر لیا ہے! اب برائے مہربانی اپنا آرڈر نمبر بھیج دیں۔ آرڈر نمبر آپ کو آرڈر کنفرمیشن میسج/ای میل میں مل جائے گا، یا اپنے فون نمبر سے لاگ ان کر کے پروفائل میں آرڈرز ٹیب پر دیکھ سکتے ہیں۔`
+              : `Aapka phone number note kar liya hai! Ab apna Order Number bhej dein — ye aapke order confirmation message/email mein hoga, ya apne phone number se login karke Profile → Orders tab mein dekh sakte hain.`;
+        return NextResponse.json({
+          sessionId: verifiedSessionId,
+          messageId: null,
+          reply: askOrderReply,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: '/track-order',
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: null,
+          provider: 'fast-router',
+          model: 'order-track-ask-order-id',
+        });
+      }
+
+      const initialAskReply =
+        replyLang === 'en'
+          ? `To track your order, please share your Order Number and checkout Phone Number (you can send them one by one or together). You can find your Order Number on your confirmation message/email, or by signing in under Profile → Orders.`
+          : replyLang === 'urdu'
+            ? `اپنا آرڈر ٹریک کرنے کے لیے اپنا آرڈر نمبر اور فون نمبر بھیج دیں (ایک ایک کر کے یا اکٹھے)۔ آرڈر نمبر کنفرمیشن میسج/ای میل میں یا لاگ ان کر کے پروفائل → آرڈرز ٹیب میں مل جائے گا۔`
+            : `Order track karne ke liye apna Order Number aur wohi Phone Number bhej dein (ek ek kar ke ya ek saath). Order Number aapko order confirmation message/email mein mil jayega, ya phone number se login karke Profile → Orders tab mein dekh sakte hain.`;
       return NextResponse.json({
         sessionId: verifiedSessionId,
         messageId: null,
-        reply: `Order verify karne ke liye apna Order Number aur wohi Phone Number ek saath bhej dein (ya apna signed order link share karein) — ya Track Order page open karein.`,
+        reply: initialAskReply,
         products: [],
         sizeChart: null,
         trackedOrder: null,

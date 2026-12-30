@@ -73,9 +73,19 @@ export const uploadImage = async (
         ? file
         : new File([file], `${sanitizedName}.${fileExtension}`, { type: file.type });
 
+      const isBannerOrHero =
+        uploadType === 'banner' ||
+        uploadType === 'hero' ||
+        bucket.toLowerCase().includes('banner') ||
+        bucket.toLowerCase().includes('hero');
+
       try {
-        uploadFile = await compressImage(fileToCompress, 80);
-        fileExtension = 'webp';
+        uploadFile = await compressImage(
+          fileToCompress,
+          isBannerOrHero ? 240 : 120,
+          isBannerOrHero ? 1920 : 1400
+        );
+        fileExtension = uploadFile.type === 'image/jpeg' ? 'jpg' : 'webp';
       } catch (err) {
         console.warn('[uploadImage] Client compression failed (server Sharp will compress):', err);
         uploadFile = fileToCompress;

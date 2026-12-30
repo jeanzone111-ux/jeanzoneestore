@@ -79,13 +79,14 @@ function isOwnMediaHost(hostname: string): boolean {
   }
 }
 
-export const IMAGE_PRESETS = {  micro: { width: 80, quality: 60 },
-  admin_thumb: { width: 100, quality: 70 },
-  card: { width: 400, quality: 70 },
-  banner: { width: 600, quality: 70 },
-  zoom: { width: 1400, quality: 85 },
-  hero: { width: 1920, quality: 80 },
-  logo: { width: 250, quality: 90 }, // Higher quality for text clarity
+export const IMAGE_PRESETS = {
+  micro: { width: 80, quality: 70 },
+  admin_thumb: { width: 120, quality: 78 },
+  card: { width: 500, quality: 82 },
+  banner: { width: 1280, quality: 85 },
+  zoom: { width: 1400, quality: 88 },
+  hero: { width: 1920, quality: 88 },
+  logo: { width: 250, quality: 92 }, // Higher quality for text clarity
 } as const;
 
 export type ImagePreset = keyof typeof IMAGE_PRESETS;

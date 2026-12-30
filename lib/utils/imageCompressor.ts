@@ -1,29 +1,31 @@
 /**
- * Smart Image Compressor — Universal Format Support
+ * Smart Image Compressor — Universal Format Support (Mobile + Desktop Crisp Quality)
  *
  * Strategy (in order — tries each until one succeeds):
  * 1. createImageBitmap(file)         — Fastest. Handles JPEG/PNG/WebP/GIF + HEIC on macOS/iOS
  * 2. ObjectURL → <img> → bitmap      — Uses OS-level decoder. Works for HEIC on macOS Chrome
  * 3. heic2any → bitmap (HEIC only)   — Pure WASM fallback for HEIC on Windows/Linux Chrome
  *
- * Output: .webp file, same aspect ratio, compressed under maxKb.
- * On failure: throws a user-visible Error (shown as toast in UI).
+ * Mobile Safari & Sharpness Guard:
+ * - Detects browsers where `canvas.toBlob('image/webp')` silently falls back to huge PNG (iOS Safari).
+ *   In that case, exports a crisp JPEG (q=0.88) so the server Sharp pipeline encodes a crystal-clear WebP
+ *   instead of crushing the photo down to a blurry 150px thumbnail.
+ * - Never drops quality below 0.68 or shrinks below a crisp minimum dimension; server Sharp handles
+ *   final optimal WebP encoding cleanly without double-compression blur.
  */
-
-// ─── Canvas WebP compression ──────────────────────────────────────────────────
 
 async function compressBitmapToWebP(
   source: ImageBitmap | HTMLImageElement,
   baseName: string,
-  maxKb: number
+  maxKb: number,
+  maxDimOverride?: number
 ): Promise<File> {
-  // Allow slightly higher dimensions only when explicitly requested
-  const MAX_DIM = maxKb > 100 ? 1600 : 1200;
+  const MAX_DIM = maxDimOverride ?? (maxKb >= 160 ? 1920 : maxKb > 100 ? 1600 : 1400);
+  const MIN_DIM = maxKb >= 160 ? 1280 : 900;
 
   const srcW = source instanceof ImageBitmap ? source.width : source.naturalWidth;
   const srcH = source instanceof ImageBitmap ? source.height : source.naturalHeight;
 
-  // Scale-down if needed (keeps aspect ratio)
   let targetW = srcW;
   let targetH = srcH;
   if (targetW > MAX_DIM || targetH > MAX_DIM) {
@@ -36,80 +38,82 @@ async function compressBitmapToWebP(
     }
   }
 
-  // Draw to canvas
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
   canvas.height = targetH;
   const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source as CanvasImageSource, 0, 0, targetW, targetH);
 
-  // Free GPU memory if ImageBitmap
   if (source instanceof ImageBitmap) source.close();
 
-  const toBlob = (q: number): Promise<Blob | null> =>
-    new Promise((res) => canvas.toBlob((b) => res(b), 'image/webp', q));
+  const toBlob = (mime: string, q: number): Promise<Blob | null> =>
+    new Promise((res) => canvas.toBlob((b) => res(b), mime, q));
 
-  // Iterative quality reduction, then resolution reduction
-  const qualities = [0.95, 0.88, 0.75, 0.62, 0.50, 0.38, 0.26, 0.15];
-  let cW = targetW;
-  let cH = targetH;
+  const safeName = baseName.replace(/[^a-z0-9_\-]/gi, '_') || 'image';
 
-  for (let pass = 0; pass < 14; pass++) {
-    const quality = qualities[Math.min(pass, qualities.length - 1)];
+  // Probe whether this browser truly encodes WebP (iOS Safari silently returns image/png!)
+  const probe = await toBlob('image/webp', 0.86);
+  const supportsWebp = Boolean(probe && probe.type === 'image/webp');
 
-    // Every 4 passes, also shrink resolution by 75%
-    if (pass > 0 && pass % 4 === 0) {
-      cW = Math.max(80, Math.round(cW * 0.75));
-      cH = Math.max(80, Math.round(cH * 0.75));
-
-      // Re-draw at smaller size (use a temp canvas to avoid self-draw)
-      const tmp = document.createElement('canvas');
-      tmp.width = cW;
-      tmp.height = cH;
-      tmp.getContext('2d')!.drawImage(canvas, 0, 0, cW, cH);
-      canvas.width = cW;
-      canvas.height = cH;
-      ctx.drawImage(tmp, 0, 0);
+  if (!supportsWebp) {
+    // Mobile Safari / unsupported WebP: export crisp high-quality JPEG and let server Sharp convert to crisp WebP
+    const jpegBlob = await toBlob('image/jpeg', 0.88);
+    if (!jpegBlob) {
+      throw new Error(`Unable to process "${baseName}" on this browser`);
     }
+    return new File([jpegBlob], `${safeName}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+  }
 
-    const blob = await toBlob(quality);
+  if (probe && probe.size / 1024 <= maxKb) {
+    return new File([probe], `${safeName}.webp`, { type: 'image/webp', lastModified: Date.now() });
+  }
+
+  // Gentle quality steps only — NEVER crush below 0.68 (prevents blurry/muddy mobile photos)
+  const qualities = [0.84, 0.78, 0.72, 0.68];
+  let bestBlob: Blob | null = probe;
+
+  for (const q of qualities) {
+    const blob = await toBlob('image/webp', q);
     if (!blob) break;
-
+    bestBlob = blob;
     if (blob.size / 1024 <= maxKb) {
-      const name = baseName.replace(/[^a-z0-9_\-]/gi, '_');
-      return new File([blob], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
+      return new File([blob], `${safeName}.webp`, { type: 'image/webp', lastModified: Date.now() });
     }
   }
 
-  // Last-resort safeguard: step down resolution cleanly so output stays strictly <= maxKb
-  for (let extra = 0; extra < 4; extra++) {
-    cW = Math.max(80, Math.round(cW * 0.72));
-    cH = Math.max(80, Math.round(cH * 0.72));
+  // At most 1 gentle resolution step (never below MIN_DIM so banners & product photos stay razor-sharp)
+  const longest = Math.max(targetW, targetH);
+  if (longest > MIN_DIM) {
+    const scale = Math.max(MIN_DIM / longest, 0.8);
+    const nextW = Math.round(targetW * scale);
+    const nextH = Math.round(targetH * scale);
     const tmp = document.createElement('canvas');
-    tmp.width = cW;
-    tmp.height = cH;
-    tmp.getContext('2d')!.drawImage(canvas, 0, 0, cW, cH);
-    canvas.width = cW;
-    canvas.height = cH;
+    tmp.width = nextW;
+    tmp.height = nextH;
+    const tCtx = tmp.getContext('2d')!;
+    tCtx.imageSmoothingEnabled = true;
+    tCtx.imageSmoothingQuality = 'high';
+    tCtx.drawImage(canvas, 0, 0, nextW, nextH);
+    canvas.width = nextW;
+    canvas.height = nextH;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(tmp, 0, 0);
-    const smallBlob = await toBlob(0.5);
-    if (smallBlob && smallBlob.size / 1024 <= maxKb) {
-      const name = baseName.replace(/[^a-z0-9_\-]/gi, '_');
-      return new File([smallBlob], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
+
+    const resizedBlob = await toBlob('image/webp', 0.78);
+    if (resizedBlob) {
+      bestBlob = resizedBlob;
     }
   }
 
-  const last = await toBlob(0.18);
-  const name = baseName.replace(/[^a-z0-9_\-]/gi, '_');
-  if (!last) {
-    throw new Error(`Unable to compress "${baseName}" into WebP under ${maxKb} KB`);
+  if (!bestBlob) {
+    throw new Error(`Unable to compress "${baseName}" into WebP`);
   }
-  return new File([last], `${name}.webp`, { type: 'image/webp', lastModified: Date.now() });
+  return new File([bestBlob], `${safeName}.webp`, { type: 'image/webp', lastModified: Date.now() });
 }
 
-// ─── Load helpers ────────────────────────────────────────────────────────────
-
-/** Load any Blob/File via ObjectURL + <img>. Uses OS-native decoder — works for HEIC on macOS/iOS. */
 function loadViaImg(blob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -126,35 +130,32 @@ function loadViaImg(blob: Blob): Promise<HTMLImageElement> {
   });
 }
 
-// ─── Main export ─────────────────────────────────────────────────────────────
-
-export async function compressImage(file: File, maxKb: number = 80): Promise<File> {
+export async function compressImage(
+  file: File,
+  maxKb: number = 120,
+  maxDimOverride?: number
+): Promise<File> {
   if (typeof window === 'undefined') return file;
 
   const baseName = file.name.replace(/\.[^/.]+$/, '');
 
-  // ── Strategy 1: createImageBitmap(file) ─────────────────────────────────
-  // Native browser decode — works for JPEG/PNG/WebP/GIF + HEIC on some platforms
+  // Strategy 1: createImageBitmap(file)
   try {
     const bitmap = await createImageBitmap(file);
-    console.log('[compressImage] Strategy 1 (createImageBitmap) succeeded');
-    return await compressBitmapToWebP(bitmap, baseName, maxKb);
+    return await compressBitmapToWebP(bitmap, baseName, maxKb, maxDimOverride);
   } catch {
     // continue
   }
 
-  // ── Strategy 2: ObjectURL → <img> ────────────────────────────────────────
-  // Uses OS-level image decoder (works for HEIC on macOS Chrome, Safari)
+  // Strategy 2: ObjectURL → <img>
   try {
     const img = await loadViaImg(file);
-    console.log('[compressImage] Strategy 2 (ObjectURL → img) succeeded');
-    return await compressBitmapToWebP(img, baseName, maxKb);
+    return await compressBitmapToWebP(img, baseName, maxKb, maxDimOverride);
   } catch {
     // continue
   }
 
-  // ── Strategy 3: heic2any (HEIC/HEIF only) ────────────────────────────────
-  // Pure WASM fallback for HEIC on Windows/Linux where OS codec is unavailable
+  // Strategy 3: heic2any (HEIC/HEIF only)
   const isHeic =
     /\.(heic|heif)$/i.test(file.name) ||
     file.type === 'image/heic' ||
@@ -162,23 +163,18 @@ export async function compressImage(file: File, maxKb: number = 80): Promise<Fil
 
   if (isHeic) {
     try {
-      const { default: heic2any } = await import('heic2any');
+      const heic2anyModule = await import('heic2any');
+      const heic2any = heic2anyModule.default ?? heic2anyModule;
       const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
-      const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
-      const img = await loadViaImg(jpegBlob);
-      console.log('[compressImage] Strategy 3 (heic2any) succeeded');
-      return await compressBitmapToWebP(img, baseName, maxKb);
+      const blob = Array.isArray(converted) ? converted[0] : converted;
+      const img = await loadViaImg(blob as Blob);
+      return await compressBitmapToWebP(img, baseName, maxKb, maxDimOverride);
     } catch (err) {
-      console.warn('[compressImage] All strategies failed for HEIC:', err);
       throw new Error(
-        'Could not convert HEIC photo. On your iPhone: open the photo → tap Share → ' +
-        '"Save as JPEG" or use "Files" app → Share → Save Image → then upload.'
+        `HEIC conversion failed for "${file.name}": ${err instanceof Error ? err.message : 'unsupported format'}`
       );
     }
   }
 
-  // ── All strategies failed (non-HEIC) ─────────────────────────────────────
-  throw new Error(
-    `Cannot process "${file.name}". Please use JPEG, PNG, or WebP format.`
-  );
+  throw new Error(`Unable to process "${file.name}". Please upload a valid JPG, PNG, WebP, or HEIC image.`);
 }

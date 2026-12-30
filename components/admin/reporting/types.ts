@@ -7,8 +7,20 @@ export interface ReportingDashboardProps {
 }
 
 export type DateRange = 'today' | 'yesterday' | 'last7' | 'last30' | 'thisMonth' | 'lastMonth' | 'all' | 'custom';
-export type StatusFilter = 'all' | 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
-export type ReportTab = 'overview' | 'payments' | 'orders' | 'inventory' | 'cancellations' | 'products' | 'coupons';
+export type StatusFilter =
+  | 'all'
+  | 'delivered'
+  | 'non_delivered'
+  | 'pending'
+  | 'placed'
+  | 'confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'cancelled_refunded'
+  | 'cancelled'
+  | 'refunded';
+export type ReportTab = 'overview' | 'products' | 'bookers' | 'payments' | 'orders' | 'inventory' | 'cancellations' | 'coupons';
 
 export interface ReportingMetrics {
   sales: number;

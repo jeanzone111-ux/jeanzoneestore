@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 import OrderCreateCanvas from '@/components/admin/OrderCreateCanvas';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import AdminDateFilter from '@/components/admin/shared/AdminDateFilter';
-import { Search, TrendingUp, SlidersHorizontal, Send } from '@/components/common/Icons';
+import { UnifiedSearchInput } from '@/components/common/UnifiedSearchInput';
+import { Search, TrendingUp, SlidersHorizontal, Send, Tag, RefreshCw, Loader2 } from '@/components/common/Icons';
+import { toast } from 'sonner';
 import { useHorizontalScroll } from '@/lib/hooks/useHorizontalScroll';
 import { Order, StoreSettings, FailedOrderAttempt } from '@/lib/types';
 
@@ -44,7 +46,35 @@ export default function OrderLog({
     { key: 'archived', label: 'Archived' },
   ];
   const [isFailedModalOpen, setIsFailedModalOpen] = useState(false);
+  const [isSyncingCourier, setIsSyncingCourier] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState<FailedOrderAttempt[]>(initialFailedAttempts);
+
+  const handleSyncCourierStatus = async () => {
+    setIsSyncingCourier(true);
+    try {
+      const res = await fetch('/api/admin/orders/sync-courier-status', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        checked?: number;
+        delivered?: number;
+        outForDelivery?: number;
+        returned?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Courier sync failed');
+      toast.success(
+        `Synced ${data.checked ?? 0} CNs: ${data.delivered ?? 0} Delivered · ${data.outForDelivery ?? 0} Out for Delivery · ${data.returned ?? 0} Returned`
+      );
+      o.fetchOrdersByDate(o.dateFilter, o.customStartDate, o.customEndDate, o.currentPage, o.rowsPerPage, o.activeTab, o.statusFilter, true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Courier sync failed');
+    } finally {
+      setIsSyncingCourier(false);
+    }
+  };
   const { scrollRef: mobileTabsRef, scrollIntoView: scrollMobileTabIntoView } = useHorizontalScroll<HTMLDivElement>();
   const { scrollRef: desktopTabsRef, scrollIntoView: scrollDesktopTabIntoView } = useHorizontalScroll<HTMLDivElement>();
 
@@ -86,6 +116,17 @@ export default function OrderLog({
 
           <button
             type="button"
+            onClick={handleSyncCourierStatus}
+            disabled={isSyncingCourier}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-60"
+            title="Sync real courier delivery status from PostEx"
+          >
+            {isSyncingCourier ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isSyncingCourier ? 'Syncing...' : 'Sync Courier'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               try {
                 if (o.selectedOrderIds.length > 0) {
@@ -115,9 +156,21 @@ export default function OrderLog({
         </div>
       </div>
 
-      {/* Stats Bar */}
+      {/* Stats Bar (Live-synced to active tab, status, search, note & date filters) */}
       <OrderLogStatsBar
         orders={o.orders}
+        summary={o.summary}
+        activeScopeLabel={
+          o.noteQuery.trim()
+            ? `Note: "${o.noteQuery.trim()}"`
+            : o.searchQuery.trim()
+              ? `Search: "${o.searchQuery.trim()}"`
+              : o.activeTab !== 'all'
+                ? `Tab: ${o.activeTab}`
+                : o.statusFilter !== 'all'
+                  ? `Status: ${o.statusFilter.replace(/_/g, ' ')}`
+                  : undefined
+        }
         dateFilter={o.dateFilter}
         setDateFilter={o.setDateFilter}
         customStartDate={o.customStartDate}
@@ -165,9 +218,26 @@ export default function OrderLog({
               </span>
             )}
             {o.searchQuery.trim() && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
+              <button
+                type="button"
+                onClick={() => o.setSearchQuery('')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 cursor-pointer"
+                title="Remove search filter"
+              >
                 Search: &ldquo;{o.searchQuery.trim()}&rdquo;
-              </span>
+                <span aria-hidden className="text-[10px] font-black opacity-70">✕</span>
+              </button>
+            )}
+            {o.noteQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => o.setNoteQuery('')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 font-bold text-amber-800 dark:text-amber-200 cursor-pointer"
+                title="Remove note filter"
+              >
+                Note: &ldquo;{o.noteQuery.trim()}&rdquo;
+                <span aria-hidden className="text-[10px] font-black opacity-70">✕</span>
+              </button>
             )}
           </div>
           <button
@@ -212,17 +282,34 @@ export default function OrderLog({
 
             <button
               type="button"
+              onClick={() => o.setIsNoteExpanded(!o.isNoteExpanded)}
+              className={`h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                o.isNoteExpanded || o.noteQuery.trim()
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                  : 'bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300'
+              }`}
+              title="Filter by Order Note / Team Tag"
+            >
+              <Tag className="h-3.5 w-3.5" />
+              <span>Note</span>
+              {o.noteQuery.trim() && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => o.setIsFiltersExpanded(!o.isFiltersExpanded)}
-              className={`h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all shrink-0 ${
-                o.isFiltersExpanded || o.dateFilter !== 'all' || o.statusFilter !== 'all'
+              className={`h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                o.isFiltersExpanded || o.dateFilter !== 'today' || o.statusFilter !== 'all'
                   ? 'bg-[#e94560]/10 border-[#e94560]/30 text-[#e94560]'
                   : 'bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300'
               }`}
-              title="Filters"
+              title="Date & Status Filters"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Filters</span>
-              {(o.dateFilter !== 'all' || o.statusFilter !== 'all') && (
+              <span>Filter</span>
+              {(o.dateFilter !== 'today' || o.statusFilter !== 'all') && (
                 <span className="w-1.5 h-1.5 rounded-full bg-[#e94560]" />
               )}
             </button>
@@ -292,41 +379,63 @@ export default function OrderLog({
             ))}
           </div>
 
-          {/* Right side icons — fixed, never part of the scroll track */}
-          <div className="flex items-center gap-1 sm:gap-1.5 py-1 shrink-0">
+          {/* Right side controls — clear labeled pills so expand/collapse state is always obvious */}
+          <div className="flex items-center gap-1.5 py-1 shrink-0">
             <button
+              type="button"
               onClick={() => o.setIsSearchExpanded(!o.isSearchExpanded)}
-              className={`table-ctrl-btn w-8 h-8 rounded-md border flex items-center justify-center transition-all ${
+              className={`h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer ${
                 o.searchQuery.trim()
-                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
                   : o.isSearchExpanded
                     ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
-                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              title="Search"
+                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+              }`}
+              title="Toggle global order search"
             >
-              <Search className="h-4 w-4" />
+              <Search className="h-3.5 w-3.5" />
+              <span>Search</span>
             </button>
             <button
+              type="button"
+              onClick={() => o.setIsNoteExpanded(!o.isNoteExpanded)}
+              className={`relative h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer ${
+                o.noteQuery.trim()
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                  : o.isNoteExpanded
+                    ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
+                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+              }`}
+              title="Filter inside order notes / team tags"
+            >
+              <Tag className="h-3.5 w-3.5" />
+              <span>Notes</span>
+              {o.noteQuery.trim() && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => o.setIsFiltersExpanded(!o.isFiltersExpanded)}
-              className={`table-ctrl-btn relative w-8 h-8 rounded-md border flex items-center justify-center transition-all ${
+              className={`relative h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer ${
                 o.statusFilter !== 'all' || (o.dateFilter && o.dateFilter !== 'today')
-                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
                   : o.isFiltersExpanded
                     ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
-                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              title="Filters"
+                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+              }`}
+              title="Date & Status Filters"
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filters</span>
               {(o.statusFilter !== 'all' || (o.dateFilter && o.dateFilter !== 'today')) && (
-                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-blue-600" />
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
               )}
             </button>
 
             <Link
               href="/admin/reporting"
-              className="table-ctrl-btn w-8 h-8 rounded-md border border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex items-center justify-center transition-all"
+              className="table-ctrl-btn h-8 w-8 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex items-center justify-center transition-all"
               title="View reports"
             >
               <TrendingUp className="h-4 w-4" />
@@ -336,13 +445,62 @@ export default function OrderLog({
 
         {/* Expanded Search Input */}
         {o.isSearchExpanded && (
-          <div className="bg-white/95 dark:bg-[#16162a]/95 border-x border-gray-200 dark:border-gray-800 px-4 py-3 flex gap-2 animate-fade-in border-b shadow-xs">
+          <div className="bg-white/95 dark:bg-[#16162a]/95 border-x border-gray-200 dark:border-gray-800 px-3 sm:px-4 py-2.5 flex gap-2 animate-fade-in border-b shadow-xs">
             <AdminSearchInput
               value={o.searchQuery}
               onChange={o.setSearchQuery}
               placeholder="Search by order no, customer, phone, coupon or notes..."
               className="flex-1 w-full"
             />
+          </div>
+        )}
+
+        {/* Expanded Note Keyword Filter Panel */}
+        {o.isNoteExpanded && (
+          <div className="bg-amber-50/40 dark:bg-amber-950/20 border-x border-gray-200 dark:border-gray-800 px-3 sm:px-4 py-2.5 space-y-2 animate-fade-in border-b shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <UnifiedSearchInput
+                value={o.noteQuery}
+                onChange={o.setNoteQuery}
+                placeholder="Filter strictly inside order notes (e.g. #staff1, urgent, gift)..."
+                size="sm"
+                resultCount={o.noteQuery.trim() ? o.totalRows : undefined}
+                className="flex-1 bg-white dark:bg-[#16162a]"
+              />
+              {o.noteQuery.trim() && o.dateFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => o.setDateFilter('all')}
+                  className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Search All Dates
+                </button>
+              )}
+            </div>
+            {o.bookerTags.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 shrink-0">
+                  Team Tags:
+                </span>
+                {o.bookerTags.map((tag) => {
+                  const isActive = o.noteQuery.trim().replace(/^#/, '').toLowerCase() === tag.code.toLowerCase();
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => o.setNoteQuery(isActive ? '' : `#${tag.code}`)}
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border ${
+                        isActive
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-200 border-amber-200 dark:border-amber-800/60 hover:border-amber-400'
+                      }`}
+                    >
+                      #{tag.code} <span className="opacity-75">({tag.name})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -371,6 +529,7 @@ export default function OrderLog({
                 className="bg-transparent border-0 text-xs font-bold focus:outline-none text-gray-900 dark:text-white cursor-pointer py-1.5"
               >
                 <option value="all">All Statuses</option>
+                <option value="non_delivered">Non-Delivered (Active)</option>
                 <option value="pending">Pending</option>
                 <option value="placed">Placed</option>
                 <option value="confirmed">Confirmed</option>

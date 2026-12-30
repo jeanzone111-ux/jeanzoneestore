@@ -211,9 +211,18 @@ export async function POST(request: NextRequest) {
     let processed = false;
 
     if (!isVideo && !isIcoFavicon) {
+      const isBannerOrHero =
+        type === 'banner' ||
+        type === 'hero' ||
+        String(folder || '').toLowerCase().includes('banner') ||
+        String(folder || '').toLowerCase().includes('hero') ||
+        baseName.toLowerCase().includes('banner') ||
+        baseName.toLowerCase().includes('hero');
+
       const optimized = await compressImageBufferToWebp(inputBuffer, {
-        maxKb: MAX_KB,
-        maxDim: MAX_DIM,
+        maxKb: isBannerOrHero ? 220 : Math.max(MAX_KB, 100),
+        hardCapKb: isBannerOrHero ? 260 : 130,
+        maxDim: isBannerOrHero ? 1920 : Math.max(MAX_DIM, 1400),
         isFavicon,
       });
       outputBuffer = optimized.buffer;

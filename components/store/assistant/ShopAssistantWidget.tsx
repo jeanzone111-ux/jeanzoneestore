@@ -14,6 +14,7 @@ import type {
 import { useCartStore } from '@/lib/store/cartStore';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
+import { sortBySizeLabel } from '@/lib/utils/sortVariantSizes';
 import { flyToCart } from '@/lib/utils/flyAnimation';
 import {
   Sparkles,
@@ -1228,7 +1229,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                     <span className="text-[10px] font-extrabold uppercase text-gray-400 mr-0.5">
                                       {lang === 'urdu' ? 'سائز:' : 'Size:'}
                                     </span>
-                                    {sizesForActiveColor.map((v) => {
+                                    {sortBySizeLabel(sizesForActiveColor, (v) => v.size || '').map((v) => {
                                       const isSel = activeVar?.id === v.id;
                                       const isOos = v.stock <= 0 && !prod.is_preorder;
                                       return (
@@ -1267,7 +1268,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                     </div>
                                   )}
                                   <div className="flex flex-wrap gap-1">
-                                    {prod.variants.map((v) => {
+                                    {sortBySizeLabel(prod.variants, (v) => v.size || v.color || '').map((v) => {
                                       const label =
                                         prod.colors.length === 1 && v.size
                                           ? v.size

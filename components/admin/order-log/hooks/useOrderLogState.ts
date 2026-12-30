@@ -25,6 +25,13 @@ import {
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
 import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import { usePullToRefresh } from '@/lib/utils/pullRefresh';
+import type { OrdersFilterSummary } from '@/app/api/admin/orders/route';
+
+export interface BookerQuickTag {
+  id: string;
+  name: string;
+  code: string;
+}
 
 export interface CustomerFilter {
   id?: string;
@@ -53,7 +60,9 @@ export function useOrderLogState({
 }: UseOrderLogStateProps) {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [summary, setSummary] = useState<OrdersFilterSummary | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [bookerTags, setBookerTags] = useState<BookerQuickTag[]>([]);
 
   const initialResolvedTab: OrderLogTab =
     initialTab && (BASE_TABS as readonly string[]).includes(initialTab)
@@ -65,6 +74,7 @@ export function useOrderLogState({
   const [activeTab, setActiveTab] = useState<OrderLogTab>(initialResolvedTab);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
+  const [isNoteExpanded, setIsNoteExpanded] = useState(false);
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
 
   // Order Creator Canvas
@@ -78,6 +88,7 @@ export function useOrderLogState({
 
   // Search & Filters inputs (initialized with deterministic defaults matching SSR)
   const [searchQuery, setSearchQuery] = useState('');
+  const [noteQuery, setNoteQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [dateFilter, setDateFilter] = useState<string>(initialDateFilter);
   const [customStartDate, setCustomStartDate] = useState('');
@@ -93,6 +104,7 @@ export function useOrderLogState({
 
   const isFirstFetch = useRef(true);
   const prevSearchTermRef = useRef('');
+  const prevNoteTermRef = useRef('');
   const prevInitialOrdersRef = useRef(initialOrders);
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeReqIdRef = useRef(0);
@@ -156,6 +168,7 @@ export function useOrderLogState({
       const count = typeof data.totalCount === 'number' ? data.totalCount : loadedOrders.length;
       setOrders(loadedOrders);
       setTotalRows(count);
+      setSummary((data.summary as OrdersFilterSummary | undefined) ?? null);
       return { orders: loadedOrders, totalCount: count };
     } catch (err: unknown) {
       const isAbort = err instanceof Error && err.name === 'AbortError';
@@ -186,6 +199,7 @@ export function useOrderLogState({
     await fetchOrdersFromApi(
       {
         search: term,
+        note: noteQuery.trim() || undefined,
         coupon: selectedCoupon || undefined,
         tab,
         status: stFilter,
@@ -307,13 +321,16 @@ export function useOrderLogState({
     setSelectedCustomer(null);
     setSelectedCoupon(null);
     setSearchQuery('');
+    setNoteQuery('');
     setIsSearchExpanded(false);
+    setIsNoteExpanded(false);
     setStatusFilter('all');
     setActiveTab('all');
     setDateFilter('today');
     setCustomStartDate('');
     setCustomEndDate('');
     setCurrentPage(1);
+    setSummary(null);
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.removeItem(ORDERS_FILTER_STORAGE_KEY);
@@ -324,6 +341,62 @@ export function useOrderLogState({
     fetchOrdersByDate('today', undefined, undefined, 1, rowsPerPage, 'all', 'all');
     toast.success('Filters cleared');
   };
+
+  // Lazily fetch saved team note-tag presets once for 1-tap note filtering
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/reporting/bookers', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d || !Array.isArray(d.bookers)) return;
+        setBookerTags(
+          d.bookers
+            .filter((b: { is_active?: boolean; code?: string }) => b.is_active !== false && b.code)
+            .map((b: { id: string; name: string; code: string }) => ({ id: b.id, name: b.name, code: b.code }))
+        );
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  // Dedicated Note filter effect (honors active dateFilter, tab, status)
+  useEffect(() => {
+    if (!isInitialized) return;
+    const nTerm = noteQuery.trim();
+    const prevN = prevNoteTermRef.current;
+    prevNoteTermRef.current = nTerm;
+
+    if (!nTerm) {
+      if (prevN && !searchQuery.trim() && !selectedCustomer && !selectedCoupon) {
+        fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
+      }
+      return;
+    }
+
+    const delayMs = prevN === nTerm ? 0 : (prevN === '' ? 0 : 250);
+    const run = () => {
+      fetchOrdersFromApi(
+        {
+          note: nTerm,
+          search: searchQuery.trim() || undefined,
+          timeRange: dateFilter,
+          startDate: customStartDate || undefined,
+          endDate: customEndDate || undefined,
+          tab: activeTab,
+          status: statusFilter,
+          limit: 200,
+        },
+        { errorMessage: 'Failed to filter orders by note' }
+      );
+    };
+    if (delayMs === 0) {
+      run();
+      return;
+    }
+    const t = setTimeout(run, delayMs);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInitialized, noteQuery, dateFilter, customStartDate, customEndDate, activeTab, statusFilter]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -372,6 +445,7 @@ export function useOrderLogState({
       params.has('tab') ||
       params.has('status') ||
       params.has('search') ||
+      params.has('note') ||
       params.has('customerId') ||
       params.has('customerPhone') ||
       params.has('customerName') ||
@@ -405,6 +479,12 @@ export function useOrderLogState({
       if (qParam) {
         setSearchQuery(qParam);
         setIsSearchExpanded(true);
+      }
+
+      const noteParam = params.get('note');
+      if (noteParam) {
+        setNoteQuery(noteParam);
+        setIsNoteExpanded(true);
       }
 
       const pageParam = params.get('page');
@@ -452,6 +532,10 @@ export function useOrderLogState({
             setSearchQuery(saved.searchQuery);
             setIsSearchExpanded(true);
           }
+          if (saved.noteQuery) {
+            setNoteQuery(saved.noteQuery);
+            setIsNoteExpanded(true);
+          }
           if (saved.selectedCustomer) {
             setSelectedCustomer(saved.selectedCustomer);
             fetchOrdersForCustomer(saved.selectedCustomer);
@@ -482,6 +566,8 @@ export function useOrderLogState({
       setStatusFilter(stParam || 'all');
       const qParam = p.get('search');
       setSearchQuery(qParam || '');
+      const noteParam = p.get('note');
+      setNoteQuery(noteParam || '');
       const cId = p.get('customerId') || undefined;
       const cPhone = p.get('customerPhone') || undefined;
       const cName = p.get('customerName') || undefined;
@@ -518,6 +604,7 @@ export function useOrderLogState({
         activeTab,
         statusFilter,
         searchQuery,
+        noteQuery,
         selectedCustomer,
         selectedCoupon,
         currentPage,
@@ -542,6 +629,9 @@ export function useOrderLogState({
     }
     if (searchQuery.trim()) {
       params.set('search', searchQuery.trim());
+    }
+    if (noteQuery.trim()) {
+      params.set('note', noteQuery.trim());
     }
     if (selectedCustomer?.id) {
       params.set('customerId', selectedCustomer.id);
@@ -573,6 +663,7 @@ export function useOrderLogState({
     activeTab,
     statusFilter,
     searchQuery,
+    noteQuery,
     selectedCustomer,
     selectedCoupon,
     currentPage,
@@ -644,7 +735,7 @@ export function useOrderLogState({
 
   useEffect(() => {
     if (!isInitialized) return;
-    if (selectedCustomer || selectedCoupon || searchQuery.trim()) {
+    if (selectedCustomer || selectedCoupon || searchQuery.trim() || noteQuery.trim()) {
       isFirstFetch.current = false;
       return;
     }
@@ -889,17 +980,28 @@ export function useOrderLogState({
     selectedCustomer ||
     selectedCoupon ||
     searchQuery.trim() ||
+    noteQuery.trim() ||
     statusFilter !== 'all' ||
     activeTab !== 'all' ||
     (dateFilter && dateFilter !== 'today')
   );
 
-  // Pull-to-Refresh: bypass SWR cache and reload active view (search / customer / date)
+  // Pull-to-Refresh: bypass SWR cache and reload active view (search / note / customer / date)
   usePullToRefresh(async () => {
     invalidateOrdersCache();
-    if (searchQuery.trim()) {
+    if (searchQuery.trim() || noteQuery.trim()) {
       await fetchOrdersFromApi(
-        { search: searchQuery.trim(), coupon: selectedCoupon || undefined, tab: activeTab, status: statusFilter, limit: 200 },
+        {
+          search: searchQuery.trim() || undefined,
+          note: noteQuery.trim() || undefined,
+          timeRange: dateFilter,
+          startDate: customStartDate || undefined,
+          endDate: customEndDate || undefined,
+          coupon: selectedCoupon || undefined,
+          tab: activeTab,
+          status: statusFilter,
+          limit: 200,
+        },
         { silent: true, errorMessage: 'Failed to refresh orders' }
       );
       return;
@@ -940,6 +1042,8 @@ export function useOrderLogState({
   return {
     router,
     orders,
+    summary,
+    bookerTags,
     isRefreshing,
     isFullWidth,
     setIsFullWidth,
@@ -949,6 +1053,8 @@ export function useOrderLogState({
     setSelectedOrderIds,
     isSearchExpanded,
     setIsSearchExpanded,
+    isNoteExpanded,
+    setIsNoteExpanded,
     isFiltersExpanded,
     setIsFiltersExpanded,
     isCreateCanvasOpen,
@@ -956,6 +1062,8 @@ export function useOrderLogState({
     visibleColumns,
     searchQuery,
     setSearchQuery,
+    noteQuery,
+    setNoteQuery,
     statusFilter,
     setStatusFilter,
     dateFilter,
