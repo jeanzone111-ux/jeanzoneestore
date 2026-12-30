@@ -54,12 +54,15 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
       const attrKey = `ai_attr_${placedOrder.orderNumber}`;
       if (sessionStorage.getItem(attrKey)) return;
       sessionStorage.setItem(attrKey, '1');
+      const visitorId = localStorage.getItem('store_ai_visitor_id') || '';
+      if (!visitorId) return;
       fetch('/api/assistant/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'order_converted',
           sessionId: parsed.sessionId,
+          visitorId,
           orderId: placedOrder.orderNumber,
         }),
       }).catch(() => {});

@@ -1,5 +1,5 @@
+import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { unstable_cache } from 'next/cache';
 import { normalizePkPhone } from '@/lib/phone';
 import { getSizeGuides } from '@/lib/services/sizeGuides';
 import { PostExClient } from '@/lib/postex/client';
@@ -1559,47 +1559,82 @@ function phoneLast10(phone: string): string {
   return digits.slice(-10);
 }
 
+function constantTimeHashEqual(a: string, b: string): boolean {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
 export async function trackAssistantOrder(
   orderNumber: string,
-  phone: string
+  phone: string,
+  signedAccessToken?: string | null
 ): Promise<AssistantOrderDTO | null> {
+  const cleanToken = (signedAccessToken || '').trim();
   const cleanRaw = orderNumber.replace(/^#+/, '').replace(/[.,;:!?]+$/, '').trim().toUpperCase();
   const digitsOnly = cleanRaw.replace(/\D/g, '');
   const inputLast10 = phoneLast10(phone);
   const natPhone = normalizePkPhone(phone.trim());
-  if (!cleanRaw || (!inputLast10 && !natPhone)) return null;
 
-  // Match ANY order format: TV-6824, Tv6824, TV 6824, #6824, 6824
-  const orFilters = [`order_number.ilike.${cleanRaw}`];
-  if (digitsOnly.length >= 3) {
-    orFilters.push(`order_number.ilike.%-${digitsOnly}`);
-    orFilters.push(`order_number.ilike.%${digitsOnly}`);
+  // Path A: Signed unguessable order access_token (e.g. from /order/<token> confirmation link)
+  let matched: Record<string, unknown> | null = null;
+  let verifiedBySignedToken = false;
+
+  if (cleanToken.length >= 24 && /^[a-zA-Z0-9_-]{24,128}$/.test(cleanToken)) {
+    const { data: tokenRow } = await supabaseAdmin
+      .from('orders')
+      .select(
+        'id, order_number, status, fulfillment_status, payment_status, total, created_at, customer_phone, tracking_number, courier_name, tracking_url, access_token, items, order_items(name, variant_label, quantity)'
+      )
+      .eq('access_token', cleanToken)
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (tokenRow && constantTimeHashEqual(String(tokenRow.access_token || ''), cleanToken)) {
+      matched = tokenRow as unknown as Record<string, unknown>;
+      verifiedBySignedToken = true;
+    }
   }
 
-  const { data: candidates, error } = await supabaseAdmin
-    .from('orders')
-    .select(
-      'id, order_number, status, fulfillment_status, payment_status, total, created_at, customer_phone, tracking_number, courier_name, tracking_url, access_token, items, order_items(name, variant_label, quantity)'
-    )
-    .is('deleted_at', null)
-    .or(orFilters.join(','))
-    .order('created_at', { ascending: false })
-    .limit(15);
+  // Path B: Exact order_number + constant-time phone verification (NEVER exposes access_token!)
+  if (!matched) {
+    if (!cleanRaw || (!inputLast10 && !natPhone)) {
+      constantTimeHashEqual('dummy', 'mismatch');
+      return null;
+    }
 
-  if (error) {
-    console.error('[Assistant trackAssistantOrder] DB error:', error.message);
-    return null;
+    const orFilters = [`order_number.ilike.${cleanRaw}`];
+    if (digitsOnly.length >= 3) {
+      orFilters.push(`order_number.ilike.%-${digitsOnly}`);
+      orFilters.push(`order_number.ilike.%${digitsOnly}`);
+    }
+
+    const { data: candidates, error } = await supabaseAdmin
+      .from('orders')
+      .select(
+        'id, order_number, status, fulfillment_status, payment_status, total, created_at, customer_phone, tracking_number, courier_name, tracking_url, items, order_items(name, variant_label, quantity)'
+      )
+      .is('deleted_at', null)
+      .or(orFilters.join(','))
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (error || !candidates || candidates.length === 0) {
+      constantTimeHashEqual('dummy', 'mismatch');
+      return null;
+    }
+
+    for (const row of candidates) {
+      const rawDb = String(row.customer_phone || '');
+      const dbLast10 = phoneLast10(rawDb);
+      const dbNorm = normalizePkPhone(rawDb);
+      const matchLast10 = Boolean(inputLast10 && dbLast10 && constantTimeHashEqual(inputLast10, dbLast10));
+      const matchNorm = Boolean(natPhone && dbNorm && constantTimeHashEqual(natPhone, dbNorm));
+      if (matchLast10 || matchNorm) {
+        matched = row as unknown as Record<string, unknown>;
+        break;
+      }
+    }
   }
-  if (!candidates || candidates.length === 0) return null;
-
-  // Strictly match verified customer phone across ALL formats (03xx, +923xx, 923xx, 3xx, dashes/spaces)
-  const matched = candidates.find((row) => {
-    const rawDb = String(row.customer_phone || '');
-    const dbLast10 = phoneLast10(rawDb);
-    if (inputLast10 && dbLast10 && dbLast10 === inputLast10) return true;
-    const dbNorm = normalizePkPhone(rawDb);
-    return Boolean(dbNorm && natPhone && dbNorm === natPhone);
-  });
 
   if (!matched) return null;
 
@@ -1618,7 +1653,7 @@ export async function trackAssistantOrder(
   const trackingNum = matched.tracking_number ? String(matched.tracking_number) : null;
   const courierName = matched.courier_name ? String(matched.courier_name) : null;
 
-  // Live courier status lookup (PostEx) with 3.5s safe timeout so customer sees EXACT current parcel location!
+  // Live courier status lookup (PostEx) with 3.5s safe timeout
   let liveCourierStatus: string | null = null;
   let liveCourierCity: string | null = null;
   if (trackingNum && (!courierName || /postex/i.test(courierName))) {
@@ -1643,11 +1678,13 @@ export async function trackAssistantOrder(
       ? `https://postex.pk/tracking?cn=${encodeURIComponent(trackingNum)}`
       : null);
 
-  const trackUrl = matched.access_token
-    ? `/order/${encodeURIComponent(String(matched.access_token))}`
-    : trackingNum
+  // SECURITY: NEVER echo orders.access_token (or name/address/phone/email) in guest tracking responses or chat logs!
+  const trackUrl = trackingNum
     ? `/track-order?cn=${encodeURIComponent(trackingNum)}`
-    : `/track-order?order=${encodeURIComponent(ordNum)}`;
+    : `/track-order`;
+
+  // Suppress unused variable lint while preserving verifiedBySignedToken audit clarity
+  void verifiedBySignedToken;
 
   return {
     order_number: ordNum,

@@ -68,6 +68,46 @@ function getOrCreateVisitorId(): string {
   }
 }
 
+function readInitialAssistantState(cfg: ReturnType<typeof resolveAssistantConfig>): {
+  messages: ChatMessage[];
+  sessionId: string | null;
+  memory: Record<string, string>;
+} {
+  const defaultWelcome: ChatMessage[] = [
+    {
+      id: 'welcome',
+      role: 'assistant',
+      content: cfg.greeting,
+      quickReplies: cfg.quick_buttons,
+    },
+  ];
+  if (typeof window === 'undefined') {
+    return { messages: defaultWelcome, sessionId: null, memory: {} };
+  }
+  const ttlMs = (cfg.session_ttl_minutes ?? 30) * 60_000;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
+      const isExpired = ttlMs > 0 && lastAt > 0 && Date.now() - lastAt > ttlMs;
+      if (!isExpired && Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+        return {
+          messages: parsed.messages,
+          sessionId: parsed.sessionId || null,
+          memory: parsed.memory && typeof parsed.memory === 'object' ? parsed.memory : {},
+        };
+      }
+      if (isExpired) {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { messages: defaultWelcome, sessionId: null, memory: {} };
+}
+
 export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetProps) {
   const pathname = usePathname();
   const cfg = resolveAssistantConfig(settings);
@@ -79,12 +119,13 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const addItem = useCartStore((s) => s.addItem);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
 
+  const [initialChat] = useState(() => readInitialAssistantState(cfg));
   const [open, setOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
   const [showMiniCart, setShowMiniCart] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [sessionMemory, setSessionMemory] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialChat.messages);
+  const [sessionId, setSessionId] = useState<string | null>(() => initialChat.sessionId);
+  const [sessionMemory, setSessionMemory] = useState<Record<string, string>>(() => initialChat.memory);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [lang, setLang] = useState<'auto' | 'roman' | 'urdu' | 'en'>('auto');
@@ -126,69 +167,36 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
     };
   }, [open]);
 
-  // Restore persisted chat history (auto-clear cleanly when idle longer than session_ttl_minutes!)
-  useEffect(() => {
+  // Check idle session expiry cleanly when shopper opens the popup (event-driven, zero cascading effect renders)
+  const handleOpenWidget = useCallback(() => {
     const ttlMs = (cfg.session_ttl_minutes ?? 30) * 60_000;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
-        const isExpired = ttlMs > 0 && lastAt > 0 && Date.now() - lastAt > ttlMs;
-        if (!isExpired && Array.isArray(parsed.messages) && parsed.messages.length > 0) {
-          setMessages(parsed.messages);
-          setSessionId(parsed.sessionId || null);
-          if (parsed.memory && typeof parsed.memory === 'object') {
-            setSessionMemory(parsed.memory);
+    if (ttlMs > 0) {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
+          if (lastAt > 0 && Date.now() - lastAt > ttlMs) {
+            localStorage.removeItem(STORAGE_KEY);
+            setSessionId(null);
+            setSessionMemory({});
+            setVisibleCounts({});
+            setMessages([
+              {
+                id: `welcome_${Date.now()}`,
+                role: 'assistant',
+                content: cfg.greeting,
+                quickReplies: cfg.quick_buttons,
+              },
+            ]);
           }
-          return;
         }
-        if (isExpired) {
-          localStorage.removeItem(STORAGE_KEY);
-        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
-    setMessages([
-      {
-        id: 'welcome',
-        role: 'assistant',
-        content: cfg.greeting,
-        quickReplies: cfg.quick_buttons,
-      },
-    ]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Also check idle session expiry whenever shopper re-opens the popup after being away
-  useEffect(() => {
-    if (!open) return;
-    const ttlMs = (cfg.session_ttl_minutes ?? 30) * 60_000;
-    if (ttlMs <= 0) return;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return;
-      const parsed = JSON.parse(saved);
-      const lastAt = typeof parsed.lastActivityAt === 'number' ? parsed.lastActivityAt : 0;
-      if (lastAt > 0 && Date.now() - lastAt > ttlMs) {
-        localStorage.removeItem(STORAGE_KEY);
-        setSessionId(null);
-        setSessionMemory({});
-        setVisibleCounts({});
-        setMessages([
-          {
-            id: `welcome_${Date.now()}`,
-            role: 'assistant',
-            content: cfg.greeting,
-            quickReplies: cfg.quick_buttons,
-          },
-        ]);
-      }
-    } catch {
-      // ignore
-    }
-  }, [open, cfg.session_ttl_minutes, cfg.greeting, cfg.quick_buttons]);
+    setOpen(true);
+  }, [cfg.session_ttl_minutes, cfg.greeting, cfg.quick_buttons]);
 
   // Persist history on change with lastActivityAt timestamp
   useEffect(() => {
@@ -573,7 +581,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
       fetch('/api/assistant/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'add_to_cart', sessionId }),
+        body: JSON.stringify({ type: 'add_to_cart', sessionId, visitorId: getOrCreateVisitorId() }),
       }).catch(() => {});
     }
 
@@ -605,6 +613,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           type: 'feedback',
           messageId: msg.serverMessageId,
           sessionId: sessionId || undefined,
+          visitorId: getOrCreateVisitorId(),
           feedback: val,
           ...(note ? { note } : {}),
         }),
@@ -623,7 +632,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         fetch('/api/assistant/feedback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'feedback', sessionId, feedback: val }),
+          body: JSON.stringify({ type: 'feedback', sessionId, visitorId: getOrCreateVisitorId(), feedback: val }),
         }).catch(() => {});
       }
     }
@@ -687,7 +696,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
             type="button"
             onClick={() => {
               dismissNudge();
-              setOpen(true);
+              handleOpenWidget();
             }}
             className="text-left text-[13px] font-semibold text-gray-800 dark:text-gray-200 leading-snug cursor-pointer"
           >
@@ -702,7 +711,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           type="button"
           onClick={() => {
             dismissNudge();
-            setOpen(true);
+            handleOpenWidget();
           }}
           aria-label={`Open ${cfg.name}`}
           style={{ backgroundColor: accent, ...launcherSideStyle }}
@@ -1067,7 +1076,16 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
             ) : (
               /* Chat Messages Stream */
               <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3.5 space-y-3 bg-gray-50/70 dark:bg-[#0f0f1b]">
-                {messages.map((msg) => (
+                {messages.map((msg) => {
+                  const msgProducts = msg.products && msg.products.length > 0 ? msg.products : null;
+                  const shownCount = visibleCounts[msg.id] ?? 3;
+                  const visibleProducts = msgProducts ? msgProducts.slice(0, shownCount) : [];
+                  const clientRemaining = msgProducts ? Math.max(0, msgProducts.length - visibleProducts.length) : 0;
+                  const serverRemaining = Math.max(0, msg.remainingCount ?? 0);
+                  const totalRemaining = clientRemaining + serverRemaining;
+                  const isFetchingMore = loadingMoreMsgId === msg.id;
+
+                  return (
                   <div
                     key={msg.id}
                     className={`flex flex-col ${
@@ -1086,14 +1104,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                     </div>
 
                     {/* Real In-Stock Product Cards (Seamless Infinite Load More: 0ms client batch + automatic next-batch fetch!) */}
-                    {msg.products && msg.products.length > 0 && (() => {
-                      const shownCount = visibleCounts[msg.id] ?? 3;
-                      const visibleProducts = msg.products.slice(0, shownCount);
-                      const clientRemaining = Math.max(0, msg.products.length - visibleProducts.length);
-                      const serverRemaining = Math.max(0, msg.remainingCount ?? 0);
-                      const totalRemaining = clientRemaining + serverRemaining;
-                      const isFetchingMore = loadingMoreMsgId === msg.id;
-                      return (
+                    {msgProducts && (
                       <div className="w-full space-y-2">
                         {visibleProducts.map((prod) => {
                           const varSelKey = `${msg.id}:${prod.id}`;
@@ -1368,8 +1379,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                           </div>
                         )}
                       </div>
-                      );
-                    })()}
+                    )}
 
                     {/* Size Chart Table / Image (Modern, Beginner-Friendly, Readable Typography) */}
                     {msg.sizeChart && (
@@ -1551,7 +1561,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                             fetch('/api/assistant/feedback', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ type: 'handoff', sessionId }),
+                              body: JSON.stringify({ type: 'handoff', sessionId, visitorId: getOrCreateVisitorId() }),
                             }).catch(() => {});
                           }
                         }}
@@ -1683,7 +1693,8 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
 
                 {/* Gentle, 1-click removable session rating bar after 3+ assistant replies */}
                 {!loading &&

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
+import { getCustomerSession } from '@/lib/utils/customer-auth';
+import { getCustomerOrders } from '@/lib/services/customers/orders';
 import { STORE_SETTINGS_ID } from '@/lib/config/singleton-ids';
 import { getSettings } from '@/lib/services/settings';
 import { resolveAssistantConfig } from '@/lib/ai/assistant-defaults';
@@ -27,7 +28,8 @@ import {
 } from '@/lib/ai/assistant-tools';
 import { routeText } from '@/lib/ai/router';
 import { decryptSecretObject } from '@/lib/utils/secret-crypto';
-import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 
 export const runtime = 'nodejs';
@@ -153,7 +155,7 @@ const getCachedTraining = unstable_cache(
 export async function POST(req: NextRequest) {
   try {
     const ip = await getClientIp();
-    const rl = checkRateLimit(`assistant:${ip}`, { max: 25, windowMs: 300_000 });
+    const rl = await checkPersistentRateLimit(`assistant:ip:${ip}`, { max: 25, windowMs: 300_000 });
     if (!rl.allowed) return tooManyRequests(rl.retryAfter);
 
     const body = (await req.json()) as {
@@ -223,11 +225,11 @@ export async function POST(req: NextRequest) {
 
     const visitorId = (body.visitorId || ip || 'anon').slice(0, 64);
 
-    // Per-User Burst Shield (12 msgs / min per visitor) — protects stability under thousands of concurrent shoppers
-    const userRl = checkRateLimit(`assistant:user:${visitorId}`, { max: 12, windowMs: 60_000 });
+    // Per-User Persistent Burst Shield (12 msgs / min per visitor) — shared across containers/restarts
+    const userRl = await checkPersistentRateLimit(`assistant:visitor:${visitorId}`, { max: 12, windowMs: 60_000 });
     if (!userRl.allowed) {
       return NextResponse.json({
-        sessionId: body.sessionId || null,
+        sessionId: null,
         messageId: null,
         reply: `Thoda sa intezar karein (kuch seconds baad dobara try karein), ya foran WhatsApp par hamari team se baat kar lein!`,
         products: [],
@@ -238,10 +240,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Fast cookie check: skip remote Supabase auth.getUser() round-trip (350-600ms!) for guest shoppers who aren't logged in!
-    const hasAuthCookie = req.cookies.getAll().some((c) => /auth-token/i.test(c.name));
+    // Server-verified HMAC HTTP-only customer session cookie (NEVER admin auth, NEVER browser body!)
+    const hasCustomerCookie = req.cookies.has('customer_session');
+    const customerSession = hasCustomerCookie ? await getCustomerSession() : null;
+    if (customerSession) {
+      const acctRl = await checkPersistentRateLimit(`assistant:acct:${customerSession.id}`, {
+        max: 20,
+        windowMs: 60_000,
+      });
+      if (!acctRl.allowed) return tooManyRequests(acctRl.retryAfter);
+    }
 
-    // Parallel load: cached training + cached store profile + cached store ops (DC/payments/courier) + STRICTLY VISITOR-SCOPED session memory + STRICTLY AUTH-SCOPED customer orders
+    // Parallel load: cached training + cached store profile + cached store ops + STRICTLY VISITOR-SCOPED session + STRICTLY SERVER-SESSION customer orders
     const [training, catalogProfile, opsSnapshot, existingSessionRes, availableSizeGuideNames, loggedInOrders] = await Promise.all([
       getCachedTraining(),
       getStoreCatalogProfile(),
@@ -249,36 +259,33 @@ export async function POST(req: NextRequest) {
       body.sessionId
         ? supabaseAdmin
             .from('assistant_sessions')
-            .select('metadata')
+            .select('id, metadata')
             .eq('id', body.sessionId)
             .eq('visitor_id', visitorId)
             .maybeSingle()
         : Promise.resolve({ data: null }),
       cfg.data_sources.size_charts ? listAssistantSizeGuideNames() : Promise.resolve([]),
-      cfg.data_sources.order_tracking && hasAuthCookie
+      cfg.data_sources.order_tracking && customerSession
         ? (async () => {
             try {
-              const sb = await createClient();
-              const { data: authData } = await sb.auth.getUser();
-              const user = authData?.user;
-              if (!user) return [];
-              const orParts: string[] = [];
-              if (user.email) orParts.push(`customer_email.ilike.${user.email}`);
-              if (user.phone) orParts.push(`customer_phone.eq.${user.phone}`);
-              if (orParts.length === 0) return [];
-              const { data: rows } = await supabaseAdmin
-                .from('orders')
-                .select('order_number, status, total_amount, created_at, tracking_number, courier_name')
-                .or(orParts.join(','))
-                .order('created_at', { ascending: false })
-                .limit(5);
-              return rows || [];
+              const orders = await getCustomerOrders();
+              return orders.slice(0, 5).map((o) => ({
+                order_number: o.order_number,
+                status: o.status,
+                total_amount: o.total,
+                created_at: o.created_at,
+                tracking_number: o.tracking_number || null,
+                courier_name: o.courier_name || null,
+              }));
             } catch {
               return [];
             }
           })()
         : Promise.resolve([]),
     ]);
+
+    // STRICT SESSION OWNERSHIP: never trust an arbitrary body.sessionId unless it is owned by THIS visitorId!
+    const verifiedSessionId: string | null = existingSessionRes.data?.id ? String(existingSessionRes.data.id) : null;
 
     const customSynonyms = training.filter((t) => t.kind === 'synonym');
     const customRules = training.filter((t) => t.kind === 'instruction');
@@ -463,16 +470,49 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (wantsOrderTrack && orderMatch && phoneMatch) {
-      trackedOrder = await trackAssistantOrder(orderMatch[1], phoneMatch[0]);
+    // Detect signed order access token (e.g. /order/<token> or 24-64 char token)
+    const signedTokenMatch =
+      userText.match(/\/order\/([a-zA-Z0-9_-]{24,128})/i) ||
+      (inOrderTrackFlow ? userText.match(/\b([a-f0-9]{32,64})\b/i) : null);
+
+    let trackAttemptLocked = false;
+    if (wantsOrderTrack && (signedTokenMatch || (orderMatch && phoneMatch))) {
+      // Mobile-CGNAT-fair persistent brute-force protection:
+      // 1) Per-order cap (5 / 15m): stops brute-forcing any single order even from distributed IPs.
+      // 2) Per-visitor+IP cap (5 / 15m): stops one user/device spamming guesses WITHOUT locking out other mobile shoppers sharing one carrier CGNAT IP.
+      // 3) High-ceiling IP flood cap (40 / 15m): stops rotating-visitor scripted floods from one IP.
+      const ordKey = (orderMatch?.[1] || signedTokenMatch?.[1]?.slice(0, 12) || 'unknown').toUpperCase();
+      const [ordTrackRl, visTrackRl, ipFloodRl] = await Promise.all([
+        checkPersistentRateLimit(`assistant:order-track:ord:${ordKey}`, {
+          max: 5,
+          windowMs: 15 * 60_000,
+        }),
+        checkPersistentRateLimit(`assistant:order-track:vis:${visitorId}:${ip}`, {
+          max: 5,
+          windowMs: 15 * 60_000,
+        }),
+        checkPersistentRateLimit(`assistant:order-track:ip-flood:${ip}`, {
+          max: 40,
+          windowMs: 15 * 60_000,
+        }),
+      ]);
+      if (!ordTrackRl.allowed || !visTrackRl.allowed || !ipFloodRl.allowed) {
+        trackAttemptLocked = true;
+      } else {
+        trackedOrder = await trackAssistantOrder(
+          orderMatch?.[1] || '',
+          phoneMatch?.[0] || '',
+          signedTokenMatch?.[1] || null
+        );
+      }
     }
 
-    // Deterministic, 100% Grounded Order Tracking & Privacy Handler (ZERO hallucinated status, ZERO random product cards!)
+    // Deterministic, 100% Grounded Order Tracking & Privacy Handler (ZERO order enumeration, ZERO PII leak!)
     if (isOrderPrivacyQuery) {
       return NextResponse.json({
-        sessionId: body.sessionId || null,
+        sessionId: verifiedSessionId,
         messageId: null,
-        reply: `Maazrat, privacy policy ke mutabiq main sirf aapka apna order verify kar sakta hoon. Apna Order Number (e.g. 6824) aur wohi Phone Number bhej dein jis se order place kiya tha.`,
+        reply: `Maazrat, privacy policy ke mutabiq main sirf aapka apna verified order dikha sakta hoon. Apna Order Number aur wohi Phone Number (ya signed order link) bhej dein.`,
         products: [],
         sizeChart: null,
         trackedOrder: null,
@@ -487,6 +527,23 @@ export async function POST(req: NextRequest) {
 
     if (wantsOrderTrack) {
       const currencySym = settings.currency_symbol || 'Rs.';
+      if (trackAttemptLocked) {
+        return NextResponse.json({
+          sessionId: verifiedSessionId,
+          messageId: null,
+          reply: `Security limit ke mutabiq kuch dair (15 minutes) baad dobara try karein, ya Track Order page / WhatsApp par check karein.`,
+          products: [],
+          sizeChart: null,
+          trackedOrder: null,
+          trackPageUrl: '/track-order',
+          memory,
+          quickReplies: ['Insaan se baat'],
+          whatsappHandoff: waUrl,
+          provider: 'fast-router',
+          model: 'order-track-rate-limited',
+        });
+      }
+
       if (trackedOrder) {
         const statusPretty = trackedOrder.status.replace(/_/g, ' ').toUpperCase();
         const liveCourierBit = trackedOrder.live_courier_status
@@ -495,9 +552,9 @@ export async function POST(req: NextRequest) {
         const courierBit = trackedOrder.tracking_number
           ? ` Courier: ${trackedOrder.courier_name || 'Assigned'} (CN #${trackedOrder.tracking_number}).`
           : '';
-        const reply = `Aapka order #${trackedOrder.order_number} verify ho gaya hai! Status: ${statusPretty} (${currencySym} ${trackedOrder.total_amount.toLocaleString()}).${liveCourierBit}${courierBit} Neeche button se full live tracking dekh sakte hain.`;
+        const reply = `Aapka order #${trackedOrder.order_number} verify ho gaya hai! Status: ${statusPretty} (${currencySym} ${trackedOrder.total_amount.toLocaleString()}).${liveCourierBit}${courierBit} Neeche button se live tracking dekh sakte hain.`;
         return NextResponse.json({
-          sessionId: body.sessionId || null,
+          sessionId: verifiedSessionId,
           messageId: null,
           reply,
           products: [],
@@ -512,45 +569,12 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      if (orderMatch && !phoneMatch) {
+      // SECURITY: Identical indistinguishable response for wrong phone, wrong token, OR missing order (never reveals whether an order number exists!)
+      if (signedTokenMatch || (orderMatch && phoneMatch)) {
         return NextResponse.json({
-          sessionId: body.sessionId || null,
+          sessionId: verifiedSessionId,
           messageId: null,
-          reply: `Order #${orderMatch[1]} check karne ke liye wohi Phone Number (e.g. 03XX-XXXXXXX) bhi bhej dein jis se order kiya tha — phir main exact live status dikha doonga.`,
-          products: [],
-          sizeChart: null,
-          trackedOrder: null,
-          trackPageUrl: `/track-order?order=${encodeURIComponent(orderMatch[1])}`,
-          memory,
-          quickReplies: ['Insaan se baat'],
-          whatsappHandoff: null,
-          provider: 'fast-router',
-          model: 'order-ask-phone',
-        });
-      }
-
-      if (!orderMatch && phoneMatch) {
-        return NextResponse.json({
-          sessionId: body.sessionId || null,
-          messageId: null,
-          reply: `Phone number mil gaya hai! Ab apna Order Number (e.g. 6824 ya TV-6824) bhi bhej dein taake main exact status verify kar sakoon.`,
-          products: [],
-          sizeChart: null,
-          trackedOrder: null,
-          trackPageUrl: '/track-order',
-          memory,
-          quickReplies: ['Insaan se baat'],
-          whatsappHandoff: null,
-          provider: 'fast-router',
-          model: 'order-ask-number',
-        });
-      }
-
-      if (orderMatch && phoneMatch) {
-        return NextResponse.json({
-          sessionId: body.sessionId || null,
-          messageId: null,
-          reply: `Order #${orderMatch[1]} is phone number ke saath match nahi hua. Baraye meharbani Order Number aur Phone Number dobara check karein, ya neeche Track Order page / WhatsApp par check karein.`,
+          reply: `In details par koi verified order nahi mila. Baraye meharbani apna Order Number aur Phone Number (ya signed order link) dobara check karein, ya Track Order page / WhatsApp par rabta karein.`,
           products: [],
           sizeChart: null,
           trackedOrder: null,
@@ -559,14 +583,14 @@ export async function POST(req: NextRequest) {
           quickReplies: ['Insaan se baat'],
           whatsappHandoff: waUrl,
           provider: 'fast-router',
-          model: 'order-not-found',
+          model: 'order-verification-failed',
         });
       }
 
       return NextResponse.json({
-        sessionId: body.sessionId || null,
+        sessionId: verifiedSessionId,
         messageId: null,
-        reply: `Order track karne ke liye apna Order Number (e.g. 6824) aur wohi Phone Number ek saath bhej dein — ya neeche Track Order page open karein.`,
+        reply: `Order verify karne ke liye apna Order Number aur wohi Phone Number ek saath bhej dein (ya apna signed order link share karein) — ya Track Order page open karein.`,
         products: [],
         sizeChart: null,
         trackedOrder: null,
@@ -651,9 +675,9 @@ export async function POST(req: NextRequest) {
       ])
     ).slice(0, 4);
 
-    // Helper to persist session memory on fast-router turns so Step 1 -> Step 2 -> Step 3 stays seamless!
+    // Helper to persist session memory on fast-router turns (STRICTLY scoped by verifiedSessionId + visitorId!)
     const persistFastTurn = async (fastReply: string, fastModel: string) => {
-      let sid = body.sessionId || null;
+      let sid = verifiedSessionId;
       if (!sid) {
         const { data: newSession } = await supabaseAdmin
           .from('assistant_sessions')
@@ -675,7 +699,8 @@ export async function POST(req: NextRequest) {
                 page_path: (body.pagePath || '/').slice(0, 200),
                 metadata: { ...prevMeta, memory },
               })
-              .eq('id', sid!);
+              .eq('id', sid!)
+              .eq('visitor_id', visitorId);
           } catch {}
         });
       }
@@ -1895,7 +1920,7 @@ export async function POST(req: NextRequest) {
       .filter((chip) => chip.trim().toLowerCase() !== clickedLower)
       .slice(0, 5);
 
-    let sessionId = body.sessionId || null;
+    let sessionId = verifiedSessionId;
 
     if (!sessionId) {
       const { data: newSession } = await supabaseAdmin
@@ -1942,7 +1967,8 @@ export async function POST(req: NextRequest) {
               metadata: { ...prevMeta, memory },
               ...(showWhatsappCard ? { handoff_triggered: true } : {}),
             })
-            .eq('id', sessionId);
+            .eq('id', sessionId)
+            .eq('visitor_id', visitorId);
         } catch (logErr) {
           console.error('[Assistant Chat] background log failed:', logErr);
         }
