@@ -9,6 +9,7 @@ import {
   resolveAssistantConfig,
   DEFAULT_SYNONYMS,
 } from '@/lib/ai/assistant-defaults';
+import { getModelAvailabilityWarning } from '@/lib/ai/assistant-model-guard';
 import { PROVIDERS, TEXT_MODELS } from '@/components/admin/settings/ai/aiModelsData';
 import AssistantLivePreview from './components/AssistantLivePreview';
 import AssistantSpotlightPicker from './components/AssistantSpotlightPicker';
@@ -22,7 +23,6 @@ import {
   X,
   Check,
   AlertCircle,
-  MessageCircle,
   ExternalLink,
   RefreshCw,
 } from '@/components/common/Icons';
@@ -68,7 +68,6 @@ function AdminAIAssistantInner() {
   const { settings, loading } = useSettings();
   const [activeTab, setActiveTab] = useState<AdminTab>('look');
   const [draft, setDraft] = useState<AssistantConfig>({});
-  const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Training state
@@ -88,6 +87,11 @@ function AdminAIAssistantInner() {
   const [clearingTraining, setClearingTraining] = useState(false);
   const [confirmClearArmed, setConfirmClearArmed] = useState(false);
   const [copyingClaudePrompt, setCopyingClaudePrompt] = useState(false);
+  const [brainVersions, setBrainVersions] = useState<
+    Array<{ id: string; version_number: number; label: string; created_at: string; item_count: number }>
+  >([]);
+  const [savingSnapshot, setSavingSnapshot] = useState(false);
+  const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [syncingSheet, setSyncingSheet] = useState(false);
   const [runningTests, setRunningTests] = useState(false);
   const [testSuiteResults, setTestSuiteResults] = useState<
@@ -155,13 +159,6 @@ function AdminAIAssistantInner() {
   const [savingKey, setSavingKey] = useState(false);
   const [testingKey, setTestingKey] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    if (!initialized && settings) {
-      setDraft(settings.assistant_config || {});
-      setInitialized(true);
-    }
-  }, [settings, initialized]);
 
   const resolved = resolveAssistantConfig(settings, draft);
 
@@ -654,13 +651,77 @@ function AdminAIAssistantInner() {
     }
   };
 
-  useEffect(() => {
-    if (activeTab === 'training') {
-      loadTraining();
-      if (!brainProfile) loadBrain(false);
+  const loadBrainVersions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/ai-assistant/brain-versions', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setBrainVersions(Array.isArray(data.versions) ? data.versions : []);
+      }
+    } catch {
+      // ignore if migration pending
     }
-    if (activeTab === 'chats' || activeTab === 'reports') loadChats();
-  }, [activeTab, loadTraining, loadBrain, brainProfile, loadChats]);
+  }, []);
+
+  const handleSaveBrainSnapshot = async () => {
+    setSavingSnapshot(true);
+    try {
+      const res = await fetch('/api/admin/ai-assistant/brain-versions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'snapshot' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Snapshot failed');
+        return;
+      }
+      toast.success(`Saved Brain snapshot v${data.version?.version_number || ''}`);
+      await loadBrainVersions();
+    } catch {
+      toast.error('Failed to save Brain snapshot');
+    } finally {
+      setSavingSnapshot(false);
+    }
+  };
+
+  const handleRestoreBrainVersion = async (versionId: string, versionNumber: number) => {
+    setRestoringVersionId(versionId);
+    try {
+      const res = await fetch('/api/admin/ai-assistant/brain-versions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore', versionId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Restore failed');
+        return;
+      }
+      toast.success(`Restored Brain v${versionNumber} (${data.restoredCount} items)`);
+      await loadTraining();
+    } catch {
+      toast.error('Failed to restore Brain version');
+    } finally {
+      setRestoringVersionId(null);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (activeTab === 'training') {
+        void loadTraining();
+        void loadBrainVersions();
+        if (!brainProfile) void loadBrain(false);
+      }
+      if (activeTab === 'chats' || activeTab === 'reports') void loadChats();
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, loadTraining, loadBrainVersions, loadBrain, brainProfile, loadChats]);
 
   const loadKeyStatus = useCallback(async (provider: string) => {
     if (!provider) return;
@@ -684,9 +745,14 @@ function AdminAIAssistantInner() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'model') {
-      loadKeyStatus(resolved.primary_provider);
-    }
+    if (activeTab !== 'model') return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadKeyStatus(resolved.primary_provider);
+    });
+    return () => {
+      active = false;
+    };
   }, [activeTab, resolved.primary_provider, loadKeyStatus]);
 
   const handleSaveDedicatedKey = async (clear = false) => {
@@ -856,7 +922,7 @@ function AdminAIAssistantInner() {
     }
   };
 
-  if (loading && !initialized) {
+  if (loading && !settings) {
     return (
       <div className="space-y-4">
         <div className="h-20 rounded-2xl bg-white border border-gray-200 animate-pulse" />
@@ -1451,6 +1517,55 @@ function AdminAIAssistantInner() {
                 )}
               </div>
 
+              {(() => {
+                const primaryWarn = getModelAvailabilityWarning(resolved.primary_provider, resolved.primary_model);
+                const fallbackWarn = getModelAvailabilityWarning(resolved.fallback_provider, resolved.fallback_model);
+                const activeWarn = primaryWarn || fallbackWarn;
+                if (!activeWarn) return null;
+                return (
+                  <div
+                    className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      activeWarn.severity === 'error'
+                        ? 'border-red-300 bg-red-50/90 text-red-900'
+                        : 'border-amber-300 bg-amber-50/90 text-amber-900'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-xs leading-relaxed">
+                        <p className="font-extrabold">
+                          Model Warning ({activeWarn.model}): AI replies may fall back to plain search
+                        </p>
+                        <p className="opacity-90 mt-0.5">{activeWarn.reason}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchDraft({
+                          ...(primaryWarn
+                            ? {
+                                primary_provider: primaryWarn.recommendedProvider,
+                                primary_model: primaryWarn.recommendedModel,
+                              }
+                            : {}),
+                          ...(fallbackWarn
+                            ? {
+                                fallback_provider: fallbackWarn.recommendedProvider,
+                                fallback_model: fallbackWarn.recommendedModel,
+                              }
+                            : {}),
+                        })
+                      }
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1a1a2e] hover:bg-[#e94560] text-white text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Switch to {activeWarn.recommendedModel}</span>
+                    </button>
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-gray-700">Primary Provider</label>
@@ -1703,6 +1818,57 @@ function AdminAIAssistantInner() {
                 ) : (
                   <div className="h-14 rounded-xl bg-gray-100 animate-pulse" />
                 )}
+
+                {/* Brain Version History & 1-Click Rollback */}
+                <div className="rounded-xl border border-gray-200/80 bg-gray-50/70 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-extrabold text-gray-700 uppercase tracking-wide">
+                      JSON Brain Version History ({brainVersions.length})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveBrainSnapshot}
+                      disabled={savingSnapshot}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 hover:border-gray-400 text-[11px] font-bold text-gray-800 cursor-pointer disabled:opacity-50"
+                    >
+                      {savingSnapshot ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      <span>{savingSnapshot ? 'Saving...' : 'Save Snapshot'}</span>
+                    </button>
+                  </div>
+                  {brainVersions.length === 0 ? (
+                    <p className="text-[11px] text-gray-500">
+                      No snapshots saved yet — save a checkpoint before major training edits for 1-click rollback.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {brainVersions.slice(0, 6).map((ver) => (
+                        <div
+                          key={ver.id}
+                          className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-gray-200/80 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-extrabold text-gray-900">v{ver.version_number}</span>{' '}
+                            <span className="text-gray-600 truncate">{ver.label}</span>{' '}
+                            <span className="text-gray-400">({ver.item_count} items)</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreBrainVersion(ver.id, ver.version_number)}
+                            disabled={restoringVersionId === ver.id}
+                            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 hover:bg-gray-100 text-[10.5px] font-bold text-gray-800 cursor-pointer disabled:opacity-50"
+                          >
+                            {restoringVersionId === ver.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-3 h-3" />
+                            )}
+                            <span>Restore</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 {/* Drag & Drop Single-File JSON Brain Uploader */}
                 <div

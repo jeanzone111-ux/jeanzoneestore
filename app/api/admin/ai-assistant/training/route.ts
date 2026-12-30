@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { validateAssistantBrainJson } from '@/lib/ai/assistant-brain-schema';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,14 @@ export async function POST(req: NextRequest) {
 
     // Bulk import support (used by Single-File JSON Brain Import: replace | merge | append)
     if (Array.isArray(body.items)) {
+      const validation = validateAssistantBrainJson(body);
+      if (!validation.ok || !validation.sanitized) {
+        return NextResponse.json(
+          { error: validation.error || 'Invalid Brain JSON payload', warnings: validation.warnings },
+          { status: 400 }
+        );
+      }
+
       const importMode: 'replace' | 'merge' | 'append' =
         body.importMode === 'merge' || body.importMode === 'append' || body.importMode === 'replace'
           ? body.importMode
@@ -40,17 +49,39 @@ export async function POST(req: NextRequest) {
           ? 'replace'
           : 'append';
 
-      const rows = body.items
-        .filter((it: Record<string, unknown>) => VALID_KINDS.has(String(it?.kind || '')))
-        .map((it: Record<string, unknown>, idx: number) => ({
-          kind: String(it.kind),
-          title: String(it.title || '').trim(),
-          input_text: String(it.input_text || '').trim(),
-          output_text: String(it.output_text || '').trim(),
-          active: it.active !== false,
-          sort_order: Number(it.sort_order ?? idx + 1),
-        }))
-        .filter((r: { input_text: string; output_text: string }) => r.input_text || r.output_text);
+      const rows = validation.sanitized.items.map((it, idx) => ({
+        kind: it.kind,
+        title: it.title,
+        input_text: it.input_text,
+        output_text: it.output_text,
+        active: it.active,
+        sort_order: idx + 1,
+      }));
+
+      // Auto-snapshot current training before destructive replace (best-effort if version table exists)
+      if (importMode === 'replace') {
+        try {
+          const { data: prevRows } = await supabaseAdmin
+            .from('assistant_training')
+            .select('kind, title, input_text, output_text, active');
+          if (prevRows && prevRows.length > 0) {
+            const { data: latest } = await supabaseAdmin
+              .from('assistant_brain_versions')
+              .select('version_number')
+              .order('version_number', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            await supabaseAdmin.from('assistant_brain_versions').insert({
+              version_number: Number(latest?.version_number || 0) + 1,
+              label: `Auto-backup before Replace (${prevRows.length} items)`,
+              snapshot: { schema_version: '2.0', items: prevRows },
+              created_by: 'admin-auto',
+            });
+          }
+        } catch {
+          // Graceful on un-migrated clones
+        }
+      }
 
       if (importMode === 'replace') {
         await supabaseAdmin

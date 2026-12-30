@@ -135,11 +135,11 @@ export function resolveAssistantConfig(
       policies: raw.data_sources?.policies !== false,
       order_tracking: raw.data_sources?.order_tracking !== false,
     },
-    primary_provider: (raw.primary_provider || '').trim() || settings?.content_provider || 'groq',
+    primary_provider: (raw.primary_provider || '').trim() || settings?.content_provider || 'gemini',
     primary_model:
-      (raw.primary_model || '').trim() || settings?.content_model || 'llama-3.3-70b-versatile',
+      (raw.primary_model || '').trim() || settings?.content_model || 'gemini-3.5-flash-lite',
     fallback_provider: (raw.fallback_provider || '').trim() || 'gemini',
-    fallback_model: (raw.fallback_model || '').trim() || 'gemini-2.5-flash-lite',
+    fallback_model: (raw.fallback_model || '').trim() || 'gemini-3.5-flash-lite',
     daily_message_limit:
       typeof raw.daily_message_limit === 'number' && raw.daily_message_limit > 0
         ? raw.daily_message_limit

@@ -3739,7 +3739,7 @@ DECLARE
   v_q JSONB; v_key TEXT; v_raw_q TEXT; v_clean_q TEXT; v_escaped_q TEXT; v_tsq tsquery;
   v_min_price NUMERIC; v_max_price NUMERIC; v_sale_only BOOLEAN; v_in_stock_only BOOLEAN;
   v_limit INTEGER; v_offset INTEGER; v_exclude_ids uuid[]; v_colors TEXT[]; v_size_tokens TEXT[];
-  v_total INTEGER; v_items JSONB; v_primary_count INTEGER; v_use_trgm BOOLEAN;
+  v_total INTEGER; v_items JSONB; v_primary_count INTEGER; v_use_trgm BOOLEAN; v_trgm_token TEXT;
 BEGIN
   IF p_queries IS NULL OR jsonb_typeof(p_queries) <> 'array' THEN RETURN; END IF;
   FOR v_q IN SELECT value FROM jsonb_array_elements(p_queries) WITH ORDINALITY AS t(value, ord) WHERE ord <= 8 LOOP
@@ -3768,6 +3768,11 @@ BEGIN
       ) probe;
     END IF;
     v_use_trgm := (v_clean_q <> '' AND length(v_clean_q) >= 4 AND v_primary_count = 0);
+    v_trgm_token := v_clean_q;
+    IF v_use_trgm AND position(' ' in v_clean_q) > 0 THEN
+      SELECT tok INTO v_trgm_token FROM unnest(string_to_array(v_clean_q, ' ')) AS tok WHERE length(tok) >= 4 ORDER BY length(tok) DESC LIMIT 1;
+      v_trgm_token := COALESCE(v_trgm_token, v_clean_q);
+    END IF;
     WITH candidate_ids AS (
       SELECT p.id FROM public.products p WHERE v_clean_q = '' AND p.is_active = true AND p.deleted_at IS NULL
       UNION
@@ -3775,7 +3780,7 @@ BEGIN
       UNION
       SELECT p.id FROM public.products p WHERE v_clean_q <> '' AND NOT v_use_trgm AND v_tsq IS NOT NULL AND p.is_active = true AND p.deleted_at IS NULL AND p.search_vector @@ v_tsq
       UNION
-      SELECT p.id FROM public.products p WHERE v_use_trgm AND p.is_active = true AND p.deleted_at IS NULL AND v_clean_q <% p.name
+      SELECT p.id FROM public.products p WHERE v_use_trgm AND p.is_active = true AND p.deleted_at IS NULL AND v_trgm_token <% p.name
     ),
     base_candidates AS (
       SELECT p.id, p.name, p.slug, p.sku, p.price, p.compare_price, p.stock, p.is_featured, COALESCE(p.is_preorder, false) AS is_preorder,
@@ -3787,7 +3792,7 @@ BEGIN
         AND (v_min_price IS NULL OR p.price >= v_min_price)
         AND (v_max_price IS NULL OR p.price <= v_max_price)
         AND (NOT v_sale_only OR (p.compare_price IS NOT NULL AND p.compare_price > p.price))
-        AND (NOT v_use_trgm OR word_similarity(v_clean_q, p.name) >= 0.45)
+        AND (NOT v_use_trgm OR word_similarity(v_trgm_token, p.name) >= 0.45)
         AND (array_length(v_colors, 1) IS NULL OR EXISTS (SELECT 1 FROM unnest(v_colors) AS col WHERE p.name ~* ('\m' || regexp_replace(col, '([.^$*+?()\[\]{}\\|-])', '\\\1', 'g') || '\M') OR EXISTS (SELECT 1 FROM public.product_variants pv WHERE pv.product_id = p.id AND pv.active = true AND (NOT v_in_stock_only OR pv.stock > 0 OR COALESCE(p.is_preorder, false) = true) AND pv.color ~* ('\m' || regexp_replace(col, '([.^$*+?()\[\]{}\\|-])', '\\\1', 'g') || '\M'))))
         AND (array_length(v_size_tokens, 1) IS NULL OR EXISTS (SELECT 1 FROM public.product_variants pv WHERE pv.product_id = p.id AND pv.active = true AND (NOT v_in_stock_only OR pv.stock > 0 OR COALESCE(p.is_preorder, false) = true) AND EXISTS (SELECT 1 FROM unnest(v_size_tokens) AS st WHERE lower(trim(COALESCE(pv.size, pv.custom_value, ''))) = st)))
     ),

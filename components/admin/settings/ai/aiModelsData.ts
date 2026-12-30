@@ -22,6 +22,7 @@ export const TEXT_MODELS: Record<string, string[]> = {
     'llama3-8b-8192',
   ],
   gemini: [
+    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
     'gemini-3.1-flash-lite',
     'gemini-3.1-flash-lite-preview',
@@ -218,6 +219,7 @@ export const VISION_MODELS: Record<string, string[]> = {
     'llama-3.2-90b-vision-preview',
   ],
   gemini: [
+    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
     'gemini-3.1-flash-lite',
     'gemini-3.1-flash-lite-preview',

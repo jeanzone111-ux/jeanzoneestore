@@ -8,6 +8,7 @@ import { getSettings } from '@/lib/services/settings';
 import { resolveAssistantConfig } from '@/lib/ai/assistant-defaults';
 import {
   searchAssistantProducts,
+  searchAssistantMultiItem,
   searchSameCategoryRecommendation,
   getFeaturedOrBestSellerProducts,
   getActiveOptionsForFilter,
@@ -30,6 +31,9 @@ import { routeText } from '@/lib/ai/router';
 import { decryptSecretObject } from '@/lib/utils/secret-crypto';
 import { getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
 import { checkPersistentRateLimit } from '@/lib/security/persistentRateLimit';
+import { parseMultiItemQueries } from '@/lib/ai/assistant-search-engine';
+import { isModelUnavailableError } from '@/lib/ai/assistant-model-guard';
+import { runGeminiToolCalling } from '@/lib/ai/assistant-tool-registry';
 import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 
 export const runtime = 'nodejs';
@@ -1192,44 +1196,44 @@ export async function POST(req: NextRequest) {
       const saleOnly = /\b(sale|discount|offer)\b/i.test(lower);
       const excludeIds = wantsMore ? body.shownProductIds || [] : [];
 
-      // Multi-Child / Multi-Profile Detection (e.g. "mere 2 saal ki bachi hai aur 6 saal ka bacha hai")
-      const multiSegments = normUser
-        .split(/\b(?:aur|and|&|\+)\b/i)
-        .map((s) => s.trim())
-        .filter((s) => {
-          const hasAud = /\b(boys|girls|men|women)\b/i.test(s);
-          const { age: segAge, sizeTokens: segSizes } = extractAgeOrSizeTokens(s);
-          return (hasAud && (segAge !== null || segSizes.length > 0)) || (segAge !== null && /\b(boys|girls|men|women)\b/i.test(normUser));
-        });
+      // Universal Batched Multi-Item Search (2–8 distinct items in ONE Postgres RPC round-trip with per-item stock status!)
+      const parsedMultiQueries = parseMultiItemQueries(userText, {
+        customSynonyms,
+        storeColors: catalogProfile.topColors,
+      });
 
       let res: { products: AssistantProductDTO[]; totalMatched: number };
-      if (multiSegments.length >= 2) {
-        const segResults = await Promise.all(
-          multiSegments.slice(0, 2).map((seg) =>
-            searchAssistantProducts({
-              rawQuery: seg,
-              customSynonyms,
-              limit: 9,
-              excludeProductIds: excludeIds,
-              saleOnly: saleOnly || parsedQuery.saleOnly,
-              minBudget: parsedQuery.minBudget,
-              maxBudget: parsedQuery.maxBudget,
-            })
-          )
-        );
-        const combined = new Map<string, AssistantProductDTO>();
-        for (const sr of segResults) {
-          for (const p of sr.products) {
-            if (!combined.has(p.id)) combined.set(p.id, p);
-          }
-        }
+      if (parsedMultiQueries.length >= 2 && !wantsMore) {
+        const multiRes = await searchAssistantMultiItem({
+          rawMessage: userText,
+          customSynonyms,
+          storeColors: catalogProfile.topColors,
+          perQueryLimit: 6,
+          excludeProductIds: excludeIds,
+          currencySymbol: settings.currency_symbol || 'Rs.',
+        });
         res = {
-          products: Array.from(combined.values()).slice(0, 18),
-          totalMatched: segResults.reduce((sum, s) => sum + s.totalMatched, 0),
+          products: multiRes.products,
+          totalMatched: multiRes.totalMatched,
         };
-        if (res.products.length > 0) {
-          relaxationNote = `MULTI-SHOPPER QUERY: Customer is shopping for MULTIPLE people/sizes (${multiSegments.slice(0, 2).join(' + ')}). Briefly highlight the matching items for EACH person/size shown below, and ask if they want to see more for either one!`;
-        }
+        const breakdownLines = multiRes.subResults.map((sr, i) => `${i + 1}. ${sr.summaryLine}`).join('\n');
+        // Return grounded per-item stock summary deterministically (zero LLM hallucination!)
+        const multiReply = `${breakdownLines}\n\nNeeche available articles ke sizes/colors select karke Add to Cart kar sakte hain!`;
+        return NextResponse.json({
+          sessionId: verifiedSessionId,
+          messageId: null,
+          reply: multiReply,
+          products: res.products,
+          totalMatched: res.totalMatched,
+          remainingCount: Math.max(0, res.totalMatched - res.products.length),
+          sizeChart: null,
+          trackedOrder: null,
+          memory,
+          quickReplies: catalogProfile.categories.slice(0, 3),
+          whatsappHandoff: res.products.length === 0 ? waUrl : null,
+          provider: 'postgres-rpc',
+          model: 'batched-multi-item-search',
+        });
       } else {
         // Stage 1: Exact search — fetch up to 18 matching items in ONE shot for instant client-side Load More (0 extra AI calls!)
         res = await searchAssistantProducts({
@@ -1812,37 +1816,110 @@ export async function POST(req: NextRequest) {
       usedModel = cachedHit.model;
     }
 
+    let measuredTokensUsed = 0;
     const providerKeys = !replyText
       ? await resolveAssistantKeys(cfg.primary_provider, cfg.fallback_provider)
       : {};
     if (!replyText && Object.keys(providerKeys).length > 0 && !wantsHuman) {
       try {
-        const aiRes = await routeText(
-          prompt,
-          systemPrompt,
-          providerKeys,
-          cfg.primary_model
-        );
-        if (aiRes?.result?.trim()) {
-          // Strip stray markdown bold/italic asterisks so bubbles look clean & native
-          let cleaned = aiRes.result
-            .trim()
-            .replace(/\*\*/g, '')
-            .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1$2');
-          // Hard guard: never say "Walaikum Assalam" when the user didn't send a greeting
-          if (!userSentGreeting) {
-            cleaned = cleaned.replace(/^\s*wa?\s*alaikum[\s-]*ass?ala+m[!.,:\s]*/i, '').trim();
-            if (cleaned) cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+        // Phase 3: Native function-calling path for Gemini with 7 read-only DB tools + XML prompt-injection delimiters
+        if (cfg.primary_provider === 'gemini' && providerKeys.gemini) {
+          const toolRes = await runGeminiToolCalling({
+            apiKey: providerKeys.gemini,
+            model: cfg.primary_model,
+            systemPrompt,
+            history: (body.history || []).slice(-6),
+            userMessage: userText,
+            allowPersonalData: Boolean(customerSession),
+            ctx: {
+              settings,
+              customSynonyms,
+              storeColors: catalogProfile.topColors,
+              customerSession: customerSession
+                ? {
+                    id: customerSession.id,
+                    name: customerSession.name,
+                    email: customerSession.email,
+                    phone: customerSession.phone,
+                  }
+                : null,
+              cartSummary: body.cartSummary,
+              shownProductIds: body.shownProductIds,
+            },
+          });
+          if (toolRes.products.length > 0 && products.length === 0) {
+            products = toolRes.products;
+            totalMatched = Math.max(totalMatched, toolRes.products.length);
           }
-          replyText = cleaned;
-          usedProvider = aiRes.provider;
-          usedModel = aiRes.model;
-          if (replyCacheKey && replyText) {
-            setCachedReply(replyCacheKey, replyText, usedProvider, usedModel);
+          if (toolRes.sizeChart && !sizeChart) {
+            sizeChart = toolRes.sizeChart;
+          }
+          measuredTokensUsed = toolRes.inputTokens + toolRes.outputTokens;
+          if (toolRes.reply) {
+            let cleaned = toolRes.reply
+              .trim()
+              .replace(/\*\*/g, '')
+              .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1$2');
+            if (!userSentGreeting) {
+              cleaned = cleaned.replace(/^\s*wa?\s*alaikum[\s-]*ass?ala+m[!.,:\s]*/i, '').trim();
+              if (cleaned) cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+            }
+            replyText = cleaned;
+            usedProvider = toolRes.provider;
+            usedModel = toolRes.model;
+            if (replyCacheKey && replyText && !customerSession) {
+              setCachedReply(replyCacheKey, replyText, usedProvider, usedModel);
+            }
+          }
+        }
+
+        if (!replyText) {
+          const aiRes = await routeText(
+            prompt,
+            systemPrompt,
+            providerKeys,
+            cfg.primary_model
+          );
+          if (aiRes?.result?.trim()) {
+            // Strip stray markdown bold/italic asterisks so bubbles look clean & native
+            let cleaned = aiRes.result
+              .trim()
+              .replace(/\*\*/g, '')
+              .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1$2');
+            // Hard guard: never say "Walaikum Assalam" when the user didn't send a greeting
+            if (!userSentGreeting) {
+              cleaned = cleaned.replace(/^\s*wa?\s*alaikum[\s-]*ass?ala+m[!.,:\s]*/i, '').trim();
+              if (cleaned) cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+            }
+            replyText = cleaned;
+            usedProvider = aiRes.provider;
+            usedModel = aiRes.model;
+            if (replyCacheKey && replyText && !customerSession) {
+              setCachedReply(replyCacheKey, replyText, usedProvider, usedModel);
+            }
           }
         }
       } catch (aiErr) {
-        console.warn('[Assistant Chat] AI provider failed, using smart grounded reply:', aiErr);
+        const unavailable = isModelUnavailableError(aiErr);
+        console.warn(
+          unavailable
+            ? `[Assistant Chat] Configured model "${cfg.primary_model}" unavailable (404/deprecated) — falling back to plain Postgres search:`
+            : '[Assistant Chat] AI provider failed, falling back to plain Postgres search:',
+          aiErr
+        );
+        usedProvider = 'plain-search-fallback';
+        usedModel = unavailable ? `model-unavailable:${cfg.primary_model}` : 'plain-search-fallback';
+        // Ensure plain-search fallback still populates grounded products if none were fetched yet
+        if (products.length === 0 && cfg.data_sources.products && !wantsHuman && !wantsOrderTrack && !wantsSizeChart) {
+          const fallbackSearch = await searchAssistantProducts({
+            rawQuery: effectiveSearchQuery || userText,
+            customSynonyms,
+            storeColors: catalogProfile.topColors,
+            limit: 12,
+          });
+          products = fallbackSearch.products;
+          totalMatched = fallbackSearch.totalMatched;
+        }
       }
     }
 
@@ -1946,7 +2023,7 @@ export async function POST(req: NextRequest) {
           products_shown: products.map((p) => ({ id: p.id, name: p.name, price: p.price })),
           provider: usedProvider,
           model: usedModel,
-          tokens_used: Math.ceil((prompt.length + replyText.length) / 4),
+          tokens_used: measuredTokensUsed > 0 ? measuredTokensUsed : Math.ceil((prompt.length + replyText.length) / 4),
         })
         .select('id')
         .single();
@@ -1985,7 +2062,7 @@ export async function POST(req: NextRequest) {
         ? `/shop?search=${encodeURIComponent(shopFilterQuery)}`
         : null;
 
-    return NextResponse.json({
+    const responsePayload = {
       sessionId,
       messageId: assistantMessageId,
       reply: replyText,
@@ -2000,7 +2077,46 @@ export async function POST(req: NextRequest) {
       whatsappHandoff: showWhatsappCard ? waUrl : null,
       provider: usedProvider,
       model: usedModel,
-    });
+    };
+
+    // Cards-First SSE Streaming when requested by client (emits verified cards immediately, then text deltas)
+    if ((req.headers.get('accept') || '').includes('text/event-stream')) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          const emit = (event: string, data: unknown) => {
+            controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          };
+          emit('cards', {
+            products,
+            totalMatched,
+            remainingCount,
+            shopFilterUrl,
+            sizeChart,
+            trackedOrder,
+            memory,
+            quickReplies: dedupedQuickReplies,
+            whatsappHandoff: showWhatsappCard ? waUrl : null,
+          });
+          // Progressive word-group deltas for smooth typing UX
+          const words = replyText.split(/(\s+)/);
+          for (let i = 0; i < words.length; i += 6) {
+            emit('delta', { text: words.slice(i, i + 6).join('') });
+          }
+          emit('done', responsePayload);
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      });
+    }
+
+    return NextResponse.json(responsePayload);
   } catch (err) {
     console.error('[Assistant Chat API Error]:', err);
     return NextResponse.json(

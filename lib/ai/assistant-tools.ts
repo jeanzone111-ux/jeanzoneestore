@@ -1,5 +1,14 @@
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  normalizeUniversalText,
+  parseMultiItemQueries,
+  executeBatchedAssistantSearch,
+  type BatchedSubQueryResult,
+  type RpcSearchQueryPayload,
+  type RpcSearchRow,
+  type SearchRpcRunner,
+} from './assistant-search-engine';
 import { normalizePkPhone } from '@/lib/phone';
 import { getSizeGuides } from '@/lib/services/sizeGuides';
 import { PostExClient } from '@/lib/postex/client';
@@ -20,6 +29,7 @@ export interface AssistantProductDTO {
   id: string;
   name: string;
   slug: string;
+  category_id?: string | null;
   category_name?: string;
   price: number;
   compare_at_price?: number | null;
@@ -90,39 +100,14 @@ export interface ParsedCustomerQuery {
   wantsRestockInfo: boolean;
 }
 
-const BUILTIN_SYNONYMS: Array<[RegExp, string]> = [
-  [/\b(frok|froks|frokks|frocks|frokc)\b/gi, 'frock'],
-  [/\b(hudi|huddi|hoody|hody|hoodies)\b/gi, 'hoodie'],
-  [/\b(jeas|jens|jeen|jeanz|denm)\b/gi, 'jeans'],
-  [/\b(traksuit|traksut|track\s*suit|tracksuits|traks)\b/gi, 'tracksuit'],
-  [/\b(sweat\s*shirt|swetshirt|swet\s*shirt)\b/gi, 'sweatshirt'],
-  [/\b(blk|blak|kala|kali)\b/gi, 'black'],
-  [/\b(wht|whit|safed|saafed)\b/gi, 'white'],
-  [/\b(blu|neela|neeli)\b/gi, 'blue'],
-  [/\b(pnk|gulabi)\b/gi, 'pink'],
-  [/\b(rd|laal|lal)\b/gi, 'red'],
-  [/\b(grn|hara|sabz)\b/gi, 'green'],
-  [/\b(ylw|peela|pila)\b/gi, 'yellow'],
-  [/\b(brwn|bhoora)\b/gi, 'brown'],
-  [/\b(beta|bety|bete|larka|larke|boy|boys|bacha)\b/gi, 'boys'],
-  [/\b(beti|betiya|larki|guriya|girl|girls|bachi)\b/gi, 'girls'],
-  [/\b(mard|gents|men|mens|man)\b/gi, 'men'],
-  [/\b(ladies|women|womens|woman|aurat)\b/gi, 'women'],
-  [/\b(garam|sardi|sardiyan|wintr)\b/gi, 'winter'],
-  [/\b(garmi|garmiyan|sumer)\b/gi, 'summer'],
-  [/\b(jakt|jaket|jackets)\b/gi, 'jacket'],
-  [/\b(pant|pnts|trousr|trouser|trousers|rousrs|rouser|trausr|trowser|pajama|pyjama|sweatpant|sweatpants|bottom|bottoms|jogger|joggers|jogar|jogars|joggr|joger)\b/gi, 'trouser'],
-  [/\b(sal|saal|yr|yrs|ye|year|years)\b/gi, 'y'],
-  [/\b(months?|mos?|mahine|maheene|mahina)\b/gi, 'm'],
-];
-
+// Universal linguistic-only helpers (zero store-specific garments/brands — store vocabulary lives in `assistant_training` DB!)
 const STOP_WORDS = new Set([
   'mera', 'meri', 'mere', 'ka', 'ki', 'ke', 'ko', 'k', 'h', 'hai', 'hain', 'ho', 'he',
   'all', 'article', 'articles', 'dikao', 'dikhao', 'dikha', 'dikhaen', 'show', 'me',
   'kia', 'kya', 'avable', 'available', 'avl', 'please', 'pls', 'plz', 'ji', 'bhai',
   'for', 'chahye', 'chahiye', 'chaye', 'want', 'need', 'the', 'a', 'an', 'in', 'of',
   'with', 'and', 'or', 'color', 'colour', 'size', 'sizes', 'price', 'rate', 'kitne',
-  'kitna', 'items', 'item', 'kapray', 'kapre', 'clothes', 'batao', 'bataen', 'mujhe',
+  'kitna', 'items', 'item', 'batao', 'bataen', 'mujhe',
   'aur', 'more', 'other', 'options', 'best', 'sellers', 'new', 'arrivals', 'sale',
   'under', 'below', 'max', 'upto', 'budget', 'tak', 'kam', 'range', 'rs', 'pkr', 'se', 'to', 'less', 'than',
   'mei', 'mein', 'mn', 'kro', 'karo', 'krdo', 'kardo', 'only', 'sirf', 'just', 'bhi', 'koii', 'koi', 'kuch', 'wala', 'wali', 'wale',
@@ -133,68 +118,11 @@ const STOP_WORDS = new Set([
   'ye', 'yeh', 'wo', 'woh', 'sab', 'sub', 'sary', 'saare', 'saaray', 'inmein', 'unmein', 'konsa', 'kaunsa', 'konse', 'kaunse', 'mil', 'milega', 'milenge',
 ]);
 
-const FUZZY_CATALOG_VOCAB = [
-  'trouser', 'sweatpants', 'pants', 'cargo', 'jeans', 'denim', 'tracksuit', 'hoodie',
-  'sweatshirt', 'jacket', 'frock', 'shirt', 'shorts', 'sweater', 'boys', 'girls',
-  'men', 'women', 'black', 'white', 'blue', 'red', 'pink', 'green', 'yellow', 'brown',
-];
-
-function editDistance(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 2) return 3;
-  const dp = Array.from({ length: a.length + 1 }, (_, i) => i);
-  for (let j = 1; j <= b.length; j++) {
-    let prev = dp[0];
-    dp[0] = j;
-    for (let i = 1; i <= a.length; i++) {
-      const tmp = dp[i];
-      dp[i] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[i], dp[i - 1]);
-      prev = tmp;
-    }
-  }
-  return dp[a.length];
-}
-
 export function applySynonyms(
   rawQuery: string,
   customSynonyms: Array<{ input_text: string; output_text: string }> = []
 ): string {
-  let q = rawQuery.toLowerCase();
-  for (const syn of customSynonyms) {
-    const target = (syn.output_text || '').trim().toLowerCase();
-    if (!target) continue;
-    const variants = (syn.input_text || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    for (const v of variants) {
-      const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      q = q.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), target);
-    }
-  }
-  for (const [rx, replacement] of BUILTIN_SYNONYMS) {
-    q = q.replace(rx, replacement);
-  }
-  // Fuzzy typo correction for broken spellings (e.g. "rousrs" -> "trouser", "hodee" -> "hoodie")
-  q = q
-    .split(/\s+/)
-    .map((word) => {
-      const clean = word.replace(/[^a-z]/g, '');
-      if (clean.length < 4 || STOP_WORDS.has(clean) || FUZZY_CATALOG_VOCAB.includes(clean)) {
-        return word;
-      }
-      let best = word;
-      let bestDist = 3;
-      for (const vocab of FUZZY_CATALOG_VOCAB) {
-        const d = editDistance(clean, vocab);
-        if (d < bestDist && d <= (clean.length >= 6 ? 2 : 1)) {
-          bestDist = d;
-          best = vocab;
-        }
-      }
-      return best;
-    })
-    .join(' ');
-  return q;
+  return normalizeUniversalText(rawQuery, customSynonyms);
 }
 
 export interface ParsedSizeIntent {
@@ -504,24 +432,49 @@ function mapProductRow(row: Record<string, unknown>): AssistantProductDTO {
   };
 }
 
-async function fetchCatalogSnapshotRaw(): Promise<Array<Record<string, unknown>>> {
-  const { data, error } = await supabaseAdmin
-    .from('products')
-    .select('*, product_images(*), product_variants(*), categories!category_id(name, slug)')
-    .eq('is_active', true)
-    .is('deleted_at', null)
-    .order('is_featured', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(150);
+const runAssistantSearchRpc: SearchRpcRunner = async (queries: RpcSearchQueryPayload[]) => {
+  const { data, error } = await supabaseAdmin.rpc('search_products_for_assistant', {
+    p_queries: queries,
+  });
+  return {
+    data: (data as RpcSearchRow[] | null) ?? null,
+    error: error ? { message: error.message, code: error.code } : null,
+  };
+};
 
-  if (error) {
-    console.error('[Assistant Search] DB query error:', error);
-    throw error;
+/**
+ * Lightweight paginated summary loader ONLY for the 5-min cached StoreCatalogProfile
+ * (categories, sizes, colors, price range — never full descriptions/images, NEVER capped at 150!).
+ */
+async function fetchCatalogProfileSummaryRows(): Promise<Array<Record<string, unknown>>> {
+  const allRows: Array<Record<string, unknown>> = [];
+  const PAGE = 500;
+  for (let page = 0; page < 10; page++) {
+    const from = page * PAGE;
+    const to = from + PAGE - 1;
+    const { data, error } = await supabaseAdmin
+      .from('products')
+      .select(
+        'id, name, slug, price, compare_price, stock, is_featured, is_preorder, category_id, tags, created_at, product_variants(id, size, custom_value, color, price, compare_price, stock, active), categories!category_id(name, slug)'
+      )
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      console.error('[Assistant Profile] DB summary error:', error);
+      throw error;
+    }
+    const batch = (data || []) as unknown as Array<Record<string, unknown>>;
+    allRows.push(...batch);
+    if (batch.length < PAGE) break;
   }
-  return (data || []) as unknown as Array<Record<string, unknown>>;
+  return allRows;
 }
 
-let _catalogMemCache: { rows: Array<Record<string, unknown>>; expiresAt: number } | null = null;
+let _profileSummaryCache: { rows: Array<Record<string, unknown>>; expiresAt: number } | null = null;
 let _profileMemCache: { profile: StoreCatalogProfile; expiresAt: number } | null = null;
 
 export interface StoreOperationsSnapshot {
@@ -586,19 +539,19 @@ export async function getStoreOperationsSnapshot(): Promise<StoreOperationsSnaps
 }
 
 export function invalidateAssistantCatalogCache(): void {
-  _catalogMemCache = null;
+  _profileSummaryCache = null;
   _profileMemCache = null;
   _opsMemCache = null;
 }
 
-async function getCachedCatalogSnapshot(): Promise<Array<Record<string, unknown>>> {
+async function getCachedProfileSummaryRows(): Promise<Array<Record<string, unknown>>> {
   const now = Date.now();
-  if (_catalogMemCache && _catalogMemCache.expiresAt > now) {
-    return _catalogMemCache.rows;
+  if (_profileSummaryCache && _profileSummaryCache.expiresAt > now) {
+    return _profileSummaryCache.rows;
   }
-  const rows = await fetchCatalogSnapshotRaw();
+  const rows = await fetchCatalogProfileSummaryRows();
   if (rows.length > 0) {
-    _catalogMemCache = { rows, expiresAt: now + 300_000 };
+    _profileSummaryCache = { rows, expiresAt: now + 300_000 };
   }
   return rows;
 }
@@ -606,7 +559,7 @@ async function getCachedCatalogSnapshot(): Promise<Array<Record<string, unknown>
 async function fetchStoreCatalogProfileRaw(): Promise<StoreCatalogProfile> {
   // Derive categories, sizes, colors, price range & sale count strictly from REAL active in-stock products!
   // Empty / out-of-season categories (e.g. Summer with 0 active items) will NEVER be suggested!
-  const rows = await getCachedCatalogSnapshot();
+  const rows = await getCachedProfileSummaryRows();
 
   const catCounts = new Map<string, number>();
   const sizeCounts = new Map<string, number>();
@@ -753,7 +706,7 @@ export async function getActiveOptionsForFilter(params: {
   audience?: string;
   size?: string;
 }): Promise<{ sizes: string[]; categories: string[]; colors: string[] }> {
-  const rows = await getCachedCatalogSnapshot();
+  const rows = await getCachedProfileSummaryRows();
   const aud = (params.audience || '').toLowerCase();
   const { age, monthsRange, sizeTokens } = params.size
     ? extractAgeOrSizeTokens(params.size)
@@ -953,6 +906,57 @@ export function parseCustomerQuery(
   };
 }
 
+/**
+ * Universal batched multi-item search backed by `public.search_products_for_assistant` RPC.
+ * Executes all sub-items in a single Postgres round-trip with strict unit-safe size matching
+ * and honest per-item stock status.
+ */
+export async function searchAssistantMultiItem(params: {
+  rawMessage: string;
+  customSynonyms?: Array<{ input_text: string; output_text: string }>;
+  storeColors?: string[];
+  perQueryLimit?: number;
+  excludeProductIds?: string[];
+  currencySymbol?: string;
+  rpcRunner?: SearchRpcRunner;
+}): Promise<{
+  subResults: BatchedSubQueryResult[];
+  products: AssistantProductDTO[];
+  totalMatched: number;
+}> {
+  const subQueries = parseMultiItemQueries(params.rawMessage, {
+    customSynonyms: params.customSynonyms,
+    storeColors: params.storeColors,
+  });
+
+  const subResults = await executeBatchedAssistantSearch(
+    subQueries,
+    params.rpcRunner || runAssistantSearchRpc,
+    {
+      perQueryLimit: params.perQueryLimit ?? 6,
+      excludeIds: params.excludeProductIds,
+      currencySymbol: params.currencySymbol,
+    }
+  );
+
+  const deduped = new Map<string, AssistantProductDTO>();
+  for (const sr of subResults) {
+    for (const p of sr.products) {
+      if (!deduped.has(p.id)) deduped.set(p.id, p);
+    }
+  }
+
+  return {
+    subResults,
+    products: Array.from(deduped.values()).slice(0, 18),
+    totalMatched: subResults.reduce((sum, sr) => sum + sr.totalMatched, 0),
+  };
+}
+
+/**
+ * Indexed Postgres product search backed by `public.search_products_for_assistant` RPC.
+ * ZERO `.limit(150)` / full-catalog JS scans! Works identically on 200 or 50,000+ products.
+ */
 export async function searchAssistantProducts(params: {
   rawQuery: string;
   customSynonyms?: Array<{ input_text: string; output_text: string }>;
@@ -963,329 +967,64 @@ export async function searchAssistantProducts(params: {
   maxBudget?: number | null;
   spotlightProductIds?: string[];
   spotlightCategoryIds?: string[];
+  storeColors?: string[];
 }): Promise<{ products: AssistantProductDTO[]; totalMatched: number }> {
-  const normalized = applySynonyms(params.rawQuery, params.customSynonyms);
-  const { age, ages, monthsRange, sizeTokens } = extractAgeOrSizeTokens(normalized);
-  const strictOnlyMode = /\b(only|sirf)\b/i.test(params.rawQuery);
-
-  const gender: 'boys' | 'girls' | 'men' | 'women' | null = /\bboys\b/.test(normalized)
-    ? 'boys'
-    : /\bgirls\b/.test(normalized)
-    ? 'girls'
-    : /\bmen\b/.test(normalized)
-    ? 'men'
-    : /\bwomen\b/.test(normalized)
-    ? 'women'
-    : null;
-
-  const tokens = normalized
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .filter(
-      (t) =>
-        t.length >= 2 &&
-        !STOP_WORDS.has(t) &&
-        !/^\d+$/.test(t) &&
-        t !== 'y' &&
-        !/^(round|about|around|approx|approximately|between|darmiyan|darmyan|leke|kar|qarib|qareeb|aas|paas|material|fabric)$/i.test(t)
-    );
-
-  // Universal budget parsing: under X, X se Y, around X (±20%)
-  const parsedBudget = parsePriceBudget(normalized);
-  const minBudget = params.minBudget ?? parsedBudget.minBudget;
-  const maxBudget = params.maxBudget ?? parsedBudget.maxBudget;
-
-  // Strict seasonal guard: never show Winter/Fleece when customer asks for Summer (and vice versa)
-  const wantsSummer = /\bsummer\b/i.test(normalized);
-  const wantsWinter = /\bwinter\b/i.test(normalized);
-
-  const rows = await getCachedCatalogSnapshot();
-
-  const excludeSet = new Set(params.excludeProductIds || []);
-  const spotlightProdSet = new Set(params.spotlightProductIds || []);
-  const spotlightCatSet = new Set(params.spotlightCategoryIds || []);
-
-  const scored = rows
-    .map((row) => {
-      const dto = mapProductRow(row);
-      if (excludeSet.has(dto.id)) return null;
-      if (!dto.is_preorder && dto.stock <= 0) return null;
-      if (params.saleOnly && !(dto.compare_at_price && dto.compare_at_price > dto.price)) {
-        return null;
-      }
-      if (maxBudget !== null && dto.price > maxBudget) return null;
-      if (minBudget !== null && dto.price < minBudget) return null;
-
-      const nameLower = dto.name.toLowerCase();
-      const catLower = (dto.category_name || '').toLowerCase();
-      if (wantsSummer && (/\b(winter|fleece|sweater|hoodie|jacket)\b/i.test(nameLower) || /\bwinter\b/i.test(catLower))) {
-        return null;
-      }
-      if (wantsWinter && /\bsummer\b/i.test(nameLower)) {
-        return null;
-      }
-      const colorText = dto.colors.join(' ').toLowerCase();
-      const haystack = [
-        dto.name,
-        dto.category_name || '',
-        typeof row.description === 'string' ? row.description : '',
-        Array.isArray(row.tags) ? row.tags.join(' ') : '',
-        colorText,
-        dto.sizes.join(' '),
-      ]
-        .join(' ')
-        .toLowerCase();
-
-      let score = 0;
-
-      // Exact phrase match bonus (e.g. "pack of 3", "cargo pants", "spider web", "minnie mouse")
-      const cleanRawPhrase = params.rawQuery
-        .toLowerCase()
-        .replace(/\bcolor\b/g, '')
-        .replace(/[^a-z0-9\s-]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (cleanRawPhrase.length >= 4 && (nameLower.includes(cleanRawPhrase) || colorText.includes(cleanRawPhrase))) {
-        score += 45;
-      }
-
-      // Pack / Bundle intent strictness: if customer specifically asks for a pack/bundle, boost packs & skip non-packs
-      if (/\b(pack|bundle|combo)\b/i.test(cleanRawPhrase)) {
-        if (/\b(pack|bundle|combo)\b/i.test(nameLower) || /\b(pack|bundle|combo)\b/i.test(colorText)) {
-          score += 30;
-        } else {
-          return null;
-        }
-      }
-
-      // Gender filter/boost (works for kids stores AND adult stores)
-      if (gender === 'boys') {
-        if (/\bgirl(s)?\b/.test(nameLower) && !/\bunisex\b/.test(haystack)) return null;
-        if (/\bboy(s)?\b/.test(haystack) || /\bunisex\b/.test(haystack)) score += 14;
-      } else if (gender === 'girls') {
-        if (/\bboy(s)?\b/.test(nameLower) && !/\bunisex\b/.test(haystack)) return null;
-        if (/\bgirl(s)?\b/.test(haystack) || /\bunisex\b/.test(haystack)) score += 14;
-      } else if (gender === 'men') {
-        if (/\bwomen|ladies\b/.test(nameLower) && !/\bunisex\b/.test(haystack)) return null;
-        if (/\bmen|gents|unisex\b/.test(haystack)) score += 14;
-      } else if (gender === 'women') {
-        if (/\bmen|gents\b/.test(nameLower) && !/\bwomen|unisex\b/.test(haystack)) return null;
-        if (/\bwomen|ladies|unisex\b/.test(haystack)) score += 14;
-      }
-
-      // Size / age match against real IN-STOCK variants (supports single AND multi-age like "9 aur 10 saal"!)
-      const inStockVariants = dto.variants.filter((v) => v.stock > 0);
-      const wantsPack = /\b(pack|bundle|combo)\b/i.test(cleanRawPhrase);
-      const agesToCheck = ages.length > 0 ? ages : age !== null ? [age] : [];
-      const bestMultiSizeScore = (sizeLabel?: string | null) => {
-        if (agesToCheck.length > 0) {
-          return agesToCheck.reduce(
-            (best, a) => Math.max(best, variantSizeMatchScore(sizeLabel, a, sizeTokens, monthsRange)),
-            0
-          );
-        }
-        return variantSizeMatchScore(sizeLabel, null, sizeTokens, monthsRange);
-      };
-
-      if (agesToCheck.length > 0 || monthsRange !== null || sizeTokens.length > 0) {
-        const bestSizeScore = inStockVariants.reduce(
-          (best, v) => Math.max(best, bestMultiSizeScore(v.size)),
-          0
-        );
-        const titleScore = bestMultiSizeScore(dto.name);
-        if (bestSizeScore > 0) {
-          score += bestSizeScore === 2 ? 26 : 18;
-        } else if (titleScore > 0 && dto.variants.length === 0) {
-          score += 14;
-        } else if (dto.variants.length > 0) {
-          return null;
-        }
-      }
-
-      // Keyword token matching (color, product type, category, title) — exclude gender AND age/size tokens (e.g. 5y, 8y)
-      const nonGenderTokens = Array.from(
-        new Set(
-          tokens.filter(
-            (t) =>
-              t !== 'boys' &&
-              t !== 'girls' &&
-              t !== 'men' &&
-              t !== 'women' &&
-              !sizeTokens.includes(t) &&
-              !/^\d{1,2}(?:-\d{1,2})?[ym]$/.test(t)
-          )
-        )
-      );
-
-      const PRODUCT_TYPE_WORDS = new Set([
-        'jeans', 'denim', 'trouser', 'hoodie', 'sweatshirt', 'frock', 'jacket',
-        'tracksuit', 'shorts', 'shoes', 'shirt', 'tshirt', 'sweater', 'kurta', 'dress', 'coord',
-      ]);
-      const tagsText = Array.isArray(row.tags) ? row.tags.join(' ').toLowerCase() : '';
-      const titleWords = nameLower
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .split(/\s+/)
-        .filter((w) => w.length >= 3);
-
-      const KNOWN_COLORS = new Set([
-        'black', 'white', 'red', 'blue', 'navy', 'pink', 'green', 'olive', 'yellow',
-        'brown', 'grey', 'gray', 'maroon', 'purple', 'orange', 'beige', 'cream', 'peach', 'sky', 'mustard', 'teal',
-      ]);
-      const queryColorTokens = nonGenderTokens.filter((t) => KNOWN_COLORS.has(t));
-      const queryOtherTokens = nonGenderTokens.filter((t) => !KNOWN_COLORS.has(t));
-
-      let colorHitCount = 0;
-      let otherHitCount = 0;
-      for (const tok of nonGenderTokens) {
-        // Expand "trouser"/"bottoms" to match Category (Bottoms/Trousers/Jeans/Shorts), Tags & Titles (never Denim Jackets!)
-        const matchTokens =
-          tok === 'trouser' || tok === 'bottoms' || tok === 'bottom'
-            ? ['bottom', 'trouser', 'sweatpant', 'pant', 'jogger', 'cargo', 'jeans', 'short', 'legging']
-            : [tok];
-
-        const isColorTok = KNOWN_COLORS.has(tok);
-        const colorWordRx = isColorTok ? new RegExp(`\\b${tok}\\b`, 'i') : null;
-
-        const hitNameExact = isColorTok
-          ? Boolean(colorWordRx?.test(nameLower))
-          : matchTokens.some((mt) => nameLower.includes(mt));
-        // Universal root/prefix & typo match against live DB title words (e.g. "spidermn"/"spiderman" -> "spider", "tracksuis" -> "tracksuit")
-        const hitNameFuzzy =
-          !isColorTok &&
-          !hitNameExact &&
-          tok.length >= 4 &&
-          titleWords.some(
-            (tw) =>
-              (tw.length >= 4 && (tok.startsWith(tw) || tw.startsWith(tok))) ||
-              (tw.length >= 5 && editDistance(tok, tw) <= (tok.length >= 7 ? 2 : 1))
-          );
-        const hitName = hitNameExact || hitNameFuzzy;
-        const hitCat = isColorTok
-          ? Boolean(colorWordRx?.test(dto.category_name || ''))
-          : matchTokens.some((mt) => (dto.category_name || '').toLowerCase().includes(mt));
-        const hitTags = isColorTok
-          ? Boolean(colorWordRx?.test(tagsText))
-          : matchTokens.some((mt) => tagsText.includes(mt));
-        const hitColor = isColorTok
-          ? dto.colors.some((c) => Boolean(colorWordRx?.test(c)))
-          : dto.colors.some((c) => c.toLowerCase().includes(tok));
-        // Product-type words AND color words must NEVER falsely match marketing copy in description
-        // (e.g. "red" must NEVER match "layered"/"textured"/"paired" in a Blue/Black jacket's description!)
-        const hitHay =
-          isColorTok || PRODUCT_TYPE_WORDS.has(tok)
-            ? hitTags
-            : matchTokens.some((mt) => haystack.includes(mt));
-
-        // Strict "only pants" / "only shirts" isolation: exclude full sets/tracksuits when user explicitly says "only"!
-        if (
-          strictOnlyMode &&
-          /^(trouser|trousers|pant|pants|jeans|denim|jogger|joggers|sweatpant|sweatpants|cargo|bottoms)$/.test(tok) &&
-          /\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)
-        ) {
-          return null;
-        }
-        if (
-          strictOnlyMode &&
-          /^(shirt|shirts|tshirt|t-shirt|sweatshirt|hoodie|top|tops)$/.test(tok) &&
-          /\b(tracksuit|co-?ord|set|trouser|pant|jogger)\b/.test(nameLower)
-        ) {
-          return null;
-        }
-
-        const matched = hitName || hitColor || hitCat || hitHay;
-        if (matched) {
-          if (KNOWN_COLORS.has(tok)) colorHitCount++;
-          else otherHitCount++;
-        }
-
-        if (hitName) {
-          score += hitNameExact ? 14 : 11;
-          // Strictly separate single bottoms (joggers/sweatpants/trousers/jeans/shorts) from full tracksuit sets!
-          if (tok === 'trouser' || tok === 'bottoms' || tok === 'bottom') {
-            if (!/\b(tracksuit|hoodie|sweatshirt|co-?ord|set)\b/.test(nameLower)) {
-              score += 28;
-            } else {
-              score -= 10;
-            }
-          }
-        } else if (hitColor) {
-          score += 11;
-        } else if (hitCat) {
-          score += 14;
-          if (tok === 'trouser' || tok === 'bottoms' || tok === 'bottom') {
-            if (/bottom|trouser|jean|pant|short/i.test(dto.category_name || '')) score += 26;
-          }
-        } else if (hitHay) {
-          score += 5;
-        }
-      }
-
-      // Multi-color OR-matching: "red and black" requires AT LEAST ONE color match (not both on same item!),
-      // while non-color tokens (e.g. "pants", "hoodie") still enforce majority match!
-      if (queryColorTokens.length > 0 && colorHitCount === 0) {
-        return null;
-      }
-      if (queryOtherTokens.length > 0 && otherHitCount === 0) {
-        return null;
-      }
-      if (queryOtherTokens.length >= 3 && otherHitCount < Math.ceil(queryOtherTokens.length * 0.5)) {
-        return null;
-      }
-
-      // Pick the exact matching IN-STOCK variant (preferring single non-pack colors & lower-bound age like 4y -> 4-5y!)
-      const hasSizeReq = agesToCheck.length > 0 || monthsRange !== null || sizeTokens.length > 0;
-      const isPackColor = (c?: string | null) => Boolean(c && /\b(pack|bundle|combo|off|%)\b/i.test(c));
-      const colorTokens = nonGenderTokens.filter((t) =>
-        dto.variants.some((v) => v.color && v.color.toLowerCase().includes(t))
-      );
-
-      let bestVariant: AssistantVariantDTO | null = null;
-      let bestVarScore = -1;
-      for (const v of inStockVariants) {
-        let vs = 0;
-        if (!wantsPack && isPackColor(v.color)) vs -= 20; // NEVER auto-select Pack of 3 unless requested!
-        const szScore = hasSizeReq ? bestMultiSizeScore(v.size) : 0;
-        if (szScore === 2) vs += 30;
-        else if (szScore === 1) vs += 16;
-        if (colorTokens.length > 0 && v.color) {
-          const cLower = v.color.toLowerCase();
-          if (colorTokens.some((ct) => cLower === ct || cLower.startsWith(ct))) vs += 26;
-          else if (colorTokens.some((ct) => cLower.includes(ct))) vs += 18;
-        }
-        if (vs > bestVarScore) {
-          bestVarScore = vs;
-          bestVariant = v;
-        }
-      }
-      if (bestVariant) {
-        dto.recommended_variant_id = bestVariant.id;
-      }
-
-      // Smart Recommendation Boost: favor well-stocked inventory, available variations, featured picks, and gentle Admin Spotlight tie-breaker
-      if (Boolean(row.is_featured)) score += 5;
-      if (spotlightProdSet.has(dto.id)) score += 4;
-      if (row.category_id && spotlightCatSet.has(String(row.category_id))) score += 2;
-      if (dto.stock > 0) {
-        score += Math.min(6, Math.floor(dto.stock / 5));
-      }
-      if (inStockVariants.length > 1) {
-        score += Math.min(4, Math.floor(inStockVariants.length / 2));
-      }
-      if (typeof row.created_at === 'string') {
-        const ageDays = (Date.now() - new Date(row.created_at).getTime()) / 86_400_000;
-        if (ageDays >= 0 && ageDays <= 30) score += 4;
-        else if (ageDays > 30 && ageDays <= 90) score += 2;
-      }
-      return { dto, score };
-    })
-    .filter((x): x is { dto: AssistantProductDTO; score: number } => x !== null)
-    .sort((a, b) => b.score - a.score);
-
   const limit = Math.min(params.limit ?? 12, 24);
-  return {
-    products: scored.slice(0, limit).map((s) => s.dto),
-    totalMatched: scored.length,
+  const parsedList = parseMultiItemQueries(params.rawQuery, {
+    customSynonyms: params.customSynonyms,
+    storeColors: params.storeColors,
+  });
+
+  // Merge budget & sale overrides from caller into the primary sub-query
+  const baseSub = parsedList[0] || {
+    key: 'q_0',
+    label: params.rawQuery,
+    rawClause: params.rawQuery,
+    q: '',
+    colors: [],
+    sizeSpecs: [],
+    minPrice: null,
+    maxPrice: null,
+    saleOnly: false,
+    strictOnly: false,
+    audience: null,
+    isNamedItemQuery: false,
   };
+
+  const singleQuery = {
+    ...baseSub,
+    minPrice: params.minBudget ?? baseSub.minPrice,
+    maxPrice: params.maxBudget ?? baseSub.maxPrice,
+    saleOnly: Boolean(params.saleOnly || baseSub.saleOnly),
+  };
+
+  try {
+    const [result] = await executeBatchedAssistantSearch([singleQuery], runAssistantSearchRpc, {
+      perQueryLimit: limit,
+      excludeIds: params.excludeProductIds,
+    });
+    if (!result) return { products: [], totalMatched: 0 };
+
+    // Apply gentle Admin Spotlight tie-breaker on the returned ranked slice (without hiding exact matches)
+    const spotProds = new Set(params.spotlightProductIds || []);
+    const spotCats = new Set(params.spotlightCategoryIds || []);
+    const ranked =
+      spotProds.size > 0 || spotCats.size > 0
+        ? [...result.products].sort((a, b) => {
+            const sa = (spotProds.has(a.id) ? 2 : 0) + (a.category_id && spotCats.has(a.category_id) ? 1 : 0);
+            const sb = (spotProds.has(b.id) ? 2 : 0) + (b.category_id && spotCats.has(b.category_id) ? 1 : 0);
+            return sb - sa;
+          })
+        : result.products;
+
+    return {
+      products: ranked.slice(0, limit),
+      totalMatched: result.totalMatched,
+    };
+  } catch (err) {
+    console.warn('[Assistant Search] search_products_for_assistant RPC unavailable (un-migrated DB?):', err);
+    return { products: [], totalMatched: 0 };
+  }
 }
 
 export async function getFeaturedOrBestSellerProducts(params?: {
@@ -1298,69 +1037,47 @@ export async function getFeaturedOrBestSellerProducts(params?: {
   preferredSize?: string | null;
   preferredColor?: string | null;
 }): Promise<AssistantProductDTO[]> {
-  const rows = await getCachedCatalogSnapshot();
-  const excludeSet = new Set(params?.excludeProductIds || []);
-  const spotlightProdSet = new Set(params?.spotlightProductIds || []);
-  const spotlightCatSet = new Set(params?.spotlightCategoryIds || []);
   const mode = params?.mode || 'best_sellers';
-  const aud = (params?.preferredAudience || '').toLowerCase();
-  const prefColor = (params?.preferredColor || '').toLowerCase();
-  const { age, ages, monthsRange, sizeTokens } = params?.preferredSize
-    ? extractAgeOrSizeTokens(params.preferredSize)
-    : { age: null, ages: [] as number[], monthsRange: null, sizeTokens: [] as string[] };
-  const hasSizePref = age !== null || ages.length > 0 || monthsRange !== null || sizeTokens.length > 0;
+  const limit = Math.min(params?.limit ?? 3, 24);
+  const queryParts = [params?.preferredAudience, params?.preferredColor, params?.preferredSize].filter(Boolean).join(' ');
+  const parsed = parseMultiItemQueries(queryParts || 'featured')[0];
 
-  const active = rows
-    .map((row) => {
-      const dto = mapProductRow(row);
-      const inStockVars = dto.variants.filter((v) => v.stock > 0);
-      const inStockVarCount = inStockVars.length;
-      const isSpotProd = spotlightProdSet.has(dto.id);
-      const isSpotCat = Boolean(row.category_id && spotlightCatSet.has(String(row.category_id)));
-      const featured = Boolean(row.is_featured);
-      const soldCount = Number(row.sold_count ?? 0);
-      const createdAt = String(row.created_at || '');
-      const ageDays = createdAt
-        ? Math.max(0, (Date.now() - new Date(createdAt).getTime()) / 86_400_000)
-        : 365;
-
-      // Smart Spotlight + Session Memory + High-Stock + Rich-Variation composite score
-      let priorityScore = 0;
-      if (isSpotProd) priorityScore += 45;
-      if (isSpotCat) priorityScore += 25;
-      if (featured) priorityScore += 10;
-      priorityScore += Math.min(18, Math.floor(dto.stock / 3));
-      priorityScore += Math.min(16, inStockVarCount * 2);
-      priorityScore += Math.min(15, soldCount);
-      if (mode === 'new_arrivals') {
-        priorityScore += ageDays <= 14 ? 40 : ageDays <= 45 ? 24 : ageDays <= 90 ? 10 : 0;
+  try {
+    const [res] = await executeBatchedAssistantSearch(
+      [
+        {
+          ...parsed,
+          q: params?.preferredAudience ? params.preferredAudience : '',
+          colors: params?.preferredColor ? [params.preferredColor.toLowerCase()] : [],
+          saleOnly: mode === 'sale',
+          isNamedItemQuery: false,
+        },
+      ],
+      runAssistantSearchRpc,
+      {
+        perQueryLimit: Math.max(limit, 18),
+        excludeIds: params?.excludeProductIds,
       }
-
-      // Session memory awareness: boost matching gender/size/color and pre-select the remembered size!
-      const nLower = dto.name.toLowerCase();
-      if (aud === 'boys' && (/\bboy(s)?\b/.test(nLower) || /\bunisex\b/.test(nLower))) priorityScore += 14;
-      if (aud === 'girls' && (/\bgirl(s)?|frock\b/.test(nLower) || /\bunisex\b/.test(nLower))) priorityScore += 14;
-      if (prefColor && (new RegExp(`\\b${prefColor}\\b`, 'i').test(nLower) || dto.colors.some((c) => new RegExp(`\\b${prefColor}\\b`, 'i').test(c)))) {
-        priorityScore += 10;
-      }
-      if (hasSizePref && inStockVars.length > 0) {
-        const matchedVar = inStockVars.find(
-          (v) => variantSizeMatchScore(v.size, age, sizeTokens, monthsRange) > 0
-        );
-        if (matchedVar) {
-          dto.recommended_variant_id = matchedVar.id;
-          priorityScore += 16;
-        }
-      }
-
-      return { dto, priorityScore, createdAt };
-    })
-    .filter((x) => !excludeSet.has(x.dto.id) && (x.dto.is_preorder || x.dto.stock > 0))
-    .filter((x) => (mode === 'sale' ? Boolean(x.dto.compare_at_price && x.dto.compare_at_price > x.dto.price) : true));
-
-  active.sort((a, b) => b.priorityScore - a.priorityScore || b.createdAt.localeCompare(a.createdAt));
-
-  return active.slice(0, params?.limit ?? 3).map((x) => x.dto);
+    );
+    const items = res?.products || [];
+    const spotProds = new Set(params?.spotlightProductIds || []);
+    const spotCats = new Set(params?.spotlightCategoryIds || []);
+    items.sort((a, b) => {
+      const sa =
+        (spotProds.has(a.id) ? 45 : 0) +
+        (a.category_id && spotCats.has(a.category_id) ? 25 : 0) +
+        Math.min(18, Math.floor(a.stock / 3));
+      const sb =
+        (spotProds.has(b.id) ? 45 : 0) +
+        (b.category_id && spotCats.has(b.category_id) ? 25 : 0) +
+        Math.min(18, Math.floor(b.stock / 3));
+      return sb - sa;
+    });
+    return items.slice(0, limit);
+  } catch (err) {
+    console.warn('[Assistant Featured] search_products_for_assistant RPC unavailable:', err);
+    return [];
+  }
 }
 
 export async function searchSameCategoryRecommendation(params: {

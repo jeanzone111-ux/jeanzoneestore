@@ -369,6 +369,7 @@ DECLARE
   v_items JSONB;
   v_primary_count INTEGER;
   v_use_trgm BOOLEAN;
+  v_trgm_token TEXT;
 BEGIN
   IF p_queries IS NULL OR jsonb_typeof(p_queries) <> 'array' THEN
     RETURN;
@@ -435,6 +436,15 @@ BEGIN
     -- (guarantees short exact tokens like "miu" NEVER fall back to fuzzy matches like "premium",
     --  and exact SKU/FTS hits never pay trigram scan cost!)
     v_use_trgm := (v_clean_q <> '' AND length(v_clean_q) >= 4 AND v_primary_count = 0);
+    v_trgm_token := v_clean_q;
+    IF v_use_trgm AND position(' ' in v_clean_q) > 0 THEN
+      SELECT tok INTO v_trgm_token
+      FROM unnest(string_to_array(v_clean_q, ' ')) AS tok
+      WHERE length(tok) >= 4
+      ORDER BY length(tok) DESC
+      LIMIT 1;
+      v_trgm_token := COALESCE(v_trgm_token, v_clean_q);
+    END IF;
 
     WITH candidate_ids AS (
       -- Pure index-backed branches (never mixes runtime boolean + trigram inside one OR -> zero Seq Scan at 50k+!)
@@ -466,7 +476,7 @@ BEGIN
       WHERE v_use_trgm
         AND p.is_active = true
         AND p.deleted_at IS NULL
-        AND v_clean_q <% p.name
+        AND v_trgm_token <% p.name
     ),
     base_candidates AS (
       SELECT
@@ -493,7 +503,7 @@ BEGIN
         AND (v_min_price IS NULL OR p.price >= v_min_price)
         AND (v_max_price IS NULL OR p.price <= v_max_price)
         AND (NOT v_sale_only OR (p.compare_price IS NOT NULL AND p.compare_price > p.price))
-        AND (NOT v_use_trgm OR word_similarity(v_clean_q, p.name) >= 0.45)
+        AND (NOT v_use_trgm OR word_similarity(v_trgm_token, p.name) >= 0.45)
         -- Multi-color OR filter (strict word boundary on title OR variant color — never substring!)
         AND (
           array_length(v_colors, 1) IS NULL
