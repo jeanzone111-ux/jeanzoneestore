@@ -1148,8 +1148,30 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                             prod.variants.some((v) => v.id === prod.recommended_variant_id && v.stock > 0)
                               ? prod.recommended_variant_id
                               : null;
+                          const memColor = (sessionMemory.color || '').trim().toLowerCase();
+                          const memSize = (sessionMemory.size || '').trim().toLowerCase();
+                          const memMatchedVar =
+                            memColor || memSize
+                              ? prod.variants.find(
+                                  (v) =>
+                                    v.stock > 0 &&
+                                    (!memColor || (v.color || '').toLowerCase().includes(memColor)) &&
+                                    (!memSize || (v.size || '').toLowerCase().includes(memSize))
+                                ) ||
+                                (memColor
+                                  ? prod.variants.find(
+                                      (v) => v.stock > 0 && (v.color || '').toLowerCase().includes(memColor)
+                                    )
+                                  : undefined) ||
+                                (memSize
+                                  ? prod.variants.find(
+                                      (v) => v.stock > 0 && (v.size || '').toLowerCase().includes(memSize)
+                                    )
+                                  : undefined)
+                              : undefined;
                           const activeVarId =
                             selectedVariants[varSelKey] ||
+                            memMatchedVar?.id ||
                             preferredRec ||
                             firstInStockVar?.id ||
                             '';
