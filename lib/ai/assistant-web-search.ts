@@ -123,6 +123,68 @@ async function fetchDuckDuckGoSummary(
   }
 }
 
+async function fetchConfiguredSearchProvider(
+  query: string,
+  signal: AbortSignal
+): Promise<{ snippet: string; sourceUrl: string; sourceTitle: string } | null> {
+  // Optional server-side Serper.dev (SERPER_API_KEY) or Tavily (TAVILY_API_KEY) when configured
+  const serperKey = process.env.SERPER_API_KEY;
+  if (serperKey) {
+    try {
+      const res = await fetch('https://google.serper.dev/search', {
+        method: 'POST',
+        signal,
+        headers: { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: query, num: 3 }),
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const d = (await res.json()) as {
+          answerBox?: { answer?: string; snippet?: string; title?: string; link?: string };
+          organic?: Array<{ title?: string; snippet?: string; link?: string }>;
+        };
+        const snippet = (d.answerBox?.answer || d.answerBox?.snippet || d.organic?.[0]?.snippet || '').trim();
+        if (snippet) {
+          return {
+            snippet: snippet.replace(INJECTION_CLEAN_RX, '').slice(0, 520),
+            sourceUrl: String(d.answerBox?.link || d.organic?.[0]?.link || ''),
+            sourceTitle: String(d.answerBox?.title || d.organic?.[0]?.title || 'Web Search'),
+          };
+        }
+      }
+    } catch {}
+  }
+
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  if (tavilyKey) {
+    try {
+      const res = await fetch('https://api.tavily.com/search', {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: tavilyKey, query, max_results: 2, include_answer: true }),
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const d = (await res.json()) as {
+          answer?: string;
+          results?: Array<{ title?: string; content?: string; url?: string }>;
+        };
+        const snippet = (d.answer || d.results?.[0]?.content || '').trim();
+        if (snippet) {
+          return {
+            snippet: snippet.replace(INJECTION_CLEAN_RX, '').slice(0, 520),
+            sourceUrl: String(d.results?.[0]?.url || ''),
+            sourceTitle: String(d.results?.[0]?.title || 'Web Search'),
+          };
+        }
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
 export async function fetchFastGeneralWebContext(
   query: string
 ): Promise<{ snippet: string; sourceUrl: string; sourceTitle: string } | null> {
@@ -140,6 +202,12 @@ export async function fetchFastGeneralWebContext(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
+    const providerHit = await fetchConfiguredSearchProvider(query, controller.signal);
+    if (providerHit) {
+      _webCache.set(cacheKey, { ...providerHit, expiresAt: Date.now() + 10 * 60_000 });
+      return providerHit;
+    }
+
     const [wikiRes, ddgRes] = await Promise.all([
       fetchWikipediaSummary(topic, controller.signal),
       fetchDuckDuckGoSummary(topic, controller.signal),

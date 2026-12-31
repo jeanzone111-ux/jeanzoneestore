@@ -424,6 +424,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
             language: lang,
             afterAddProductId: opts?.afterAddProductId,
             afterAddSize: opts?.afterAddSize,
+            loadMoreOnly: Boolean(opts?.appendToMsgId),
           }),
         });
 
@@ -433,24 +434,32 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
         }
 
         if (data.sessionId) setSessionId(data.sessionId);
-        if (data.memory && typeof data.memory === 'object') {
+        if (data.memory && typeof data.memory === 'object' && !opts?.appendToMsgId) {
           setSessionMemory(data.memory);
         }
 
-        // Seamless infinite Load More: append newly fetched batch right into the same message card list!
-        if (opts?.appendToMsgId && Array.isArray(data.products) && data.products.length > 0) {
+        // Pure Load More Pagination: ALWAYS handle inside this branch (never emit a duplicate AI reply, hide button when exhausted!)
+        if (opts?.appendToMsgId) {
           const targetId = opts.appendToMsgId;
+          const incoming = Array.isArray(data.products) ? (data.products as AssistantProductDTO[]) : [];
           setMessages((prev) =>
             prev.map((m) => {
               if (m.id !== targetId) return m;
               const existingIds = new Set((m.products || []).map((p) => p.id));
-              const fresh = (data.products as AssistantProductDTO[]).filter((p) => !existingIds.has(p.id));
+              const fresh = incoming.filter((p) => !existingIds.has(p.id));
               const mergedProds = [...(m.products || []), ...fresh];
-              const nextRem = typeof data.remainingCount === 'number' ? data.remainingCount : 0;
+              const nextRem =
+                fresh.length === 0
+                  ? 0
+                  : typeof data.remainingCount === 'number'
+                  ? data.remainingCount
+                  : 0;
               return { ...m, products: mergedProds, remainingCount: nextRem };
             })
           );
-          setVisibleCounts((prev) => ({ ...prev, [targetId]: (prev[targetId] ?? 3) + 3 }));
+          if (incoming.length > 0) {
+            setVisibleCounts((prev) => ({ ...prev, [targetId]: (prev[targetId] ?? 3) + incoming.length }));
+          }
           return;
         }
 
@@ -754,33 +763,33 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                 : `w-full h-[88dvh] rounded-t-3xl md:h-[620px] md:w-[420px] md:m-5 ${radiusClass}`
             }`}
           >
-            {/* Header */}
+            {/* Header (360px mobile-safe: full store name + single-line Online + compact icon buttons) */}
             <div
-              className="px-4 py-3 text-white flex items-center justify-between gap-2 shrink-0"
+              className="px-3 sm:px-4 py-2.5 text-white flex items-center justify-between gap-2 shrink-0"
               style={{ backgroundColor: accent }}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 {cfg.avatar_url ? (
                   <img
                     src={cfg.avatar_url}
                     alt={cfg.name}
-                    className="w-9 h-9 rounded-full object-cover bg-white p-0.5 shrink-0"
+                    className="w-8 h-8 rounded-full object-cover bg-white p-0.5 shrink-0"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4" />
                   </div>
                 )}
-                <div className="min-w-0">
-                  <div className="text-[14px] font-extrabold truncate leading-tight">{cfg.name}</div>
-                  <div className="text-[11px] text-white/90 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block" />
-                    <span>Online · AI Assistant</span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] sm:text-[14px] font-extrabold truncate leading-tight">{cfg.name}</div>
+                  <div className="text-[11px] text-white/90 flex items-center gap-1 leading-none mt-0.5 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block shrink-0" />
+                    <span>Online</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 {cfg.allow_customer_language_switch && (
                   <button
                     type="button"
@@ -790,10 +799,10 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                     }}
                     title="Change Chat Language (Auto / Roman Urdu / اردو / English)"
                     aria-label="Change chat language"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                   >
-                    <Globe className="w-3 h-3 shrink-0" />
-                    <span>{langLabel}</span>
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">{langLabel}</span>
                   </button>
                 )}
                 <button
@@ -801,10 +810,10 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   onClick={handleNewChat}
                   title="Start New Chat"
                   aria-label="Start new chat"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
-                  <RefreshCw className="w-3 h-3 shrink-0" />
-                  <span>{lang === 'urdu' ? 'نئی' : 'New'}</span>
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{lang === 'urdu' ? 'نئی' : 'New'}</span>
                 </button>
                 <button
                   id="ai-assistant-cart-icon"
@@ -812,12 +821,12 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   onClick={() => setShowMiniCart((v) => !v)}
                   title="View Shopping Bag"
                   aria-label="View shopping bag"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-extrabold cursor-pointer transition-transform duration-200 ${
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-extrabold cursor-pointer transition-transform duration-200 ${
                     cartBump ? 'scale-125 bg-white/35' : ''
                   }`}
                 >
                   <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden xs:inline">{lang === 'urdu' ? 'بیگ' : 'Bag'}</span>
+                  <span className="hidden sm:inline">{lang === 'urdu' ? 'بیگ' : 'Bag'}</span>
                   <span>({totalCartItems})</span>
                 </button>
                 <button
@@ -1150,31 +1159,43 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               : null;
                           const memColor = (sessionMemory.color || '').trim().toLowerCase();
                           const memSize = (sessionMemory.size || '').trim().toLowerCase();
+                          const sizeMatchesRequested = (vSize: string | null | undefined, req: string): boolean => {
+                            if (!vSize || !req) return false;
+                            const vs = vSize.toLowerCase().replace(/\s+/g, '');
+                            const rq = req.toLowerCase().replace(/\s+/g, '');
+                            if (vs === rq || vs.startsWith(rq)) return true;
+                            // Single age e.g. "10y" matches range "9-10y" or "10-11y" (never "5-6y" for "6-7y")
+                            const singleAge = rq.match(/^(\d{1,2})y$/);
+                            if (singleAge) {
+                              const n = parseInt(singleAge[1], 10);
+                              const rng = vs.match(/^(\d{1,2})-(\d{1,2})y/);
+                              if (rng) return n >= parseInt(rng[1], 10) && n <= parseInt(rng[2], 10);
+                            }
+                            return false;
+                          };
                           const memMatchedVar =
                             memColor || memSize
                               ? prod.variants.find(
                                   (v) =>
                                     v.stock > 0 &&
                                     (!memColor || (v.color || '').toLowerCase().includes(memColor)) &&
-                                    (!memSize || (v.size || '').toLowerCase().includes(memSize))
+                                    (!memSize || sizeMatchesRequested(v.size, memSize))
                                 ) ||
-                                (memColor
+                                (memColor && !memSize
                                   ? prod.variants.find(
                                       (v) => v.stock > 0 && (v.color || '').toLowerCase().includes(memColor)
                                     )
-                                  : undefined) ||
-                                (memSize
-                                  ? prod.variants.find(
-                                      (v) => v.stock > 0 && (v.size || '').toLowerCase().includes(memSize)
-                                    )
                                   : undefined)
                               : undefined;
+                          const requestedSizeMissing = Boolean(
+                            memSize &&
+                              !selectedVariants[varSelKey] &&
+                              !prod.variants.some((v) => v.stock > 0 && sizeMatchesRequested(v.size, memSize))
+                          );
                           const activeVarId =
                             selectedVariants[varSelKey] ||
                             memMatchedVar?.id ||
-                            preferredRec ||
-                            firstInStockVar?.id ||
-                            '';
+                            (requestedSizeMissing ? '' : preferredRec || firstInStockVar?.id || '');
                           const activeVar = prod.variants.find((v) => v.id === activeVarId) || firstInStockVar;
                           const displayPrice = activeVar?.price ?? prod.price;
                           const displayImg = activeVar?.image_url || prod.image_url;
@@ -1194,6 +1215,11 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                               key={prod.id}
                               className="bg-white dark:bg-[#16162a] border border-gray-200/90 dark:border-gray-800 rounded-xl p-2.5 shadow-2xs space-y-2"
                             >
+                              {requestedSizeMissing && (
+                                <div className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                                  {sessionMemory.size} not available on this item — pick another size below
+                                </div>
+                              )}
                               <div className="flex items-start gap-2.5">
                                 <Link
                                   href={`/product/${prod.slug}`}
@@ -1880,10 +1906,10 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   dir={lang === 'urdu' || /[\u0600-\u06FF]/.test(input) ? 'rtl' : 'auto'}
                   placeholder={
                     lang === 'urdu'
-                      ? 'پروڈکٹس، سائز، رنگ یا آرڈر کے بارے میں پوچھیں...'
+                      ? 'پروڈکٹ، سائز یا آرڈر پوچھیں...'
                       : lang === 'en'
-                      ? 'Ask about products, colors, sizes, or orders...'
-                      : 'Products, colors, sizes ya order ke baray mein poochein...'
+                      ? 'Ask products, sizes, orders...'
+                      : 'Products, size ya order poochein...'
                   }
                   className="flex-1 h-10 bg-transparent text-[16px] font-medium text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none"
                 />

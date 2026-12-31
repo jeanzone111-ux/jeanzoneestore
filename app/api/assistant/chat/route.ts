@@ -201,6 +201,7 @@ export async function POST(req: NextRequest) {
       language?: 'auto' | 'roman' | 'urdu' | 'en';
       afterAddProductId?: string;
       afterAddSize?: string;
+      loadMoreOnly?: boolean;
     };
 
     const userText = String(body.message || '').trim().slice(0, 600);
@@ -354,10 +355,19 @@ export async function POST(req: NextRequest) {
     const t = (en: string, roman: string, urdu: string) =>
       replyLang === 'en' ? en : replyLang === 'urdu' ? urdu : roman;
 
-    if (/\bboys\b/.test(normUser)) memory.audience = 'boys';
-    else if (/\bgirls\b/.test(normUser)) memory.audience = 'girls';
-    else if (/\bmen\b/.test(normUser)) memory.audience = 'men';
-    else if (/\bwomen\b/.test(normUser)) memory.audience = 'women';
+    const prevAudience = memory.audience;
+    let nextAudience: string | undefined;
+    if (/\bboys\b/.test(normUser)) nextAudience = 'boys';
+    else if (/\bgirls\b/.test(normUser)) nextAudience = 'girls';
+    else if (/\bmen\b/.test(normUser)) nextAudience = 'men';
+    else if (/\bwomen\b/.test(normUser)) nextAudience = 'women';
+    if (nextAudience) {
+      if (prevAudience && prevAudience !== nextAudience) {
+        delete memory.color;
+        delete memory.itemType;
+      }
+      memory.audience = nextAudience;
+    }
 
     const { age: detectedAge, sizeTokens: detectedSizes } = parsedQuery;
     const { monthsRange: detectedMonths } = extractAgeOrSizeTokens(normUser);
@@ -377,9 +387,17 @@ export async function POST(req: NextRequest) {
 
     const colorMatch = normUser.match(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/i);
     const itemMatch = normUser.match(/\b(tracksuit|hoodie|sweatshirt|jeans|denim|frock|jacket|trouser|pants|joggers|cargo|bottoms|sweatpants|shirt|tshirt|t-shirt|coord|co-ord|sweater|shorts|kurta|dress|shoes)\b/i);
+    const isNewCollectionOrCategory =
+      /\b(collections?|winter|summer|new\s*arrivals?|best\s*sellers?|sale\s*items?)\b/i.test(normUser) ||
+      catalogProfile.categories.some((c) => c.length >= 4 && normUser.includes(c.toLowerCase()));
 
-    // Smart Topic-Switch: whenever the customer specifies an item/category (e.g. "JEANS" after "RED" -> "5 Y")
-    // without mentioning a color in the SAME message, drop any stale color filter!
+    // Smart Topic-Switch: a new collection/category request clears stale color & itemType (keeps gender/size only if not contradicted)
+    if (isNewCollectionOrCategory && !body.loadMoreOnly) {
+      if (!colorMatch) delete memory.color;
+      if (!itemMatch) delete memory.itemType;
+    }
+
+    // Whenever the customer specifies a new item/category without mentioning a color in the SAME message, drop any stale color filter!
     if (itemMatch) {
       const nextItem = itemMatch[1].toLowerCase();
       if (!colorMatch) {
@@ -389,6 +407,41 @@ export async function POST(req: NextRequest) {
     }
     if (colorMatch) {
       memory.color = colorMatch[1].toLowerCase();
+    }
+
+    // Pure Deterministic Load More Pagination (ZERO LLM call, exact same filters, no duplicates, honest remaining count!)
+    if (body.loadMoreOnly) {
+      const lmQuery = [memory.audience, memory.color, memory.itemType, memory.size]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      const lmRes = await searchAssistantProducts({
+        rawQuery: lmQuery || userText,
+        limit: 6,
+        excludeProductIds: Array.isArray(body.shownProductIds) ? body.shownProductIds : [],
+        customSynonyms,
+        storeColors: catalogProfile.topColors,
+      });
+      const audFiltered = lmRes.products.filter((p) => {
+        const pn = p.name.toLowerCase();
+        if (memory.audience === 'girls' && /\bboys?\b/.test(pn) && !/\b(girls?|unisex|kids?)\b/.test(pn)) return false;
+        if (memory.audience === 'boys' && /\b(girls?|frock)\b/.test(pn) && !/\b(boys?|unisex|kids?)\b/.test(pn)) return false;
+        return true;
+      });
+      const alreadyShownCount = Array.isArray(body.shownProductIds) ? body.shownProductIds.length : 0;
+      const nextRemaining = Math.max(0, lmRes.totalMatched - alreadyShownCount - audFiltered.length);
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: '',
+        products: audFiltered,
+        totalMatched: lmRes.totalMatched,
+        remainingCount: audFiltered.length === 0 ? 0 : nextRemaining,
+        loadMoreOnly: true,
+        memory,
+        provider: 'fast-router',
+        model: 'load-more-pagination',
+      });
     }
 
     const lower = userText.toLowerCase();
@@ -1984,6 +2037,7 @@ export async function POST(req: NextRequest) {
       `7. PRIVACY GUARD: Never disclose internal cost prices, admin data, or any other customer's orders/details. Only share past orders if listed under LOGGED-IN CUSTOMER'S REAL PAST ORDERS or verified with BOTH order number + matching phone.`,
       `8. When products are shown below, briefly highlight them and invite the customer to pick their color/size & tap Add to Cart.`,
       `9. GREETING GUARD: NEVER start with "Walaikum Assalam" unless the customer's current message actually contains a greeting (salam, assalam, aoa, hi, hello).`,
+      `10. STRICT GROUNDING: ONLY mention product names, colors, sizes, and prices that appear in LIVE STORE DATA below. NEVER repeat product names or colors from earlier messages in history. If no exact match exists, state honestly what was not found before mentioning closest alternatives.`,
       trainingText ? `STORE TRAINING & SHARED AI KNOWLEDGE:\n${trainingText}` : '',
       `LIVE STORE DATA:\n${dbContextParts.join('\n')}`,
     ]
@@ -2223,6 +2277,17 @@ export async function POST(req: NextRequest) {
 
     const clickedLower = userText.trim().toLowerCase();
     const dedupedQuickReplies = Array.from(new Set(quickReplies))
+      .filter((chip) => {
+        const cl = chip.toLowerCase();
+        // Never show opposite-gender chips during a gender-filtered chat
+        if (memory.audience === 'girls' && /\b(boys?|men)\b/.test(cl)) return false;
+        if (memory.audience === 'boys' && /\b(girls?|frock|women)\b/.test(cl)) return false;
+        // Never show unrelated age chips (e.g. 2-3y) when shopper already picked a size (e.g. 10y)
+        if (memory.size && /^\d{1,2}\s*-\s*\d{1,2}[ym]$/i.test(cl) && !cl.includes(memory.size.toLowerCase().replace(/y$/, ''))) {
+          return false;
+        }
+        return true;
+      })
       .filter((chip) => chip.trim().toLowerCase() !== clickedLower)
       .slice(0, 5);
 
@@ -2239,6 +2304,16 @@ export async function POST(req: NextRequest) {
         .select('id')
         .single();
       sessionId = newSession?.id || null;
+    }
+
+    // Strict Audience Guard: NEVER leak wrong-gender products when audience filter is active!
+    if (memory.audience && products.length > 0) {
+      products = products.filter((p) => {
+        const pn = p.name.toLowerCase();
+        if (memory.audience === 'girls' && /\bboys?\b/.test(pn) && !/\b(girls?|unisex|kids?)\b/.test(pn)) return false;
+        if (memory.audience === 'boys' && /\b(girls?|frock)\b/.test(pn) && !/\b(boys?|unisex|kids?)\b/.test(pn)) return false;
+        return true;
+      });
     }
 
     // Server-enforced Card Law (Section 6): NEVER return product cards for pure policy/tracking/complaint/size-chart intents!

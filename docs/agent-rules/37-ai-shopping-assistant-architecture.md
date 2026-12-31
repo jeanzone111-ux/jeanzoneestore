@@ -139,3 +139,8 @@
 
 ## RULE AI-ASSIST12 — Readable Chat Typography & RTL Urdu Support
 1. Message text MUST be `15px–16px` with `leading-[1.55]`, input strictly `16px` (prevents iOS zoom), and Urdu/Arabic script messages (`[\u0600-\u06FF]`) automatically switch to `dir="rtl"`, right alignment, and Urdu-safe font stack.
+2. **360px Mobile Fit:** Header shows `[logo] Full store name` + single-line `Online` with compact icon buttons (`hidden sm:inline` labels), short composer placeholder, horizontally scrolling filter/chip strips, and zero horizontal overflow.
+3. **Strict Filter Reset, Pagination & Honest Size Pre-Select:**
+   - Switching collection/category/gender clears stale `color` and `itemType` filters; never leaks wrong-gender products or opposite-gender quick chips.
+   - `Load More` runs deterministic DB pagination (`loadMoreOnly: true`) with zero LLM call, zero duplicate cards, and hides when remaining = 0.
+   - Never silently pre-select an unrequested size when the requested size is out of stock on a card.
