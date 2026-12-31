@@ -2,7 +2,9 @@ import React from 'react';
 import { CartItem, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { getItemVariant, getItemImageUrl } from '@/lib/utils/formatVariant';
-import { Package, Trash2 } from '@/components/common/Icons';
+import { sortBySizeLabel } from '@/lib/utils/sortVariantSizes';
+import { Trash2 } from '@/components/common/Icons';
+import ColorSwatchDot from '@/components/common/ColorSwatchDot';
 
 import TableThumbnail from '@/components/admin/TableThumbnail';
 
@@ -61,30 +63,45 @@ export default function OrderItemCard({
             )}
           </div>
           {item.product.has_variants && item.product.variants && item.product.variants.length > 0 ? (
-            <div className="mt-2.5 space-y-3">
-              {/* Color Group */}
+            <div className="mt-2.5 space-y-2.5">
+              {/* Color Group (Real visual color swatch dot/thumbnail + stock state) */}
               {(() => {
                 const activeVariants = item.product.variants || [];
                 const colors = Array.from(new Set(activeVariants.map(v => v.color).filter(Boolean))) as string[];
                 if (colors.length === 0) return null;
                 return (
                   <div>
-                    <div className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-1">Color</div>
+                    <div className="text-[10.5px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-1">
+                      Color{item.selected_variant?.color ? `: ${item.selected_variant.color}` : ''}
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
                       {colors.map(color => {
                         const isSelected = item.selected_variant?.color === color;
+                        const matchingVars = activeVariants.filter(v => v.color === color);
+                        const hasStock = matchingVars.some(v => (v.stock ?? 0) > 0);
+                        const sampleVar = matchingVars.find(v => v.image_url) || matchingVars[0];
                         return (
                           <button
                             key={color}
                             type="button"
                             onClick={() => onSelectOption(idx, 'color', color)}
-                            className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
-                              isSelected 
-                                ? 'bg-indigo-600 border-indigo-600 text-white font-bold' 
-                                : 'bg-white dark:bg-[#16162a] border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-indigo-400'
+                            title={hasStock ? color : `${color} (Out of stock)`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border font-semibold transition-all cursor-pointer touch-manipulation active:scale-95 ${
+                              isSelected
+                                ? 'bg-indigo-600 border-indigo-600 text-white shadow-2xs ring-2 ring-indigo-600/20'
+                                : hasStock
+                                ? 'bg-white dark:bg-[#16162a] border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400'
+                                : 'bg-gray-50 dark:bg-white/5 border-dashed border-gray-300 dark:border-gray-700 text-gray-400 line-through'
                             }`}
                           >
-                            {color}
+                            <ColorSwatchDot
+                              colorName={color}
+                              colorHex={sampleVar?.color_hex}
+                              imageUrl={sampleVar?.image_url}
+                              size="sm"
+                              outOfStock={!hasStock}
+                            />
+                            <span>{color}</span>
                           </button>
                         );
                       })}
@@ -93,26 +110,52 @@ export default function OrderItemCard({
                 );
               })()}
 
-              {/* Size Group */}
+              {/* Size Group (Naturally sorted + live stock count & OOS indicator) */}
               {(() => {
                 const activeVariants = item.product.variants || [];
-                const sizes = Array.from(new Set(activeVariants.map(v => v.size).filter(Boolean))) as string[];
-                if (sizes.length === 0) return null;
+                const rawSizes = Array.from(new Set(activeVariants.map(v => v.size).filter(Boolean))) as string[];
+                if (rawSizes.length === 0) return null;
+                const sizes = sortBySizeLabel(rawSizes, (s) => s);
+                const selColor = item.selected_variant?.color;
                 return (
                   <div>
-                    <div className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-1">Size</div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[10.5px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
+                        Size{item.selected_variant?.size ? `: ${item.selected_variant.size}` : ''}
+                      </span>
+                      {typeof item.selected_variant?.stock === 'number' && (
+                        <span
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                            item.selected_variant.stock <= 0
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                              : item.selected_variant.stock <= 5
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          }`}
+                        >
+                          {item.selected_variant.stock <= 0 ? 'Out of stock' : `Stock: ${item.selected_variant.stock}`}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
                       {sizes.map(size => {
                         const isSelected = item.selected_variant?.size === size;
+                        const matchingVar =
+                          activeVariants.find(v => v.size === size && (!selColor || v.color === selColor)) ||
+                          activeVariants.find(v => v.size === size);
+                        const hasStock = (matchingVar?.stock ?? 0) > 0;
                         return (
                           <button
                             key={size}
                             type="button"
                             onClick={() => onSelectOption(idx, 'size', size)}
-                            className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
-                              isSelected 
-                                ? 'bg-indigo-600 border-indigo-600 text-white font-bold' 
-                                : 'bg-white dark:bg-[#16162a] border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-indigo-400'
+                            title={hasStock ? `${size} (Stock: ${matchingVar?.stock ?? 0})` : `${size} (Out of stock)`}
+                            className={`px-2.5 py-1 text-xs rounded-lg border font-semibold transition-all cursor-pointer touch-manipulation active:scale-95 ${
+                              isSelected
+                                ? 'bg-indigo-600 border-indigo-600 text-white shadow-2xs ring-2 ring-indigo-600/20'
+                                : hasStock
+                                ? 'bg-white dark:bg-[#16162a] border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400'
+                                : 'bg-gray-50 dark:bg-white/5 border-dashed border-gray-300 dark:border-gray-700 text-gray-400 line-through'
                             }`}
                           >
                             {size}

@@ -16,6 +16,7 @@ import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import { sortBySizeLabel } from '@/lib/utils/sortVariantSizes';
 import { flyToCart } from '@/lib/utils/flyAnimation';
+import ColorSwatchDot from '@/components/common/ColorSwatchDot';
 import {
   Sparkles,
   ShoppingCart,
@@ -1308,7 +1309,9 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                     </span>
                                     {prod.colors.map((col) => {
                                       const isColSel = activeColor === col;
-                                      const colHasStock = prod.variants.some((v) => v.color === col && v.stock > 0);
+                                      const colVars = prod.variants.filter((v) => v.color === col);
+                                      const colHasStock = colVars.some((v) => v.stock > 0);
+                                      const colSample = colVars.find((v) => v.image_url) || colVars[0];
                                       return (
                                         <button
                                           key={col}
@@ -1328,7 +1331,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                               ? { backgroundColor: accent, color: '#fff', borderColor: accent }
                                               : undefined
                                           }
-                                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all ${
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
                                             !colHasStock
                                               ? 'line-through opacity-40 border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-white/5 text-gray-400 cursor-not-allowed'
                                               : isColSel
@@ -1336,7 +1339,13 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                               : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 cursor-pointer active:scale-95'
                                           }`}
                                         >
-                                          {col}
+                                          <ColorSwatchDot
+                                            colorName={col}
+                                            imageUrl={colSample?.image_url}
+                                            size="xs"
+                                            outOfStock={!colHasStock}
+                                          />
+                                          <span>{col}</span>
                                         </button>
                                       );
                                     })}
