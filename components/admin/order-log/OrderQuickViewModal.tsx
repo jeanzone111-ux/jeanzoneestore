@@ -527,6 +527,9 @@ export function OrderQuickViewModal({
               {order.discount_amount !== undefined && order.discount_amount > 0 && (
                 <span className="text-emerald-600 dark:text-emerald-400">Discount: -{formatPrice(order.discount_amount, settings.currency_symbol)}</span>
               )}
+              {order.discount_amount !== undefined && order.discount_amount < 0 && (
+                <span className="text-indigo-600 dark:text-indigo-400">Extra: +{formatPrice(Math.abs(order.discount_amount), settings.currency_symbol)}</span>
+              )}
             </div>
             <div className="flex items-center gap-1.5">
               <span className="text-[10.5px] font-bold text-gray-400 uppercase">Total:</span>

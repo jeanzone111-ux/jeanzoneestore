@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { Tag, Truck, Check, Loader2 } from '@/components/common/Icons';
+import { Tag, Truck, Check, Loader2, Plus } from '@/components/common/Icons';
 import { validateCouponCode } from '@/lib/services/coupons';
 import { toast } from 'sonner';
 
@@ -18,6 +18,8 @@ interface OrderFinancialSummaryProps {
   setDiscountAmount: (amt: number) => void;
   discountPercent: number;
   setDiscountPercent: (pct: number) => void;
+  extraAmount: number;
+  setExtraAmount: (amt: number) => void;
   shippingAmount: number;
   setShippingAmount: (amt: number) => void;
   onManualShippingChange?: () => void;
@@ -36,6 +38,8 @@ export default function OrderFinancialSummary({
   setDiscountAmount,
   discountPercent,
   setDiscountPercent,
+  extraAmount,
+  setExtraAmount,
   shippingAmount,
   setShippingAmount,
   onManualShippingChange,
@@ -146,6 +150,24 @@ export default function OrderFinancialSummary({
               }
             }}
             className="w-20 text-right px-2 py-1 text-sm bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-md font-bold focus:ring-1 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-between items-center text-sm gap-4">
+        <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium">
+          <Plus className="w-4 h-4 shrink-0" />
+          <span>Extra Amount (Overall)</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+ {settings.currency_symbol}</span>
+          <input
+            type="number"
+            min="0"
+            placeholder="0"
+            value={extraAmount || ''}
+            onChange={e => setExtraAmount(Math.max(0, parseFloat(e.target.value) || 0))}
+            className="w-20 text-right px-2 py-1 text-sm bg-white dark:bg-[#16162a] border border-emerald-200 dark:border-emerald-800 rounded-md font-bold text-emerald-700 dark:text-emerald-300 focus:ring-1 focus:ring-emerald-500"
           />
         </div>
       </div>

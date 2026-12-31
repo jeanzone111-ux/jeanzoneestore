@@ -8,7 +8,14 @@ import { updateOrderDetailsSafe } from '@/lib/services/orders';
 import { getShippingMethods } from '@/lib/services/shipping';
 import { toast } from 'sonner';
 import { OrderItemCard, OrderProductSearch, OrderFinancialSummary } from './order-editor';
+import type { CustomProductDraft } from './order-editor/OrderProductSearch';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
+
+type EditableOrderItem = CartItem & {
+  _isNew?: boolean;
+  _isCustom?: boolean;
+  _adjustMode?: 'discount' | 'extra';
+};
 
 interface OrderEditorProps {
   order: Order;
@@ -19,8 +26,10 @@ interface OrderEditorProps {
 }
 
 export default function OrderEditor({ order: initialOrder, settings, products, onSave, onCancel }: OrderEditorProps) {
-  const [items, setItems] = useState<(CartItem & { _isNew?: boolean })[]>(initialOrder.items || []);
-  const [discountAmount, setDiscountAmount] = useState<number>(initialOrder.discount_amount || 0);
+  const [items, setItems] = useState<EditableOrderItem[]>(initialOrder.items || []);
+  const initRawDiscount = Number(initialOrder.discount_amount || 0);
+  const [discountAmount, setDiscountAmount] = useState<number>(initRawDiscount > 0 ? initRawDiscount : 0);
+  const [extraAmount, setExtraAmount] = useState<number>(initRawDiscount < 0 ? Math.abs(initRawDiscount) : 0);
   const [shippingAmount, setShippingAmount] = useState<number>(initialOrder.shipping_amount || 0);
   const [discountCode, setDiscountCode] = useState<string>(initialOrder.discount_code || '');
   
@@ -54,9 +63,12 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
     }).catch(() => {});
   }, []);
 
-  // Financials
+  // Financials (includes per-item - Discount and + Extra Amount!)
   const subtotal = useMemo(() => {
-    return items.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0);
+    return items.reduce((sum, item) => {
+      const lineTotal = typeof item.total === 'number' ? item.total : (item.unit_price * item.quantity);
+      return sum + lineTotal;
+    }, 0);
   }, [items]);
 
   // Automatically recalculate delivery charges based on free shipping limit
@@ -83,30 +95,96 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
   }, [subtotal, freeShippingThreshold, shippingAmount, standardShippingCost]);
 
   const effectiveDiscountAmount = useMemo(() => {
-    return discountType === 'percentage' 
+    return discountType === 'percentage'
       ? (subtotal * discountPercent / 100)
       : discountAmount;
   }, [discountType, discountPercent, discountAmount, subtotal]);
 
-  const total = useMemo(() => {
-    return Math.max(0, subtotal + shippingAmount - effectiveDiscountAmount);
-  }, [subtotal, shippingAmount, effectiveDiscountAmount]);
+  const netDiscountAmount = useMemo(() => {
+    return effectiveDiscountAmount - extraAmount;
+  }, [effectiveDiscountAmount, extraAmount]);
 
-  const updateItemTotal = (item: CartItem & { _isNew?: boolean }) => {
+  const total = useMemo(() => {
+    return Math.max(0, subtotal + shippingAmount + extraAmount - effectiveDiscountAmount);
+  }, [subtotal, shippingAmount, extraAmount, effectiveDiscountAmount]);
+
+  const updateItemTotal = (item: EditableOrderItem) => {
     const baseTotal = item.unit_price * item.quantity;
-    const discountAmt = item.discount_type === 'percent' 
-      ? (baseTotal * (item.discount_value || 0) / 100) 
-      : (item.discount_value || 0);
-    item.discount_amount = discountAmt;
-    item.total = Math.max(0, baseTotal - discountAmt);
+    const rawMag = Math.abs(item.discount_value || 0);
+    const mag = item.discount_type === 'percent' ? (baseTotal * rawMag / 100) : rawMag;
+    const mode = item._adjustMode || ((item.discount_amount || 0) < 0 ? 'extra' : 'discount');
+    item._adjustMode = mode;
+    item.discount_amount = mode === 'extra' ? -mag : mag;
+    item.total = Math.max(0, baseTotal - item.discount_amount);
   };
 
-  const handleItemDiscountChange = (idx: number, type: 'fixed' | 'percent', value: number) => {
+  const handleItemDiscountChange = (
+    idx: number,
+    type: 'fixed' | 'percent',
+    value: number,
+    mode: 'discount' | 'extra' = 'discount'
+  ) => {
     const newItems = [...items];
     newItems[idx].discount_type = type;
-    newItems[idx].discount_value = value;
+    newItems[idx].discount_value = Math.max(0, value);
+    newItems[idx]._adjustMode = mode;
     updateItemTotal(newItems[idx]);
     setItems(newItems);
+  };
+
+  const handleAddCustomProduct = (draft: CustomProductDraft) => {
+    const nowIso = new Date().toISOString();
+    const customId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const hasVarInfo = Boolean(draft.size || draft.color);
+    const customVariant: ProductVariant | undefined = hasVarInfo
+      ? {
+          id: `${customId}-var`,
+          product_id: customId,
+          size: draft.size || undefined,
+          color: draft.color || undefined,
+          sku: draft.sku || undefined,
+          price: draft.price,
+          stock: 999,
+          active: true,
+          sort_order: 0,
+        }
+      : undefined;
+
+    const customProd: Product = {
+      id: customId,
+      name: draft.name,
+      slug: '',
+      description: 'Custom manual order item',
+      price: draft.price,
+      images: [],
+      category_id: '',
+      stock: 999,
+      is_active: true,
+      is_featured: false,
+      enable_swatches: false,
+      show_swatches_on_archive: false,
+      has_variants: false,
+      variants: customVariant ? [customVariant] : [],
+      modifiers: [],
+      tags: ['custom'],
+      is_service: true,
+      sku: draft.sku || undefined,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    const newItem: EditableOrderItem = {
+      id: Math.random().toString(36).substring(7),
+      product: customProd,
+      selected_variant: customVariant,
+      selected_modifiers: [],
+      quantity: draft.quantity,
+      unit_price: draft.price,
+      total: draft.price * draft.quantity,
+      _isNew: true,
+      _isCustom: true,
+    };
+    setItems((prev) => [...prev, newItem]);
   };
 
   const handleQuantityChange = (idx: number, qty: number) => {
@@ -255,10 +333,20 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
         });
       }
 
+      if (extraAmount !== (initRawDiscount < 0 ? Math.abs(initRawDiscount) : 0)) {
+        newLogs.push({
+          id: Math.random().toString(36).substring(7),
+          type: 'status_change',
+          message: 'Extra amount adjustment updated',
+          notes: `Overall extra amount set to +Rs. ${extraAmount}`,
+          created_at: now
+        });
+      }
+
       const updatedLogs = [...(initialOrder.status_logs || []), ...newLogs];
 
       const cleanItems = items.map(i => {
-        const { _isNew, ...rest } = i;
+        const { _isNew, _isCustom, _adjustMode, ...rest } = i;
         if (_isNew) {
           return { ...rest, added_later: true };
         }
@@ -269,7 +357,7 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
         items: cleanItems,
         subtotal,
         total,
-        discountAmount: effectiveDiscountAmount,
+        discountAmount: netDiscountAmount,
         shippingAmount,
         discountCode,
         statusLogs: updatedLogs
@@ -343,7 +431,7 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
                 : item;
             return (
               <OrderItemCard
-                key={`${item.product.id}-${idx}`}
+                key={item.id || `${item.product.id}-${idx}`}
                 item={hydratedItem}
                 idx={idx}
                 settings={settings}
@@ -357,13 +445,14 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
           })}
         </div>
 
-        {/* Search / Add Products */}
+        {/* Search / Add Products + Add Custom Product */}
         <OrderProductSearch
           products={products}
           settings={settings}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           onAddProduct={handleAddProduct}
+          onAddCustomProduct={handleAddCustomProduct}
         />
 
         {/* Financial Adjustments */}
@@ -380,6 +469,8 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
           setDiscountAmount={setDiscountAmount}
           discountPercent={discountPercent}
           setDiscountPercent={setDiscountPercent}
+          extraAmount={extraAmount}
+          setExtraAmount={setExtraAmount}
           shippingAmount={shippingAmount}
           setShippingAmount={setShippingAmount}
           onManualShippingChange={() => {

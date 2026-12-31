@@ -7,10 +7,10 @@ import { Package, Trash2 } from '@/components/common/Icons';
 import TableThumbnail from '@/components/admin/TableThumbnail';
 
 interface OrderItemCardProps {
-  item: CartItem & { _isNew?: boolean };
+  item: CartItem & { _isNew?: boolean; _isCustom?: boolean; _adjustMode?: 'discount' | 'extra' };
   idx: number;
   settings: StoreSettings;
-  onItemDiscountChange: (idx: number, type: 'fixed' | 'percent', value: number) => void;
+  onItemDiscountChange: (idx: number, type: 'fixed' | 'percent', value: number, mode?: 'discount' | 'extra') => void;
   onQuantityChange: (idx: number, qty: number) => void;
   onRemoveItem: (idx: number) => void;
   onSelectOption: (idx: number, type: 'color' | 'size' | 'material' | 'customValue', value: string) => void;
@@ -52,6 +52,11 @@ export default function OrderItemCard({
             {item._isNew && (
               <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
                 NEW
+              </span>
+            )}
+            {(item._isCustom || item.product?.id?.startsWith('custom-')) && (
+              <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                CUSTOM
               </span>
             )}
           </div>
@@ -195,28 +200,57 @@ export default function OrderItemCard({
         </div>
       </div>
 
-      {/* Bottom: Item Discount + qty + price + delete */}
+      {/* Bottom: Item Discount / + Extra Amount + qty + price + delete */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full mt-3 pt-3 border-t border-gray-100 dark:border-gray-800 gap-3">
-        
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Item Discount:</span>
-          <select 
-            value={item.discount_type || 'fixed'}
-            onChange={e => onItemDiscountChange(idx, e.target.value as 'fixed' | 'percent', item.discount_value || 0)}
-            className="text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded p-1"
-          >
-            <option value="fixed">{settings.currency_symbol}</option>
-            <option value="percent">%</option>
-          </select>
-          <input 
-            type="number" 
-            min="0"
-            placeholder="0"
-            value={item.discount_value || ''}
-            onChange={e => onItemDiscountChange(idx, item.discount_type || 'fixed', parseFloat(e.target.value) || 0)}
-            className="w-16 text-right px-2 py-1 text-xs bg-white dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700 rounded font-semibold focus:ring-1 focus:ring-indigo-500"
-          />
-        </div>
+        {(() => {
+          const adjustMode: 'discount' | 'extra' =
+            item._adjustMode || ((item.discount_amount || 0) < 0 ? 'extra' : 'discount');
+          const absVal = Math.abs(item.discount_value || (item.discount_amount ? Math.abs(item.discount_amount) : 0));
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-50 dark:bg-gray-800">
+                <button
+                  type="button"
+                  onClick={() => onItemDiscountChange(idx, item.discount_type || 'fixed', absVal, 'discount')}
+                  className={`px-2 py-1 text-[10px] font-extrabold uppercase cursor-pointer transition-colors ${
+                    adjustMode === 'discount'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'
+                  }`}
+                >
+                  − Disc
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onItemDiscountChange(idx, item.discount_type || 'fixed', absVal, 'extra')}
+                  className={`px-2 py-1 text-[10px] font-extrabold uppercase cursor-pointer transition-colors ${
+                    adjustMode === 'extra'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'
+                  }`}
+                >
+                  + Extra
+                </button>
+              </div>
+              <select
+                value={item.discount_type || 'fixed'}
+                onChange={e => onItemDiscountChange(idx, e.target.value as 'fixed' | 'percent', absVal, adjustMode)}
+                className="text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded p-1 cursor-pointer"
+              >
+                <option value="fixed">{settings.currency_symbol}</option>
+                <option value="percent">%</option>
+              </select>
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                value={absVal || ''}
+                onChange={e => onItemDiscountChange(idx, item.discount_type || 'fixed', Math.max(0, parseFloat(e.target.value) || 0), adjustMode)}
+                className="w-16 text-right px-2 py-1 text-xs bg-white dark:bg-[#0f0f1b] border border-gray-200 dark:border-gray-700 rounded font-semibold focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+          );
+        })()}
 
         <div className="flex items-center gap-4 self-end sm:self-auto">
           <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
@@ -243,6 +277,15 @@ export default function OrderItemCard({
                     {formatPrice(item.unit_price * item.quantity, settings.currency_symbol)}
                   </div>
                   <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                    {formatPrice(item.total, settings.currency_symbol)}
+                  </div>
+                </>
+              ) : item.discount_amount && item.discount_amount < 0 ? (
+                <>
+                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    +{formatPrice(Math.abs(item.discount_amount), settings.currency_symbol)} extra
+                  </div>
+                  <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                     {formatPrice(item.total, settings.currency_symbol)}
                   </div>
                 </>

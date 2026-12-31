@@ -376,7 +376,13 @@ export default function CartCheckoutView({
                           </label>
                           
                           {sel && method.instructions && (
-                            <PaymentInstructionsCard instructions={method.instructions} variant="checkout" />
+                            <PaymentInstructionsCard
+                              instructions={method.instructions}
+                              variant="checkout"
+                              orderTotalText={formatPrice(finalTotal, settings.currency_symbol)}
+                              paymentMethodName={method.name}
+                              storeName={settings.store_name}
+                            />
                           )}
                         </div>
                       );

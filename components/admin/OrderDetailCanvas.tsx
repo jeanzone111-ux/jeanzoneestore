@@ -529,7 +529,11 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                         <span className="text-xs sm:text-[13.5px] font-bold text-gray-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-2 select-text">
                           {item.product?.name || 'Product'}
                         </span>
-                        {item.product?.id && (
+                        {item.product?.id?.startsWith('custom-') ? (
+                          <span className="shrink-0 mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                            CUSTOM
+                          </span>
+                        ) : item.product?.id ? (
                           <a
                             href={`/admin/products/${item.product.id}`}
                             target="_blank"
@@ -541,7 +545,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
-                        )}
+                        ) : null}
                       </div>
 
                       {/* Variant Chips, Quantity & Pricing in compact aligned row */}
@@ -626,6 +630,12 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   </div>
                 );
               })()}
+              {(order.discount_amount ?? 0) < 0 && (
+                <div className="flex justify-between py-1.5 text-[13px] text-indigo-600 dark:text-indigo-400">
+                  <span>Extra Amount</span>
+                  <span>+{formatPrice(Math.abs(order.discount_amount || 0), settings.currency_symbol)}</span>
+                </div>
+              )}
               {(() => {
                 const recordedShipping = order.shipping_amount !== undefined ? Number(order.shipping_amount) : 0;
                 const calculatedDifference = Math.max(0, Math.round(((order.total || 0) - (order.subtotal || 0) + (order.discount_amount || 0)) * 100) / 100);

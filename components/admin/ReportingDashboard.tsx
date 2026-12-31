@@ -162,7 +162,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
     const paidTotal        = revenueOrders.filter(o => o.payment_status === 'paid').reduce((s, o) => s + o.total, 0);
     const unpaidTotal      = revenueOrders.filter(o => o.payment_status !== 'paid').reduce((s, o) => s + o.total, 0);
     const countBy          = (st: string) => filteredOrders.filter(o => o.status === st).length;
-    const discountGiven    = filteredOrders.reduce((s, o) => s + (o.discount_amount || 0), 0);
+    const discountGiven    = filteredOrders.reduce((s, o) => s + Math.max(0, o.discount_amount || 0), 0);
     const serviceItemRevenue = revenueOrders.reduce((s, o) =>
       s + o.items.filter(it => it.product?.is_service).reduce((a, it) => a + (it.unit_price || 0) * it.quantity, 0), 0);
 
@@ -298,7 +298,7 @@ export default function ReportingDashboard({ orders, settings, products = [] }: 
       if (o.status === 'cancelled' || o.status === 'refunded' || o.payment_status === 'refunded') return;
       const couponDiscount = Number(o.coupon_discount_amount || 0);
       const volumeDiscount = Number(o.volume_discount_amount || 0);
-      const totalDiscount = Number(o.discount_amount || 0);
+      const totalDiscount = Math.max(0, Number(o.discount_amount || 0));
       totalDiscountGiven += totalDiscount;
       volumeDiscountTotal += volumeDiscount;
 

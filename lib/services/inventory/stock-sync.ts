@@ -24,6 +24,24 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { CartItem } from '@/lib/types';
 import { getPosSyncConfig } from './pos-sync-config';
 
+const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Custom manual order items (id="custom-..." or non-UUID) never touch catalog stock or POS sync. */
+function isCatalogStockItem(item: CartItem): boolean {
+  const pid = item.product?.id;
+  if (!pid || typeof pid !== 'string') return false;
+  if (pid.startsWith('custom-')) return false;
+  if (!UUID_RX.test(pid)) return false;
+  if (item.product?.is_service) return false;
+  return true;
+}
+
+function safeVariantId(variantId?: string | null): string | null {
+  if (!variantId || typeof variantId !== 'string') return null;
+  if (variantId.startsWith('custom-')) return null;
+  return UUID_RX.test(variantId) ? variantId : null;
+}
+
 /** Non-blocking background push of order stock deltas (Store -> POS). Never stalls checkout/cancel. */
 export async function pushOrderStockDeltaToPos(
   orderId: string,
@@ -68,9 +86,11 @@ export async function deductStockOnOrder(
 ): Promise<number> {
   void _operationSuffix;
   if (!items || items.length === 0) return 0;
-  const items_payload = items.map((i) => ({
-    product_id: i.product?.id ?? null,
-    variant_id: i.selected_variant?.id ?? null,
+  const catalogItems = items.filter(isCatalogStockItem);
+  if (catalogItems.length === 0) return 0;
+  const items_payload = catalogItems.map((i) => ({
+    product_id: i.product.id,
+    variant_id: safeVariantId(i.selected_variant?.id),
     quantity: -(i.quantity ?? 1),
   }));
   const { data, error } = await supabaseAdmin.rpc('restore_stock_on_cancel', {
@@ -83,14 +103,12 @@ export async function deductStockOnOrder(
   }
   await pushOrderStockDeltaToPos(
     order_id,
-    items
-      .filter((i) => i.product?.id)
-      .map((i) => ({
-        product_id: i.product.id,
-        variant_id: i.selected_variant?.id ?? null,
-        delta: -(i.quantity ?? 1),
-        notes: 'Store order stock deduction',
-      }))
+    catalogItems.map((i) => ({
+      product_id: i.product.id,
+      variant_id: safeVariantId(i.selected_variant?.id),
+      delta: -(i.quantity ?? 1),
+      notes: 'Store order stock deduction',
+    }))
   );
   return (data as number) ?? 0;
 }
@@ -109,11 +127,13 @@ export async function restoreStockOnCancel(
   items: CartItem[]
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
+  const catalogItems = items.filter(isCatalogStockItem);
+  if (catalogItems.length === 0) return 0;
 
   // Convert CartItem[] → JSONB array that the RPC understands
-  const items_payload = items.map((i) => ({
-    product_id:  i.product?.id ?? null,
-    variant_id:  i.selected_variant?.id ?? null,
+  const items_payload = catalogItems.map((i) => ({
+    product_id:  i.product.id,
+    variant_id:  safeVariantId(i.selected_variant?.id),
     quantity:    i.quantity,
   }));
 
@@ -128,14 +148,12 @@ export async function restoreStockOnCancel(
   }
   await pushOrderStockDeltaToPos(
     order_id,
-    items
-      .filter((i) => i.product?.id)
-      .map((i) => ({
-        product_id: i.product.id,
-        variant_id: i.selected_variant?.id ?? null,
-        delta: i.quantity ?? 1,
-        notes: 'Store order cancel/refund restock',
-      }))
+    catalogItems.map((i) => ({
+      product_id: i.product.id,
+      variant_id: safeVariantId(i.selected_variant?.id),
+      delta: i.quantity ?? 1,
+      notes: 'Store order cancel/refund restock',
+    }))
   );
 
   return (data as number) ?? 0;
@@ -156,18 +174,21 @@ export async function adjustStockOnOrderEdit(
   new_items: CartItem[]
 ): Promise<number> {
   if (!old_items && !new_items) return 0;
+  const oldCatalog = (old_items || []).filter(isCatalogStockItem);
+  const newCatalog = (new_items || []).filter(isCatalogStockItem);
+  if (oldCatalog.length === 0 && newCatalog.length === 0) return 0;
 
   const mapItems = (items: CartItem[]) =>
-    (items || []).map((i) => ({
-      product_id: i.product?.id ?? null,
-      variant_id: i.selected_variant?.id ?? null,
+    items.map((i) => ({
+      product_id: i.product.id,
+      variant_id: safeVariantId(i.selected_variant?.id),
       quantity:   i.quantity,
     }));
 
   const { data, error } = await supabaseAdmin.rpc('adjust_stock_on_order_edit', {
     p_order_id:  order_id,
-    p_old_items: mapItems(old_items),
-    p_new_items: mapItems(new_items),
+    p_old_items: mapItems(oldCatalog),
+    p_new_items: mapItems(newCatalog),
   });
 
   if (error) {
@@ -177,17 +198,17 @@ export async function adjustStockOnOrderEdit(
 
   // Push net per-variant/product delta to POS in background
   const deltaMap = new Map<string, { product_id: string; variant_id: string | null; delta: number }>();
-  for (const it of old_items || []) {
-    if (!it.product?.id) continue;
-    const key = `${it.product.id}:${it.selected_variant?.id ?? ''}`;
-    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: it.selected_variant?.id ?? null, delta: 0 };
+  for (const it of oldCatalog) {
+    const vid = safeVariantId(it.selected_variant?.id);
+    const key = `${it.product.id}:${vid ?? ''}`;
+    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: vid, delta: 0 };
     cur.delta += it.quantity ?? 1;
     deltaMap.set(key, cur);
   }
-  for (const it of new_items || []) {
-    if (!it.product?.id) continue;
-    const key = `${it.product.id}:${it.selected_variant?.id ?? ''}`;
-    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: it.selected_variant?.id ?? null, delta: 0 };
+  for (const it of newCatalog) {
+    const vid = safeVariantId(it.selected_variant?.id);
+    const key = `${it.product.id}:${vid ?? ''}`;
+    const cur = deltaMap.get(key) || { product_id: it.product.id, variant_id: vid, delta: 0 };
     cur.delta -= it.quantity ?? 1;
     deltaMap.set(key, cur);
   }

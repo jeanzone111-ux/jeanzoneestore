@@ -384,12 +384,19 @@ export default function OrderResultCard({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <ProductTitle
-                  title={item.product?.name || 'Product'}
-                  titleLineLimit={settings?.title_line_limit}
-                  as="div"
-                  className="text-[13px] font-semibold text-gray-900 dark:text-white leading-[1.35]"
-                />
+                <div className="flex items-start gap-1.5">
+                  <ProductTitle
+                    title={item.product?.name || 'Product'}
+                    titleLineLimit={settings?.title_line_limit}
+                    as="div"
+                    className="text-[13px] font-semibold text-gray-900 dark:text-white leading-[1.35]"
+                  />
+                  {item.product?.id?.startsWith('custom-') && (
+                    <span className="shrink-0 mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                      CUSTOM
+                    </span>
+                  )}
+                </div>
 
                 {/* Variation Chips, Quantity & Pricing */}
                 <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-1">
@@ -443,6 +450,12 @@ export default function OrderResultCard({
           <div className="flex justify-between text-emerald-600">
             <span>Discount</span>
             <span>-{formatPrice(order.discount_amount as number, currencySymbol)}</span>
+          </div>
+        )}
+        {(order.discount_amount ?? 0) < 0 && (
+          <div className="flex justify-between text-indigo-600 dark:text-indigo-400">
+            <span>Extra Charges</span>
+            <span>+{formatPrice(Math.abs(order.discount_amount as number), currencySymbol)}</span>
           </div>
         )}
         {(order.shipping_amount ?? 0) > 0 && (

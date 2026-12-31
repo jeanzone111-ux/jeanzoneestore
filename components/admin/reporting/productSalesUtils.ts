@@ -110,11 +110,20 @@ export function aggregateProductSales(
       const unitPrice = Number(item.unit_price ?? item.product?.price ?? 0);
       const lineTotal = Number(item.total ?? unitPrice * qty);
       const rawName = String(item.product?.name || 'Unknown Product').trim();
-      const catalogProd =
-        (item.product?.id ? prodById.get(item.product.id) : undefined) ||
-        prodByName.get(rawName.toLowerCase());
+      const isCustomItem = Boolean(item.product?.id?.startsWith('custom-'));
+      const catalogProd = isCustomItem
+        ? undefined
+        : (item.product?.id ? prodById.get(item.product.id) : undefined) ||
+          prodByName.get(rawName.toLowerCase());
 
-      const key = catalogProd ? `id:${catalogProd.id}` : item.product?.id ? `id:${item.product.id}` : `name:${rawName.toLowerCase()}`;
+      // Group custom items cleanly by normalized name so repeat custom articles aggregate together in Reporting
+      const key = isCustomItem
+        ? `custom:${rawName.toLowerCase()}`
+        : catalogProd
+        ? `id:${catalogProd.id}`
+        : item.product?.id
+        ? `id:${item.product.id}`
+        : `name:${rawName.toLowerCase()}`;
       const primaryImg =
         item.selected_variant?.image_url ||
         catalogProd?.images?.find((i) => i.is_primary)?.url ||
@@ -128,10 +137,11 @@ export function aggregateProductSales(
           : catalogProd.stock ?? 0
         : null;
 
-      const categoryName =
-        catalogProd?.category?.name ||
-        catalogProd?.product_categories?.[0]?.category?.name ||
-        'Uncategorized';
+      const categoryName = isCustomItem
+        ? 'Custom Items'
+        : catalogProd?.category?.name ||
+          catalogProd?.product_categories?.[0]?.category?.name ||
+          'Uncategorized';
 
       const v = item.selected_variant;
       const variantParts = [v?.size || v?.custom_value, v?.color].filter(Boolean);

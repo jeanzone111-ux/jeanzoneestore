@@ -377,6 +377,8 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                   variant="success"
                   orderNumber={placedOrder.orderNumber}
                   orderTotalText={formatPrice(placedOrder.total, settings.currency_symbol)}
+                  paymentMethodName={displayPaymentMethod}
+                  storeName={settings.store_name}
                 />
               ) : isCOD ? (
                 <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/30 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2.5">
