@@ -43,6 +43,7 @@ import {
 import {
   shouldUseOptionalWebSearch,
   fetchFastGeneralWebContext,
+  extractCleanWebTopic,
 } from '@/lib/ai/assistant-web-search';
 
 export const runtime = 'nodejs';
@@ -971,6 +972,72 @@ export async function POST(req: NextRequest) {
         whatsappHandoff: null,
         provider: 'fast-router',
         model: 'instant-size-chart-advisor',
+      });
+    }
+
+    // General-Knowledge / Informational Questions (e.g. "cotton kia h", "what is fleece"):
+    // NEVER dump unrelated catalog products! Answer via real Optional Web Search if enabled, or politely guide back.
+    if (intentInfo.primary === 'general_question' && !body.focusCurrentProduct) {
+      const topic = extractCleanWebTopic(userText);
+      if (cfg.allow_web_search) {
+        const webCtx = await fetchFastGeneralWebContext(userText);
+        if (webCtx) {
+          const webReply = t(
+            `${webCtx.snippet}`,
+            `${webCtx.snippet}`,
+            `${webCtx.snippet}`
+          );
+          const sid = await persistFastTurn(webReply, 'web-search-instant');
+          return NextResponse.json({
+            sessionId: sid,
+            messageId: null,
+            reply: webReply,
+            products: [],
+            totalMatched: 0,
+            remainingCount: 0,
+            sizeChart: null,
+            trackedOrder: null,
+            memory,
+            quickReplies: topic && topic.length >= 3 && topic.length <= 24 ? [`Show ${topic} items`, 'Best Sellers'] : ['Best Sellers', 'Size chart'],
+            whatsappHandoff: null,
+            webSearchUsed: true,
+            webSourceUrl: webCtx.sourceUrl || null,
+            webSourceTitle: webCtx.sourceTitle || topic,
+            provider: 'web-search',
+            model: 'web-search-instant',
+            diagnostics: {
+              intent: intentInfo.primary,
+              intents: intentInfo.intents,
+              allowProductCards: false,
+              webSearchUsed: true,
+              responseMs: Date.now() - reqStartTime,
+              cardsCount: 0,
+            },
+          });
+        }
+      }
+
+      const politeNoWebReply = t(
+        `I'm ${cfg.name}, here to help you shop our store's products, sizes, policies, and orders. Would you like to browse "${topic}" items or ask about a specific product?`,
+        `Main ${cfg.name} hoon aur sirf store ke products, sizes, delivery aur orders mein madad karta hoon. Kya aap "${topic}" ke articles dekhna chahte hain?`,
+        `میں ${cfg.name} ہوں اور صرف اسٹور کے پروڈکٹس، سائزز اور آرڈرز میں مدد کرتا ہوں۔ کیا آپ "${topic}" کے آرٹیکلز دیکھنا چاہتے ہیں؟`
+      );
+      const sid = await persistFastTurn(politeNoWebReply, 'general-question-guard');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: politeNoWebReply,
+        products: [],
+        totalMatched: 0,
+        remainingCount: 0,
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: topic && topic.length >= 3 && topic.length <= 24 ? [`Show ${topic} items`, 'Best Sellers'] : ['Best Sellers'],
+        whatsappHandoff: null,
+        webSearchUsed: false,
+        provider: 'fast-router',
+        model: 'general-question-guard',
       });
     }
 

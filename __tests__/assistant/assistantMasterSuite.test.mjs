@@ -17,6 +17,8 @@ test('Section 6 & 13: Policy, return, delivery, tracking, complaint NEVER allow 
     'Aap ki shop kahan hai aur timings kya hain?',
     'Track my order TV-6824',
     'My parcel arrived damaged and wrong item',
+    'cotton kia h',
+    'what is fleece fabric',
   ];
   for (const q of nonCardQueries) {
     const res = classifyAssistantIntent(q);

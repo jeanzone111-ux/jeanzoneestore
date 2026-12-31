@@ -11,6 +11,7 @@ export type AssistantIntent =
   | 'order_tracking'
   | 'account_cart'
   | 'complaint'
+  | 'general_question'
   | 'other';
 
 export interface IntentClassification {
@@ -38,7 +39,10 @@ const ACCOUNT_CART_RX =
   /\b(my\s*cart|view\s*cart|my\s*bag|checkout|my\s*account|login|sign\s*in|my\s*orders|order\s*history|mera\s*cart|bag\s*dikhao)\b|کارٹ|اکاؤنٹ/i;
 
 const SHOPPING_VERB_RX =
-  /\b(show|dikhao|dikha|dikhaiye|batao\s*articles|buy|chahiye|chahye|looking\s*for|need|want|search|find|recommend|suggest|best\s*seller|new\s*arrival|sale|discount|under\s*\d+|price\s*of|in\s*stock|available\s*hai|h\s*kia|hai\s*kya|hain\s*kya)\b|دکھاؤ|دکھائیں|چاہیے|قیمت/i;
+  /\b(show|dikhao|dikha|dikhaiye|batao\s*articles|buy|chahiye|chahye|looking\s*for|need|want|search|find|recommend|suggest|best\s*seller|new\s*arrival|sale|discount|under\s*\d+|price\s*of|in\s*stock|available\s*hai|avail\w*|kitne\s*ka|kitnay\s*ka|rate\s*kya)\b|دکھاؤ|دکھائیں|چاہیے|قیمت/i;
+
+const GENERAL_QUESTION_RX =
+  /(?:^|\b)(?:what\s+is|what\s+are|who\s+is|define|explain|meaning\s+of|difference\s+between|how\s+to\s+(?:wash|clean|iron|care|use|make|store|maintain)|vs\.?|kia\s+h(?:ai|ota|oti|ain)?|kya\s+h(?:ai|ota|oti|ain)?|kis\s+ko\s+kehte|farq\s+kya|matlab\s+kya|kya\s+farq|kia\s+farq|kaise\s+(?:dhoye|dho|wash|iron|saaf))(?:\b|$)|کیا\s*ہے|کیا\s*ہوتا|فرق\s*کیا/i;
 
 const SIZE_CHART_STOPWORDS = new Set([
   'size', 'chart', 'guide', 'sizing', 'measurement', 'measurements', 'ka', 'ki', 'ke',
@@ -71,16 +75,26 @@ export function classifyAssistantIntent(message: string): IntentClassification {
   const isComplaint = COMPLAINT_RX.test(text);
   const isAccountCart = ACCOUNT_CART_RX.test(text);
   const hasShoppingVerb = SHOPPING_VERB_RX.test(text);
+  const isGeneralQuestion =
+    GENERAL_QUESTION_RX.test(text) &&
+    !isPolicy &&
+    !isTracking &&
+    !isSizeChart &&
+    !isComplaint &&
+    !isAccountCart &&
+    !hasShoppingVerb &&
+    !/\b(price|rate|cost|rs\.?|pkr|stock|available|order|deliver|shipping|dc|size|color|colour|years?|saal|months?)\b/i.test(text);
 
   if (isComplaint) intents.push('complaint');
   if (isTracking) intents.push('order_tracking');
   if (isPolicy) intents.push('policy_info');
   if (isSizeChart) intents.push('size_chart');
   if (isAccountCart) intents.push('account_cart');
+  if (isGeneralQuestion) intents.push('general_question');
 
   // Determine whether this is a pure non-shopping intent (NEVER show product cards)
   const isPureNonShopping =
-    (isComplaint || isTracking || isPolicy || isSizeChart || isAccountCart) &&
+    (isComplaint || isTracking || isPolicy || isSizeChart || isAccountCart || isGeneralQuestion) &&
     !(
       // Explicit dual intent: e.g. "return policy batao aur black jeans bhi dikhao"
       (/\b(aur|and|also|bhi)\b/i.test(text) && hasShoppingVerb && !isComplaint)
@@ -102,7 +116,13 @@ export function classifyAssistantIntent(message: string): IntentClassification {
   if (intents.length === 0) intents.push('other');
 
   const primary: AssistantIntent = intents[0];
-  const allowProductCards = intents.includes('shopping') && !isComplaint && primary !== 'policy_info' && primary !== 'order_tracking' && primary !== 'size_chart';
+  const allowProductCards =
+    intents.includes('shopping') &&
+    !isComplaint &&
+    primary !== 'policy_info' &&
+    primary !== 'order_tracking' &&
+    primary !== 'size_chart' &&
+    primary !== 'general_question';
 
   return {
     primary,

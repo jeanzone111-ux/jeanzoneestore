@@ -46,6 +46,9 @@ interface ChatMessage {
   socialLinks?: Array<{ label: string; url: string }>;
   quickReplies?: string[];
   whatsappHandoff?: string | null;
+  webSearchUsed?: boolean;
+  webSourceUrl?: string | null;
+  webSourceTitle?: string | null;
   feedback?: 'up' | 'down' | null;
 }
 
@@ -465,6 +468,9 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           socialLinks: Array.isArray(data.socialLinks) ? data.socialLinks : [],
           quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
           whatsappHandoff: data.whatsappHandoff || null,
+          webSearchUsed: Boolean(data.webSearchUsed),
+          webSourceUrl: data.webSourceUrl || null,
+          webSourceTitle: data.webSourceTitle || null,
         };
         setMessages((prev) => [...prev, aiMsg]);
       } catch (err) {
@@ -1110,6 +1116,24 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                           : undefined
                       }
                     >
+                      {msg.role === 'assistant' && msg.webSearchUsed && (
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30">
+                            <span>🌐 Web Search</span>
+                            {msg.webSourceTitle && <span>· {msg.webSourceTitle}</span>}
+                          </span>
+                          {msg.webSourceUrl && (
+                            <a
+                              href={msg.webSourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline opacity-80 hover:opacity-100"
+                            >
+                              Source
+                            </a>
+                          )}
+                        </div>
+                      )}
                       {msg.content}
                     </div>
 
@@ -1749,7 +1773,14 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   <div className="flex items-center gap-2">
                     <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 text-xs text-gray-500">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: accent }} />
-                      <span>Searching live stock...</span>
+                      <span>
+                        {cfg.allow_web_search &&
+                        /(?:what\s+is|who\s+is|define|explain|difference|how\s+to|vs\.?|kia\s+h|kya\s+h|farq|matlab)/i.test(
+                          messages[messages.length - 1]?.content || ''
+                        )
+                          ? '🌐 Searching the web...'
+                          : 'Searching live stock...'}
+                      </span>
                     </div>
                     <button
                       type="button"
