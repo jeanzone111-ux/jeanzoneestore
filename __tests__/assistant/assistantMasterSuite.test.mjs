@@ -6,8 +6,13 @@ import {
   doesSizeChartMatchTopic,
   maskAssistantPII,
   computeBrainImportDiff,
+  filterFalseFuzzyProducts,
 } from '../../lib/ai/assistant-intent-guard.ts';
 import { validateAssistantBrainJson } from '../../lib/ai/assistant-brain-schema.ts';
+import {
+  buildFallbackPlan,
+  normalizeSizeTokensFromText,
+} from '../../lib/ai/assistant-query-planner.ts';
 
 test('Section 6 & 13: Policy, return, delivery, tracking, complaint NEVER allow product cards', () => {
   const nonCardQueries = [
@@ -100,4 +105,64 @@ test('Section 2: Brain Import Diff accurately detects added, changed, removed, d
 
   const mergeDiff = computeBrainImportDiff(existing, incoming, 'merge');
   assert.equal(mergeDiff.removed.length, 0);
+});
+
+test('Universal False-Fuzzy Guard: shoes NEVER matches shorts; burger/masala return 0 cards', () => {
+  const sampleCatalog = [
+    { name: 'Boys Dark Gray Elastic Waist Cotton Shorts (1-12y)', category_name: 'Bottoms', slug: 'boys-cotton-shorts' },
+    { name: 'Girls Red Heart Print Fleece Tracksuit (2-12y)', category_name: 'Girls Winter', slug: 'girls-red-tracksuit' },
+  ];
+
+  const shoesCheck = filterFalseFuzzyProducts('shoes available hain', sampleCatalog);
+  assert.equal(shoesCheck.matched.length, 0);
+  assert.equal(shoesCheck.missingSubject, 'shoes');
+
+  const burgerCheck = filterFalseFuzzyProducts('burger milega', sampleCatalog);
+  assert.equal(burgerCheck.matched.length, 0);
+  assert.equal(burgerCheck.missingSubject, 'burger');
+
+  const masalaCheck = filterFalseFuzzyProducts('masala available hai', sampleCatalog);
+  assert.equal(masalaCheck.matched.length, 0);
+  assert.equal(masalaCheck.missingSubject, 'masala');
+
+  const shortsCheck = filterFalseFuzzyProducts('shorts dikhao', sampleCatalog);
+  assert.equal(shortsCheck.matched.length, 1);
+  assert.equal(shortsCheck.missingSubject, null);
+});
+
+test('Acceptance H1-H4 & Failures 1,2,8,9: Multi-gender, multi-color, multi-request, single-letter clarify & advice', () => {
+  const bothGenders = buildFallbackPlan({
+    message: '11 12 available all show girls boys',
+    replyLang: 'roman',
+    storeColors: ['red', 'green', 'blue'],
+  });
+  assert.deepEqual(bothGenders.requests[0].genders.sort(), ['boys', 'girls']);
+  assert.deepEqual(bothGenders.requests[0].sizes, ['11-12y']);
+
+  const twoColors = buildFallbackPlan({
+    message: 'Green and red girls 11-12',
+    replyLang: 'en',
+    storeColors: ['red', 'green', 'blue'],
+  });
+  assert.deepEqual(twoColors.requests[0].colors.sort(), ['green', 'red']);
+  assert.deepEqual(twoColors.requests[0].genders, ['girls']);
+
+  const multiChild = buildFallbackPlan({
+    message: '11-12 girls aur boys dono, 6-7 sirf girls, 3-4 boys pants, 11-12 boys hoodie',
+    replyLang: 'roman',
+    storeColors: [],
+  });
+  assert.equal(multiChild.requests.length, 4);
+  assert.equal(multiChild.requests[1].strictOnly, true);
+  assert.equal(multiChild.requests[2].strictOnly, false);
+
+  const singleLetter = buildFallbackPlan({ message: 'G', replyLang: 'roman', storeColors: [] });
+  assert.equal(singleLetter.intent, 'clarify');
+  assert.ok(singleLetter.clarifyQuestion && singleLetter.clarifyQuestion.length > 5);
+
+  const fabricAdvice = buildFallbackPlan({ message: 'Coton vs fleece', replyLang: 'en', storeColors: [] });
+  assert.equal(fabricAdvice.intent, 'advice_comparison');
+
+  assert.deepEqual(normalizeSizeTokensFromText('11 12'), ['11-12y']);
+  assert.deepEqual(normalizeSizeTokensFromText('11-12 years'), ['11-12y']);
 });

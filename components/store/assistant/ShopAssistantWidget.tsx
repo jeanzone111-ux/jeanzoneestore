@@ -27,6 +27,7 @@ import {
   Ruler,
   Plus,
   Minus,
+  Trash2,
   WhatsAppIcon,
 } from '@/components/common/Icons';
 import { Maximize2, Minimize2, ThumbsUp, ThumbsDown, Globe } from 'lucide-react';
@@ -122,6 +123,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
   const totalCartPrice = useCartStore((s) => s.totalPrice());
   const addItem = useCartStore((s) => s.addItem);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
+  const removeItem = useCartStore((s) => s.removeItem);
 
   const [initialChat] = useState(() => readInitialAssistantState(cfg));
   const [open, setOpen] = useState(false);
@@ -1049,21 +1051,37 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-white/5 overflow-hidden">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease quantity"
+                                  onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                  className="w-7 h-7 flex items-center justify-center hover:bg-gray-200/60 dark:hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-6 text-center text-xs font-extrabold">{item.quantity}</span>
+                                <button
+                                  type="button"
+                                  aria-label="Increase quantity"
+                                  onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                  className="w-7 h-7 flex items-center justify-center hover:bg-gray-200/60 dark:hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                                className="w-7 h-7 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center cursor-pointer"
+                                aria-label="Remove item from cart"
+                                title="Remove"
+                                onClick={() => {
+                                  removeItem(item.id);
+                                  toast.success('Removed from bag');
+                                }}
+                                className="w-7 h-7 rounded-lg border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                               >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
-                              <button
-                                type="button"
-                                onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                className="w-7 h-7 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </div>

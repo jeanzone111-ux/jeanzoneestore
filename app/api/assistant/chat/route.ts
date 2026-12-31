@@ -39,12 +39,17 @@ import {
   classifyAssistantIntent,
   doesSizeChartMatchTopic,
   maskAssistantPII,
+  filterFalseFuzzyProducts,
 } from '@/lib/ai/assistant-intent-guard';
 import {
   shouldUseOptionalWebSearch,
   fetchFastGeneralWebContext,
   extractCleanWebTopic,
 } from '@/lib/ai/assistant-web-search';
+import {
+  buildFallbackPlan,
+  normalizeSizeTokensFromText,
+} from '@/lib/ai/assistant-query-planner';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -355,21 +360,51 @@ export async function POST(req: NextRequest) {
     const t = (en: string, roman: string, urdu: string) =>
       replyLang === 'en' ? en : replyLang === 'urdu' ? urdu : roman;
 
+    // Single-letter / unreadable noise guard (e.g. "G", "?") — NEVER dump greeting + cart count!
+    if (/^[\p{L}\p{N}]$/u.test(userText)) {
+      const clarifyReply = t(
+        `Could you tell me a bit more about what you're looking for (item, size, or color)?`,
+        `Thoda saaf bata dein aap kya dekhna chahte hain (item, size ya color)?`,
+        `براہ کرم تھوڑا واضح بتا دیں کہ آپ کیا دیکھنا چاہتے ہیں (آئٹم، سائز یا رنگ)؟`
+      );
+      return NextResponse.json({
+        sessionId: body.sessionId || null,
+        messageId: null,
+        reply: clarifyReply,
+        products: [],
+        totalMatched: 0,
+        remainingCount: 0,
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: cfg.quick_buttons.slice(0, 4),
+        whatsappHandoff: null,
+        provider: 'fast-router',
+        model: 'clarify-short-input',
+      });
+    }
+
+    // Multi-Gender & Multi-Color preservation ("11 12 girls boys", "Green and red girls 11-12")
     const prevAudience = memory.audience;
-    let nextAudience: string | undefined;
-    if (/\bboys\b/.test(normUser)) nextAudience = 'boys';
-    else if (/\bgirls\b/.test(normUser)) nextAudience = 'girls';
-    else if (/\bmen\b/.test(normUser)) nextAudience = 'men';
-    else if (/\bwomen\b/.test(normUser)) nextAudience = 'women';
-    if (nextAudience) {
+    const matchedGenders: string[] = [];
+    if (/\b(boys?|beta|larka)\b/i.test(normUser)) matchedGenders.push('boys');
+    if (/\b(girls?|beti|larki)\b/i.test(normUser)) matchedGenders.push('girls');
+    if (/\b(men|gents)\b/i.test(normUser)) matchedGenders.push('men');
+    if (/\b(women|ladies)\b/i.test(normUser)) matchedGenders.push('women');
+
+    if (matchedGenders.length === 1) {
+      const nextAudience = matchedGenders[0];
       if (prevAudience && prevAudience !== nextAudience) {
         delete memory.color;
         delete memory.itemType;
       }
       memory.audience = nextAudience;
+    } else if (matchedGenders.length > 1) {
+      delete memory.audience;
     }
 
     const { age: detectedAge, sizeTokens: detectedSizes } = parsedQuery;
+    const normalizedFlexSizes = normalizeSizeTokensFromText(normUser);
     const { monthsRange: detectedMonths } = extractAgeOrSizeTokens(normUser);
     // When user clicks "Size Chart" button on a product card, NEVER overwrite customer's memory.size with "(1-12y)" from the product's title!
     if (!body.sizeChartProductId) {
@@ -378,6 +413,8 @@ export async function POST(req: NextRequest) {
           detectedMonths.min === detectedMonths.max
             ? `${detectedMonths.min}m`
             : `${detectedMonths.min}-${detectedMonths.max}m`;
+      } else if (normalizedFlexSizes.length > 0) {
+        memory.size = normalizedFlexSizes[0];
       } else if (detectedSizes.length > 0) {
         memory.size = detectedSizes[0];
       } else if (detectedAge !== null) {
@@ -385,8 +422,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const colorMatch = normUser.match(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/i);
-    const itemMatch = normUser.match(/\b(tracksuit|hoodie|sweatshirt|jeans|denim|frock|jacket|trouser|pants|joggers|cargo|bottoms|sweatpants|shirt|tshirt|t-shirt|coord|co-ord|sweater|shorts|kurta|dress|shoes)\b/i);
+    const allColorMatches = Array.from(
+      new Set(
+        Array.from(
+          normUser.matchAll(/\b(red|black|white|blue|pink|green|yellow|brown|navy|grey|gray|purple|orange|maroon|beige|khaki)\b/gi)
+        ).map((m) => m[1].toLowerCase())
+      )
+    );
+    const colorMatch = allColorMatches.length > 0 ? [allColorMatches[0], allColorMatches[0]] : null;
+    const itemMatch = normUser.match(/\b(tracksuit|hoodie|sweatshirt|jeans|denim|frock|jacket|trouser|pants|joggers|cargo|bottoms|sweatpants|shirt|tshirt|t-shirt|coord|co-ord|sweater|shorts|tights|kurta|dress|shoes)\b/i);
     const isNewCollectionOrCategory =
       /\b(collections?|winter|summer|new\s*arrivals?|best\s*sellers?|sale\s*items?)\b/i.test(normUser) ||
       catalogProfile.categories.some((c) => c.length >= 4 && normUser.includes(c.toLowerCase()));
@@ -405,8 +449,10 @@ export async function POST(req: NextRequest) {
       }
       memory.itemType = nextItem;
     }
-    if (colorMatch) {
-      memory.color = colorMatch[1].toLowerCase();
+    if (allColorMatches.length === 1) {
+      memory.color = allColorMatches[0];
+    } else if (allColorMatches.length > 1) {
+      memory.color = allColorMatches.join(', ');
     }
 
     // Pure Deterministic Load More Pagination (ZERO LLM call, exact same filters, no duplicates, honest remaining count!)
@@ -551,11 +597,14 @@ export async function POST(req: NextRequest) {
           '';
         const specificGuideHint = rawGuideHint ? applySynonyms(rawGuideHint, customSynonyms) : '';
         if (specificGuideHint) {
-          sizeChart = await fetchAssistantSizeChart(specificGuideHint);
+          sizeChart = await fetchAssistantSizeChart(specificGuideHint, memory.audience);
         }
-        // 3. If customer asked for an age's size advice (e.g. "9 sal ka bacha pant/shirt size") and no specific guide matched, pick first available guide
+        // 3. If customer asked for an age's size advice and no specific guide matched, pick audience-safe guide (NEVER Adult S-XL in a kids chat!)
         if (!sizeChart && (detectedAge !== null || memory.size) && !body.sizeChartProductId && availableSizeGuideNames.length > 0) {
-          sizeChart = await fetchAssistantSizeChart(availableSizeGuideNames[0]);
+          sizeChart = await fetchAssistantSizeChart(
+            memory.itemType || memory.audience || availableSizeGuideNames[0],
+            memory.audience
+          );
         }
       }
       if (!sizeChart && availableSizeGuideNames.length > 0) {
@@ -1028,9 +1077,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // General-Knowledge / Informational Questions (e.g. "cotton kia h", "what is fleece"):
-    // NEVER dump unrelated catalog products! Answer via real Optional Web Search if enabled, or politely guide back.
-    if (intentInfo.primary === 'general_question' && !body.focusCurrentProduct) {
+    // General-Knowledge / Fabric Comparison / Fit Advice Questions (e.g. "coton vs fleece", "8 saal healthy bacha"):
+    // NEVER refuse fabric/comparison/care/fit questions! Answer via Web Search or LLM advice with ZERO unrelated cards!
+    const fallbackPlan = buildFallbackPlan({
+      message: userText,
+      replyLang,
+      storeColors: catalogProfile.topColors,
+    });
+    if (
+      (intentInfo.primary === 'general_question' || fallbackPlan.intent === 'advice_comparison') &&
+      !body.focusCurrentProduct
+    ) {
       const topic = extractCleanWebTopic(userText);
       if (cfg.allow_web_search) {
         const webCtx = await fetchFastGeneralWebContext(userText);
@@ -1069,29 +1126,31 @@ export async function POST(req: NextRequest) {
           });
         }
       }
-
-      const politeNoWebReply = t(
-        `I'm ${cfg.name}, here to help you shop our store's products, sizes, policies, and orders. Would you like to browse "${topic}" items or ask about a specific product?`,
-        `Main ${cfg.name} hoon aur sirf store ke products, sizes, delivery aur orders mein madad karta hoon. Kya aap "${topic}" ke articles dekhna chahte hain?`,
-        `میں ${cfg.name} ہوں اور صرف اسٹور کے پروڈکٹس، سائزز اور آرڈرز میں مدد کرتا ہوں۔ کیا آپ "${topic}" کے آرٹیکلز دیکھنا چاہتے ہیں؟`
-      );
-      const sid = await persistFastTurn(politeNoWebReply, 'general-question-guard');
-      return NextResponse.json({
-        sessionId: sid,
-        messageId: null,
-        reply: politeNoWebReply,
-        products: [],
-        totalMatched: 0,
-        remainingCount: 0,
-        sizeChart: null,
-        trackedOrder: null,
-        memory,
-        quickReplies: topic && topic.length >= 3 && topic.length <= 24 ? [`Show ${topic} items`, 'Best Sellers'] : ['Best Sellers'],
-        whatsappHandoff: null,
-        webSearchUsed: false,
-        provider: 'fast-router',
-        model: 'general-question-guard',
-      });
+      // If it's a shopping-relevant comparison or fit question (e.g. "coton vs fleece", "healthy 8 year old"), let the LLM answer honestly instead of refusing!
+      if (fallbackPlan.intent !== 'advice_comparison') {
+        const politeNoWebReply = t(
+          `I'm ${cfg.name}, focused on our store's products, sizes, policies, and orders. Web search is currently off or returned no summary for "${topic}" — would you like to browse store items instead?`,
+          `Main ${cfg.name} hoon aur store ke products, sizes, policies aur orders mein madad karta hoon. Abhi "${topic}" par web summary nahi mili — kya aap store ke articles dekhna chahte hain?`,
+          `میں ${cfg.name} ہوں اور اسٹور کے پروڈکٹس، سائزز اور آرڈرز میں مدد کرتا ہوں۔ کیا آپ اسٹور کے آرٹیکلز دیکھنا چاہتے ہیں؟`
+        );
+        const sid = await persistFastTurn(politeNoWebReply, 'general-question-guard');
+        return NextResponse.json({
+          sessionId: sid,
+          messageId: null,
+          reply: politeNoWebReply,
+          products: [],
+          totalMatched: 0,
+          remainingCount: 0,
+          sizeChart: null,
+          trackedOrder: null,
+          memory,
+          quickReplies: topic && topic.length >= 3 && topic.length <= 24 ? [`Show ${topic} items`, 'Best Sellers'] : ['Best Sellers'],
+          whatsappHandoff: null,
+          webSearchUsed: false,
+          provider: 'fast-router',
+          model: 'general-question-guard',
+        });
+      }
     }
 
     // When a product has no linked size chart or user asked generically "size chart do" -> show ALL available size guides (ZERO random product dump!)
@@ -2304,6 +2363,23 @@ export async function POST(req: NextRequest) {
         .select('id')
         .single();
       sessionId = newSession?.id || null;
+    }
+
+    // Universal False-Fuzzy Guard: NEVER pretend "shoes" matched "shorts" or "burger"/"masala" matched store clothes!
+    if (intentInfo.allowProductCards && products.length > 0 && !wantsBestSellers && !wantsNewArrivals && !wantsSaleCatalog) {
+      const fuzzyCheck = filterFalseFuzzyProducts(normUser, products);
+      if (fuzzyCheck.missingSubject) {
+        products = [];
+        totalMatched = 0;
+        const catsList = catalogProfile.categories.slice(0, 4).join(', ');
+        replyText = t(
+          `Sorry, we don't carry "${fuzzyCheck.missingSubject}" in our store right now.${catsList ? ` We specialize in ${catsList} — would you like to browse any of those?` : ''}`,
+          `Maazrat, "${fuzzyCheck.missingSubject}" abhi hamare store mein available nahi hai.${catsList ? ` Hamare paas ${catsList} available hain — kya aap in mein se kuch dekhna chahte hain?` : ''}`,
+          `معذرت، "${fuzzyCheck.missingSubject}" ہمارے اسٹور میں دستیاب نہیں ہے۔${catsList ? ` ہمارے پاس ${catsList} دستیاب ہیں — کیا آپ ان میں سے کچھ دیکھنا چاہتے ہیں؟` : ''}`
+        );
+      } else {
+        products = fuzzyCheck.matched;
+      }
     }
 
     // Strict Audience Guard: NEVER leak wrong-gender products when audience filter is active!

@@ -946,10 +946,17 @@ export async function searchAssistantMultiItem(params: {
     }
   }
 
+  // Unique count: never inflate totalMatched by summing overlapping sub-clauses!
+  const uniqueMaxClause = subResults.reduce((mx, sr) => Math.max(mx, sr.totalMatched), 0);
+  const uniqueTotal =
+    subResults.length <= 1
+      ? uniqueMaxClause
+      : Math.max(deduped.size, uniqueMaxClause);
+
   return {
     subResults,
     products: Array.from(deduped.values()).slice(0, 18),
-    totalMatched: subResults.reduce((sum, sr) => sum + sr.totalMatched, 0),
+    totalMatched: uniqueTotal,
   };
 }
 
@@ -1230,11 +1237,17 @@ export async function fetchSizeChartForProduct(productId: string): Promise<Assis
   return null;
 }
 
-export async function fetchAssistantSizeChart(query?: string): Promise<AssistantSizeChartDTO | null> {
+export async function fetchAssistantSizeChart(
+  query?: string,
+  audience?: string | null
+): Promise<AssistantSizeChartDTO | null> {
   const guides = await getSizeGuides();
   if (!guides || guides.length === 0) return null;
   const q = (query || '').toLowerCase().trim();
-  if (!q) return null;
+  const aud = (audience || '').toLowerCase().trim();
+  const isKidsAudience = aud === 'boys' || aud === 'girls' || aud === 'kids' || /\b(boys?|girls?|kids?|child|bacha|bachi|\d{1,2}\s*[-–]\s*\d{1,2}y|\d{1,2}y)\b/i.test(q);
+  const isAdultAudience = aud === 'men' || aud === 'women' || /\b(men|women|adult|ladies|gents)\b/i.test(q);
+  if (!q && !aud) return null;
 
   // Exclude generic words so a specific product/category NEVER falsely matches an unrelated guide via "kids"/"winter"/"set"
   const genericWords = new Set([
@@ -1246,16 +1259,25 @@ export async function fetchAssistantSizeChart(query?: string): Promise<Assistant
     .split(/\s+/)
     .filter((t) => t.length >= 3 && !genericWords.has(t));
 
-  // Score by exact guide name match first, then specific category/item token overlap
+  // Score by audience safety first (NEVER return Adult S-XL chart in a kids chat!), then exact/token overlap
   let bestGuide: (typeof guides)[number] | null = null;
   let bestScore = 0;
   for (const g of guides) {
     const nameL = g.name.toLowerCase();
+    const rowsText = JSON.stringify(g.chart_data || []).toLowerCase();
+    const guideLooksAdult = /\b(adult|men|women|ladies|gents)\b/i.test(nameL) || (/\b(xl|xxl|2xl)\b/i.test(rowsText) && !/\b\d{1,2}\s*[-–]\s*\d{1,2}\s*y/i.test(rowsText));
+    const guideLooksKids = /\b(kids?|boys?|girls?|junior|child)\b/i.test(nameL) || /\b\d{1,2}\s*[-–]\s*\d{1,2}\s*y/i.test(rowsText);
+
+    if (isKidsAudience && guideLooksAdult && !guideLooksKids) continue;
+    if (isAdultAudience && guideLooksKids && !guideLooksAdult) continue;
+
     let score = 0;
-    if (q.includes(nameL) || nameL.includes(q)) score += 20;
+    if (q && (q.includes(nameL) || nameL.includes(q))) score += 20;
     for (const tok of tokens) {
       if (nameL.includes(tok)) score += 6;
     }
+    if (isKidsAudience && guideLooksKids) score += 4;
+    if (isAdultAudience && guideLooksAdult) score += 4;
     if (score > bestScore) {
       bestScore = score;
       bestGuide = g;

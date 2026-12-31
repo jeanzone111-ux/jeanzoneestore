@@ -49,15 +49,8 @@ export const DEFAULT_QUICK_BUTTONS = [
   'Track Order',
 ];
 
-export const DEFAULT_SYNONYMS: Array<{ input_text: string; output_text: string }> = [
-  { input_text: 'frok, frokks, frocks', output_text: 'frock' },
-  { input_text: 'hudi, hoody, hody', output_text: 'hoodie' },
-  { input_text: 'jeas, jens, jeen', output_text: 'jeans' },
-  { input_text: 'traksuit, traksut, suit', output_text: 'tracksuit' },
-  { input_text: 'blk, blak, kala', output_text: 'black' },
-  { input_text: 'beta, larka, boy', output_text: 'boys' },
-  { input_text: 'beti, larki, guriya', output_text: 'girls' },
-];
+// Universal: synonyms belong in each store's own DB (`assistant_training` / JSON Brain), never hardcoded in code.
+export const DEFAULT_SYNONYMS: Array<{ input_text: string; output_text: string }> = [];
 
 /**
  * Resolves the active AssistantConfig with 100% dynamic store Appearance & brand fallbacks.

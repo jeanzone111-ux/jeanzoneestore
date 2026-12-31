@@ -248,3 +248,62 @@ export function computeBrainImportDiff(
 
   return { added, changed, removed, duplicates, conflicts };
 }
+
+const SUBJECT_STOPWORDS = new Set([
+  'available', 'avail', 'hai', 'hain', 'he', 'h', 'ho', 'hoga', 'milega', 'milenge', 'milta', 'milti',
+  'kia', 'kya', 'show', 'dikhao', 'dikha', 'dikhaiye', 'batao', 'please', 'pls', 'plz', 'for', 'me', 'my',
+  'all', 'any', 'some', 'the', 'and', 'aur', 'or', 'ya', 'in', 'of', 'to', 'a', 'an', 'with', 'only', 'sirf',
+  'chahiye', 'chahye', 'want', 'need', 'looking', 'search', 'serch', 'find', 'buy', 'best', 'seller', 'sellers',
+  'new', 'arrival', 'arrivals', 'sale', 'discount', 'under', 'around', 'below', 'above', 'price', 'rate',
+  'stock', 'items', 'item', 'article', 'articles', 'product', 'products', 'collection', 'collections', 'more',
+  'dono', 'both', 'color', 'colour', 'colors', 'size', 'sizes', 'year', 'years', 'saal', 'month', 'months',
+  'boys', 'boy', 'girls', 'girl', 'kids', 'kid', 'men', 'women', 'unisex', 'baby', 'beta', 'beti', 'larka', 'larki',
+  'red', 'blue', 'green', 'black', 'white', 'pink', 'yellow', 'brown', 'navy', 'grey', 'gray', 'purple', 'orange', 'maroon', 'beige', 'khaki',
+  'winter', 'summer', 'warm', 'cool', 'soft',
+]);
+
+/**
+ * Universal False-Fuzzy Guard:
+ * Prevents loose trigram matches (e.g. "shoes" matching "shorts", or "burger"/"masala" dumping random store items).
+ * Works across ANY store type without hardcoding categories or products.
+ */
+export function filterFalseFuzzyProducts<
+  T extends { name: string; category_name?: string | null; slug?: string | null }
+>(
+  normalizedQuery: string,
+  products: T[]
+): { matched: T[]; missingSubject: string | null } {
+  const tokens = (normalizedQuery || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !SUBJECT_STOPWORDS.has(t) && !/^\d+(?:-\d+)?[ym]?$/.test(t));
+
+  if (tokens.length === 0 || products.length === 0) {
+    return { matched: products, missingSubject: null };
+  }
+
+  const wordMatches = (hay: string, tok: string): boolean => {
+    const stem = tok.endsWith('es') && tok.length > 4
+      ? tok.slice(0, -2)
+      : tok.endsWith('s') && tok.length > 3
+      ? tok.slice(0, -1)
+      : tok;
+    const escTok = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return (
+      new RegExp(`\\b${escTok}\\b`, 'i').test(hay) ||
+      new RegExp(`\\b${escStem}s?\\b`, 'i').test(hay)
+    );
+  };
+
+  const strictMatched = products.filter((p) => {
+    const hay = `${p.name} ${p.category_name || ''} ${(p.slug || '').replace(/-/g, ' ')}`.toLowerCase();
+    return tokens.some((tok) => wordMatches(hay, tok));
+  });
+
+  if (strictMatched.length === 0) {
+    return { matched: [], missingSubject: tokens.join(' ') };
+  }
+  return { matched: strictMatched, missingSubject: null };
+}

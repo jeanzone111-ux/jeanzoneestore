@@ -141,6 +141,16 @@
 1. Message text MUST be `15px–16px` with `leading-[1.55]`, input strictly `16px` (prevents iOS zoom), and Urdu/Arabic script messages (`[\u0600-\u06FF]`) automatically switch to `dir="rtl"`, right alignment, and Urdu-safe font stack.
 2. **360px Mobile Fit:** Header shows `[logo] Full store name` + single-line `Online` with compact icon buttons (`hidden sm:inline` labels), short composer placeholder, horizontally scrolling filter/chip strips, and zero horizontal overflow.
 3. **Strict Filter Reset, Pagination & Honest Size Pre-Select:**
+- **Strict Filter Reset, Pagination & Honest Size Pre-Select:**
    - Switching collection/category/gender clears stale `color` and `itemType` filters; never leaks wrong-gender products or opposite-gender quick chips.
    - `Load More` runs deterministic DB pagination (`loadMoreOnly: true`) with zero LLM call, zero duplicate cards, and hides when remaining = 0.
    - Never silently pre-select an unrequested size when the requested size is out of stock on a card.
+
+---
+
+## RULE AI-ASSIST13 — Universal False-Fuzzy Zero-Match Guard, Multi-Request Planner & Shared Mini-Cart
+1. **Zero Hardcoded Domain Synonyms:** `DEFAULT_SYNONYMS` in code stays empty `[]`; all domain synonyms, Q&A, and policies live per-store in DB (`assistant_training`, `store_settings`).
+2. **Universal False-Fuzzy Guard (`filterFalseFuzzyProducts`):** If a shopper asks for an item the store does not carry (e.g. `"shoes"`, `"burger"`, `"masala"` in a garments store), NEVER let loose trigram matches (`shoes` → `shorts`) or broad fallbacks dump unrelated products — return 0 cards + an honest reply listing the store's real DB categories.
+3. **Multi-Gender, Multi-Color & Multi-Request Preservation (`assistant-query-planner.ts`):** `"girls boys"` / `"dono"` preserves ALL genders; `"green and red"` preserves ALL colors; `"11 12"` / `"11-12"` / `"11-12 years"` normalize identically; `"only"` / `"sirf"` scopes strictly to its own request.
+4. **Clarification & Advisory Answers:** Single-letter/unreadable inputs (`"G"`) ask one short clarifying question (never greeting + cart dump); fabric/care/fit comparisons (`"coton vs fleece"`, `"healthy 8 year old"`) are answered helpfully, never refused; kids chats NEVER show Adult `S-XL` size charts.
+5. **Shared Mini-Cart Controls:** AI Assistant mini-cart reuses `useCartStore` (`updateQuantity` + `removeItem`) with crisp `- / qty / +` stepper and `Trash2` Remove button matching the main storefront cart.
