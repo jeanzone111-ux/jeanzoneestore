@@ -13,6 +13,7 @@ import {
   buildFallbackPlan,
   normalizeSizeTokensFromText,
 } from '../../lib/ai/assistant-query-planner.ts';
+import { buildRelevantFollowUpChips } from '../../lib/ai/assistant-followup-chips.ts';
 
 test('Section 6 & 13: Policy, return, delivery, tracking, complaint NEVER allow product cards', () => {
   const nonCardQueries = [
@@ -165,4 +166,38 @@ test('Acceptance H1-H4 & Failures 1,2,8,9: Multi-gender, multi-color, multi-requ
 
   assert.deepEqual(normalizeSizeTokensFromText('11 12'), ['11-12y']);
   assert.deepEqual(normalizeSizeTokensFromText('11-12 years'), ['11-12y']);
+});
+
+test('Follow-up chips: warm fleece NEVER suggests Shorts; works on non-garment stores & returns [] when unrelated', () => {
+  const fleeceChips = buildRelevantFollowUpChips({
+    question: 'When is warm fleece best?',
+    answer: 'Warm fleece is ideal for cold winter evenings and layering.',
+    storeCategories: ['Shorts', 'Summer Sets', 'Girls Winter Fleece', 'Boys Hoodies'],
+    storeSeasons: ['Winter', 'Summer'],
+    storeProductNames: ['Kids Warm Fleece Hoodie', 'Boys Cotton Shorts'],
+    maxChips: 3,
+  });
+  assert.ok(fleeceChips.length > 0);
+  assert.equal(fleeceChips.some((c) => /shorts|summer/i.test(c)), false, `Unexpected unrelated chip: ${JSON.stringify(fleeceChips)}`);
+  assert.ok(fleeceChips.some((c) => /fleece|winter/i.test(c)));
+
+  // Non-garment electronics store
+  const elecChips = buildRelevantFollowUpChips({
+    question: 'Is fast charging bad for battery health?',
+    answer: 'Modern USB-C fast chargers regulate heat safely.',
+    storeCategories: ['Phone Cases', 'Fast Chargers', 'Power Banks', 'Headphones'],
+    storeProductNames: ['65W GaN Fast Charger', 'MagSafe Silicone Case'],
+    maxChips: 3,
+  });
+  assert.ok(elecChips.some((c) => /charger/i.test(c)));
+  assert.equal(elecChips.some((c) => /case|headphone/i.test(c)), false);
+
+  // Completely unrelated question -> returns [] (no irrelevant chips!)
+  const unrelatedChips = buildRelevantFollowUpChips({
+    question: 'What is the capital of France?',
+    answer: 'Paris is the capital of France.',
+    storeCategories: ['Phone Cases', 'Fast Chargers', 'Headphones'],
+    maxChips: 3,
+  });
+  assert.deepEqual(unrelatedChips, []);
 });

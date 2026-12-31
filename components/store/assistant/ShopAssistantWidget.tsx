@@ -48,8 +48,10 @@ interface ChatMessage {
   quickReplies?: string[];
   whatsappHandoff?: string | null;
   webSearchUsed?: boolean;
+  webSources?: Array<{ title: string; url: string }>;
   webSourceUrl?: string | null;
   webSourceTitle?: string | null;
+  webSearchSuggestionsHtml?: string | null;
   feedback?: 'up' | 'down' | null;
 }
 
@@ -480,8 +482,10 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
           quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
           whatsappHandoff: data.whatsappHandoff || null,
           webSearchUsed: Boolean(data.webSearchUsed),
+          webSources: Array.isArray(data.webSources) ? data.webSources : [],
           webSourceUrl: data.webSourceUrl || null,
           webSourceTitle: data.webSourceTitle || null,
+          webSearchSuggestionsHtml: data.webSearchSuggestionsHtml || null,
         };
         setMessages((prev) => [...prev, aiMsg]);
       } catch (err) {
@@ -1144,21 +1148,26 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                       }
                     >
                       {msg.role === 'assistant' && msg.webSearchUsed && (
-                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30">
                             <span>🌐 Web Search</span>
-                            {msg.webSourceTitle && <span>· {msg.webSourceTitle}</span>}
                           </span>
-                          {msg.webSourceUrl && (
+                          {(msg.webSources && msg.webSources.length > 0
+                            ? msg.webSources.slice(0, 3)
+                            : msg.webSourceUrl
+                            ? [{ title: msg.webSourceTitle || 'Source', url: msg.webSourceUrl }]
+                            : []
+                          ).map((src, sIdx) => (
                             <a
-                              href={msg.webSourceUrl}
+                              key={sIdx}
+                              href={src.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="underline opacity-80 hover:opacity-100"
+                              className="underline opacity-85 hover:opacity-100 max-w-[140px] truncate"
                             >
-                              Source
+                              {src.title}
                             </a>
-                          )}
+                          ))}
                         </div>
                       )}
                       {msg.content}
@@ -1839,14 +1848,7 @@ export default function ShopAssistantWidget({ settings }: ShopAssistantWidgetPro
                   <div className="flex items-center gap-2">
                     <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 text-xs text-gray-500">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: accent }} />
-                      <span>
-                        {cfg.allow_web_search &&
-                        /(?:what\s+is|who\s+is|define|explain|difference|how\s+to|vs\.?|kia\s+h|kya\s+h|farq|matlab)/i.test(
-                          messages[messages.length - 1]?.content || ''
-                        )
-                          ? '🌐 Searching the web...'
-                          : 'Searching live stock...'}
-                      </span>
+                      <span>{lang === 'urdu' ? 'جواب تیار ہو رہا ہے...' : 'Thinking...'}</span>
                     </div>
                     <button
                       type="button"

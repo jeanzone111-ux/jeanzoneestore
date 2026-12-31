@@ -154,3 +154,24 @@
 3. **Multi-Gender, Multi-Color & Multi-Request Preservation (`assistant-query-planner.ts`):** `"girls boys"` / `"dono"` preserves ALL genders; `"green and red"` preserves ALL colors; `"11 12"` / `"11-12"` / `"11-12 years"` normalize identically; `"only"` / `"sirf"` scopes strictly to its own request.
 4. **Clarification & Advisory Answers:** Single-letter/unreadable inputs (`"G"`) ask one short clarifying question (never greeting + cart dump); fabric/care/fit comparisons (`"coton vs fleece"`, `"healthy 8 year old"`) are answered helpfully, never refused; kids chats NEVER show Adult `S-XL` size charts.
 5. **Shared Mini-Cart Controls:** AI Assistant mini-cart reuses `useCartStore` (`updateQuantity` + `removeItem`) with crisp `- / qty / +` stepper and `Trash2` Remove button matching the main storefront cart.
+
+---
+
+## RULE AI-ASSIST14 — Universal Real Web Search Cascade, Relevant Follow-Up Chips & Implementation Map
+1. **Real Web Search Cascade (`lib/ai/assistant-web-search.ts`):**
+   - Admin-toggled (`assistant_config.allow_web_search`, default `false`). Zero hardcoded words or regex triggers.
+   - Strict PII scrubbing (`maskAssistantPII`), 10-min per-store cache, in-flight deduplication, 5s timeout, per-store (120/day) & per-visitor (12/day) caps.
+   - Provider order: `Gemini google_search grounding` (existing Gemini key, separate call) → `Tavily (TAVILY_API_KEY)` → `Serper (SERPER_API_KEY)` → `SearXNG (SEARXNG_URL)` → `Wikipedia Full-Text Search API`.
+   - `webSearchUsed: true` ONLY when real sources were returned and used; never used for store price, stock, order, or policy.
+2. **Relevant Follow-Up Chips (`lib/ai/assistant-followup-chips.ts`):**
+   - Zero blind `categories.slice(0, 3)`. Chips are scored strictly against the current question, answer, and THIS store's real in-stock categories/products. If nothing is relevant, returns `[]`.
+3. **Quick Implementation Map (for fast agent onboarding):**
+   - `app/api/assistant/chat/route.ts` — Main orchestrator (intent guard, 2-step order tracking memory, pure `loadMoreOnly` pagination, web search, grounded LLM, PII-masked telemetry).
+   - `lib/ai/assistant-intent-guard.ts` — Intent classification, strict 0-card enforcement, size-chart relevance, PII masking, brain import diff, false-fuzzy zero-match guard.
+   - `lib/ai/assistant-query-planner.ts` — Universal multi-gender / multi-color / multi-request structured planner + single-letter clarification guard.
+   - `lib/ai/assistant-search-engine.ts` & `lib/ai/assistant-tools.ts` — Indexed Postgres FTS + `pg_trgm` RPC search, unique counts, audience-safe size charts.
+   - `lib/ai/assistant-web-search.ts` — Universal 5-provider real web search cascade.
+   - `lib/ai/assistant-followup-chips.ts` — Context-relevant follow-up chips scorer.
+   - `lib/ai/assistant-brain-schema.ts` — Single-file JSON Brain validator & injection blocker.
+   - `app/api/admin/ai-assistant/improve/route.ts` & `app/admin/ai-assistant/components/AssistantImprovePanel.tsx` — One-click "Improve from Searches" self-training, rollback snapshots, audit log, 90d retention cleanup.
+   - `components/store/assistant/ShopAssistantWidget.tsx` — 360px mobile-safe & RTL Urdu popup, honest requested-size pre-select, real web source badges, shared mini-cart qty + remove.
