@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { scoreFuzzyProductMatch, normalizeRepeatedChars, extractSizeChartTopic } from '@/lib/ai/assistant-intent-guard';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   normalizeUniversalText,
@@ -1193,6 +1194,74 @@ function mapSizeGuideRow(sg: RawSizeGuideRow, fallbackName?: string): AssistantS
     rows,
     image_url: sg.image_url || undefined,
   };
+}
+
+export async function findBestProductForSizeChart(
+  hint: string,
+  recentProducts?: Array<{ id: string; name: string }>
+): Promise<{ id: string; name: string } | null> {
+  const cleanHint = (extractSizeChartTopic(hint) || hint || '').trim();
+  if (!cleanHint || cleanHint.length < 2) return null;
+
+  // 1. Instant Session-Memory Fuzzy Check (0ms, zero DB query — handles "litttle mist" right after seeing "Little Mister"!)
+  if (Array.isArray(recentProducts) && recentProducts.length > 0) {
+    let bestMem: { id: string; name: string; score: number } | null = null;
+    for (const rp of recentProducts) {
+      if (!rp?.id || !rp?.name) continue;
+      const sc = scoreFuzzyProductMatch(cleanHint, rp.name);
+      if (sc > 0 && (!bestMem || sc > bestMem.score)) {
+        bestMem = { id: rp.id, name: rp.name, score: sc };
+      }
+    }
+    if (bestMem && bestMem.score >= 7) {
+      return { id: bestMem.id, name: bestMem.name };
+    }
+  }
+
+  // 2. Indexed Store Search Engine (Postgres FTS + pg_trgm)
+  try {
+    const searchRes = await searchAssistantProducts({
+      rawQuery: cleanHint,
+      limit: 6,
+    });
+    let bestSearch: { id: string; name: string; score: number } | null = null;
+    for (const p of searchRes.products || []) {
+      const sc = scoreFuzzyProductMatch(cleanHint, p.name);
+      if (sc > 0 && (!bestSearch || sc > bestSearch.score)) {
+        bestSearch = { id: p.id, name: p.name, score: sc };
+      }
+    }
+    if (bestSearch && bestSearch.score >= 7) {
+      return { id: bestSearch.id, name: bestSearch.name };
+    }
+  } catch {}
+
+  // 3. Typo-Collapsed Prefix Lookup (handles severe typos like "litttle mist" even on fresh chat with 0 memory!)
+  const tokens = cleanHint
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .map((t) => normalizeRepeatedChars(t))
+    .filter((t) => t.length >= 3);
+  if (tokens.length === 0) return null;
+
+  const firstPrefix = tokens[0].slice(0, Math.min(4, tokens[0].length));
+  const { data: candidates } = await supabaseAdmin
+    .from('products')
+    .select('id, name')
+    .eq('is_active', true)
+    .is('deleted_at', null)
+    .ilike('name', `%${firstPrefix}%`)
+    .limit(20);
+
+  let bestCand: { id: string; name: string; score: number } | null = null;
+  for (const c of candidates || []) {
+    const sc = scoreFuzzyProductMatch(cleanHint, c.name);
+    if (sc > 0 && (!bestCand || sc > bestCand.score)) {
+      bestCand = { id: c.id, name: c.name, score: sc };
+    }
+  }
+  return bestCand && bestCand.score >= 7 ? { id: bestCand.id, name: bestCand.name } : null;
 }
 
 export async function fetchSizeChartForProduct(productId: string): Promise<AssistantSizeChartDTO | null> {

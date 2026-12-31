@@ -30,7 +30,7 @@ const TRACKING_RX =
   /\b(track|tracking|parcel|shipment|consignment|cn\s*#|order\s*(?:status|kahan|where|track|number|id)|mera\s*order|my\s*order|dispatch|deliver\s*kab)\b|آرڈر\s*ٹریک|پارسل\s*کہاں/i;
 
 const SIZE_CHART_RX =
-  /\b(size\s*chart|size\s*guide|sizing\s*chart|measurement|measurements|naap|nap|chart\s*dikhao|chart\s*bhejo|konsa\s*size\s*(?:ayega|aayega|fit|sahi)|kya\s*size\s*(?:ayega|aayega|fit)|which\s*size\s*(?:fits?|should))\b|سائز\s*چارٹ|سائز\s*گائیڈ|ناپ/i;
+  /\b(siz[e]?\s*(?:char[t]?|chrt|cahrt|crt|gu?i?d[e]?|gid)|sizing\s*(?:char[t]?|chrt|gu?i?d[e]?)?|measu?re?m[e]?nts?|naa?p|chart\s*dikhao|chart\s*bhejo|konsa\s*size\s*(?:ayega|aayega|fit|sahi)|kya\s*size\s*(?:ayega|aayega|fit)|which\s*size\s*(?:fits?|should))\b|سائز\s*چارٹ|سائز\s*گائیڈ|ناپ/i;
 
 const COMPLAINT_RX =
   /\b(complaint|complain|damaged|defective|broken|wrong\s*(?:item|size|color|colour|product|order|parcel)|missing\s*item|bad\s*quality|scam|fraud|rude|late\s*delivery|galat\s*(?:bheja|aaya|aya|mila|size|item|color|parcel|hai|h)|size\s*(?:galat|chota|bara|fit\s*nahi|issue|problem|masla|change|badal(?:na|wana)?|tabdeel)|toota|phata|kharab|shikayat|(?:excha?ng?e?|exchenge|retu?r?n|retern|retarn|wapis|wapsi|badal(?:na|wana)?|tabdeel|change)\s*(?:karna|karwana|krna|krn|kru|krun|karoon|keun|kese|kaise|karo|karni|hoga|ho)?|kya\s*kar(?:oo|u|e|o)n|kia\s*kar(?:oo|u|e|o)n)\b|شکایت|خراب|غلط|سائز\s*غلط|تبدیل/i;
@@ -45,11 +45,92 @@ const GENERAL_QUESTION_RX =
   /(?:^|\b)(?:what\s+is|what\s+are|who\s+is|define|explain|meaning\s+of|difference\s+between|how\s+to\s+(?:wash|clean|iron|care|use|make|store|maintain)|vs\.?|kia\s+h(?:ai|ota|oti|ain)?|kya\s+h(?:ai|ota|oti|ain)?|kis\s+ko\s+kehte|farq\s+kya|matlab\s+kya|kya\s+farq|kia\s+farq|kaise\s+(?:dhoye|dho|wash|iron|saaf))(?:\b|$)|کیا\s*ہے|کیا\s*ہوتا|فرق\s*کیا/i;
 
 const SIZE_CHART_STOPWORDS = new Set([
-  'size', 'chart', 'guide', 'sizing', 'measurement', 'measurements', 'ka', 'ki', 'ke',
-  'for', 'of', 'the', 'a', 'an', 'show', 'me', 'please', 'pls', 'dikhao', 'bhejo',
-  'batao', 'chahiye', 'chahye', 'give', 'send', 'what', 'is', 'my', 'your', 'in',
-  'kya', 'konsa', 'ayega', 'aayega', 'fit', 'hoga', 'saal', 'year', 'years', 'month', 'months',
+  'size', 'siz', 'chart', 'char', 'chrt', 'cahrt', 'crt', 'guide', 'guid', 'gid', 'sizing',
+  'measurement', 'measurements', 'measurment', 'naap', 'nap', 'ka', 'ki', 'ke',
+  'for', 'of', 'the', 'a', 'an', 'show', 'me', 'please', 'pls', 'plz', 'dikhao', 'dikha', 'bhejo',
+  'batao', 'chahiye', 'chahye', 'give', 'send', 'what', 'is', 'my', 'your', 'in', 'this', 'that',
+  'kya', 'kia', 'konsa', 'kaunsa', 'ayega', 'aayega', 'fit', 'hoga', 'saal', 'year', 'years', 'month', 'months',
+  'do', 'de', 'den', 'dein', 'kar', 'kr', 'kro', 'karo', 'wala', 'wali', 'wale', 'iska', 'iski', 'us', 'uska', 'uski', 'iska',
 ]);
+
+/**
+ * Collapses accidental repeated letters (e.g. "litttle" -> "litle") for universal typo tolerance.
+ */
+export function normalizeRepeatedChars(token: string): string {
+  return (token || '').toLowerCase().replace(/(.)\1{2,}/g, '$1$1').replace(/(.)\1+/g, '$1');
+}
+
+/** Standard bounded Levenshtein distance for universal spelling/typo tolerance. */
+export function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[b.length];
+}
+
+/**
+ * Universal Fuzzy Token Score (zero hardcoded brand/product words):
+ * Matches typos ("litttle" -> "little"), doubled chars, and truncated prefixes ("mist" -> "mister")
+ * across ANY store type (garments, jewelry, electronics, grocery, etc.).
+ */
+export function scoreFuzzyProductMatch(hint: string, productName: string): number {
+  const hintTokens = (hint || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !SIZE_CHART_STOPWORDS.has(t));
+  if (hintTokens.length === 0 || !productName) return 0;
+
+  const prodTokens = productName
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  if (prodTokens.length === 0) return 0;
+
+  let totalScore = 0;
+  let matchedCount = 0;
+
+  for (const h of hintTokens) {
+    const hNorm = normalizeRepeatedChars(h);
+    let bestTok = 0;
+    for (const p of prodTokens) {
+      const pNorm = normalizeRepeatedChars(p);
+      if (h === p || hNorm === pNorm) {
+        bestTok = Math.max(bestTok, 10);
+      } else if (p.startsWith(h) && h.length >= 3) {
+        bestTok = Math.max(bestTok, 8);
+      } else if (pNorm.startsWith(hNorm) && hNorm.length >= 3) {
+        bestTok = Math.max(bestTok, 7);
+      } else if (h.length >= 4 && p.length >= 4) {
+        const dist = Math.min(editDistance(h, p), editDistance(hNorm, pNorm));
+        const maxDist = Math.max(h.length, p.length) >= 6 ? 2 : 1;
+        if (dist <= maxDist) {
+          bestTok = Math.max(bestTok, 9 - dist * 2);
+        }
+      }
+    }
+    if (bestTok > 0) {
+      matchedCount++;
+      totalScore += bestTok;
+    }
+  }
+
+  // Require at least half of meaningful hint tokens to match so random items never hijack the chart
+  if (matchedCount === 0 || matchedCount < Math.ceil(hintTokens.length * 0.5)) return 0;
+  return totalScore + (matchedCount === hintTokens.length ? 5 : 0);
+}
 
 export function extractSizeChartTopic(message: string): string | null {
   const cleaned = message

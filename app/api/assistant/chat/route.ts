@@ -15,6 +15,7 @@ import {
   getProductBySlugForAssistant,
   fetchAssistantSizeChart,
   fetchSizeChartForProduct,
+  findBestProductForSizeChart,
   listAssistantSizeGuideNames,
   trackAssistantOrder,
   getStoreCatalogProfile,
@@ -38,6 +39,7 @@ import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import {
   classifyAssistantIntent,
   doesSizeChartMatchTopic,
+  extractSizeChartTopic,
   maskAssistantPII,
   filterFalseFuzzyProducts,
 } from '@/lib/ai/assistant-intent-guard';
@@ -182,7 +184,7 @@ export async function POST(req: NextRequest) {
       message?: string;
       history?: IncomingMessage[];
       shownProductIds?: string[];
-      clientMemory?: Record<string, string>;
+      clientMemory?: Record<string, unknown>;
       recentlyViewed?: string[];
       recentSearches?: string[];
       cartSummary?: {
@@ -321,6 +323,8 @@ export async function POST(req: NextRequest) {
       color?: string;
       itemType?: string;
       lastProduct?: string;
+      lastProductId?: string;
+      recentProducts?: Array<{ id: string; name: string }>;
     }
     const prevMeta = (existingSessionRes.data?.metadata as { memory?: SessionMemory } | null) || {};
     const memory: SessionMemory = {
@@ -505,7 +509,8 @@ export async function POST(req: NextRequest) {
     const wantsSizeChart =
       cfg.data_sources.size_charts &&
       (inSizeChartFlow ||
-        /\b(size\s*charts?|size\s*guides?|measurements?|nap|naap|what\s*size|which\s*size|(?:kya|kia|konsa|kaunsa|kon\s*sa)\s*size|size\s*(?:kya|kia|konsa|kaunsa|hona|aana|ayga|aega|ayega|aayega|fit|fits|recommend|suggest|chahiye|chahye|lagega|lagayga)|(?:pant|trouser|shirt|hoodie|jeans|frock|tracksuit)\s*(?:ka|ki)?\s*size|length\s*(?:kya|kia|kitni))\b/i.test(
+        intentInfo.intents.includes('size_chart') ||
+        /\b(siz[e]?\s*(?:char[t]?|chrt|cahrt|crt|gu?i?d[e]?|gid)|measu?re?m[e]?nts?|naa?p|what\s*size|which\s*size|(?:kya|kia|konsa|kaunsa|kon\s*sa)\s*size|size\s*(?:kya|kia|konsa|kaunsa|hona|aana|ayga|aega|ayega|aayega|fit|fits|recommend|suggest|chahiye|chahye|lagega|lagayga)|(?:pant|trouser|shirt|hoodie|jeans|frock|tracksuit)\s*(?:ka|ki)?\s*size|length\s*(?:kya|kia|kitni))\b/i.test(
           lower
         ) ||
         availableSizeGuideNames.some((g) => normUser.includes(g.toLowerCase())));
@@ -577,29 +582,79 @@ export async function POST(req: NextRequest) {
     let relaxationNote = '';
     let sizeChart: AssistantSizeChartDTO | null = null;
     let sizeChartNeedsClarification = false;
+    let sizeChartResolvedFromProduct = false;
+    let sizeChartProductName: string | null = null;
     let trackedOrder: AssistantOrderDTO | null = null;
     let showWhatsappCard = wantsHuman;
 
     if (wantsSizeChart) {
-      // 1. Strict Priority: Product's OWN linked size_guide_id -> Same-Category sibling product's size_guide_id!
-      const targetProdId = body.sizeChartProductId || currentPdpProduct?.id || null;
-      if (targetProdId) {
-        sizeChart = await fetchSizeChartForProduct(targetProdId);
-      }
-      // 2. Otherwise match ONLY by specific category/guide keyword (normalized with fuzzy synonyms like "racksuts" -> "tracksuit"!)
-      if (!sizeChart) {
-        const rawGuideHint =
-          (userText.replace(/size\s*(chart|guide)/gi, '').trim()) ||
-          memory.itemType ||
-          currentPdpProduct?.category_name ||
-          currentPdpProduct?.name ||
-          memory.lastProduct ||
-          '';
-        const specificGuideHint = rawGuideHint ? applySynonyms(rawGuideHint, customSynonyms) : '';
-        if (specificGuideHint) {
-          sizeChart = await fetchAssistantSizeChart(specificGuideHint, memory.audience);
+      // 1. Strict Priority: explicit button productId or current PDP product
+      const directProdId = body.sizeChartProductId || currentPdpProduct?.id || null;
+      if (directProdId) {
+        sizeChart = await fetchSizeChartForProduct(directProdId);
+        if (sizeChart) {
+          sizeChartResolvedFromProduct = true;
+          sizeChartProductName = currentPdpProduct?.name || memory.lastProduct || null;
         }
-        // 3. If customer asked for an age's size advice and no specific guide matched, pick audience-safe guide (NEVER Adult S-XL in a kids chat!)
+      }
+
+      // 2. Smart Universal Product/Guide Resolution (typo-tolerant against session memory + store DB!)
+      if (!sizeChart) {
+        const cleanedHint = extractSizeChartTopic(userText);
+        if (cleanedHint) {
+          // 2a. Match against session recentProducts FIRST (0ms), then store search engine + typo-collapsed prefix
+          const matchedProd = await findBestProductForSizeChart(cleanedHint, memory.recentProducts);
+          if (matchedProd) {
+            sizeChart = await fetchSizeChartForProduct(matchedProd.id);
+            if (sizeChart) {
+              sizeChartResolvedFromProduct = true;
+              sizeChartProductName = matchedProd.name;
+              memory.lastProductId = matchedProd.id;
+              memory.lastProduct = matchedProd.name;
+            }
+          }
+          // 2b. Otherwise match official guide names directly (e.g. "Jeans", "Trouser", "Tracksuit")
+          if (!sizeChart) {
+            const synHint = applySynonyms(cleanedHint, customSynonyms);
+            sizeChart = await fetchAssistantSizeChart(synHint, memory.audience);
+          }
+        }
+
+        // 3. No specific product hint in this message (e.g. "size char" / "size chart") -> use last shown product from session memory!
+        if (!sizeChart && !cleanedHint) {
+          let lastProdId = memory.lastProductId || null;
+          let lastProdName = memory.lastProduct || null;
+          if (!lastProdId && verifiedSessionId) {
+            const { data: lastShownMsg } = await supabaseAdmin
+              .from('assistant_messages')
+              .select('products_shown')
+              .eq('session_id', verifiedSessionId)
+              .eq('role', 'assistant')
+              .not('products_shown', 'is', null)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            const arr = lastShownMsg?.products_shown as Array<{ id?: string; name?: string }> | null;
+            if (Array.isArray(arr) && arr[0]?.id) {
+              lastProdId = arr[0].id;
+              lastProdName = arr[0].name || lastProdName;
+            }
+          }
+          if (lastProdId) {
+            sizeChart = await fetchSizeChartForProduct(lastProdId);
+            if (sizeChart) {
+              sizeChartResolvedFromProduct = true;
+              sizeChartProductName = lastProdName;
+              memory.lastProductId = lastProdId;
+              if (lastProdName) memory.lastProduct = lastProdName;
+            }
+          }
+        }
+
+        // 4. Fallback to itemType from session memory or audience-safe chart when customer gave an age/size
+        if (!sizeChart && memory.itemType) {
+          sizeChart = await fetchAssistantSizeChart(applySynonyms(memory.itemType, customSynonyms), memory.audience);
+        }
         if (!sizeChart && (detectedAge !== null || memory.size) && !body.sizeChartProductId && availableSizeGuideNames.length > 0) {
           sizeChart = await fetchAssistantSizeChart(
             memory.itemType || memory.audience || availableSizeGuideNames[0],
@@ -935,8 +990,10 @@ export async function POST(req: NextRequest) {
     // Instant, Deep Size-Chart Advisor (reads exact measurements for requested age/size + highlights Best Fit row, ZERO unrelated product dump!)
     if (wantsSizeChart && sizeChart && !body.focusCurrentProduct) {
       // Strict Size-Chart Relevance Guard: NEVER show an unrelated chart (e.g., tracksuit chart for "jeans size chart")!
+      // Skip only when resolved authoritatively from a matched product's own DB size_guide_id foreign key.
       if (
         !body.sizeChartProductId &&
+        !sizeChartResolvedFromProduct &&
         intentInfo.sizeChartTopic &&
         !doesSizeChartMatchTopic(sizeChart.name, intentInfo.sizeChartTopic)
       ) {
@@ -1029,6 +1086,9 @@ export async function POST(req: NextRequest) {
 
       const unitLabel = sizeChart.unit || 'inches';
       let sizeAdviceReply: string;
+      const productPrefixEn = sizeChartProductName ? `for **${sizeChartProductName.slice(0, 65)}**, ` : '';
+      const productPrefixRo = sizeChartProductName ? `**${sizeChartProductName.slice(0, 65)}** ke liye ` : '';
+      const productPrefixUr = sizeChartProductName ? `**${sizeChartProductName.slice(0, 65)}** کے لیے ` : '';
       if (matchedRow) {
         const entries = Object.entries(matchedRow).filter(([, v]) => String(v || '').trim() !== '');
         const sizeName = entries[0]?.[1] || memory.size || `${targetAgeNum}y`;
@@ -1037,15 +1097,15 @@ export async function POST(req: NextRequest) {
           .map(([k, v]) => `${k}: ${v} ${unitLabel}`)
           .join(' · ');
         sizeAdviceReply = t(
-          `Based on our ${sizeChart.name}, for ${targetAgeNum} years the recommended size is ${sizeName} (${measurements}). If the child is on the healthier side, consider 1 size up. Full chart below:`,
-          `Hamare ${sizeChart.name} ke mutabiq ${targetAgeNum} saal ke liye best size ${sizeName} hai (${measurements}). Agar bacha thoda healthy ho to 1 size bara prefer karein — poora chart neeche hai:`,
-          `ہمارے ${sizeChart.name} کے مطابق ${targetAgeNum} سال کے لیے بہترین سائز ${sizeName} ہے (${measurements})۔ اگر بچہ تھوڑا ہیلتھی ہو تو 1 سائز بڑا منتخب کریں — مکمل چارٹ نیچے ہے:`
+          `Based on our ${sizeChart.name} ${productPrefixEn}for ${targetAgeNum} years the recommended size is ${sizeName} (${measurements}). If the child is on the healthier side, consider 1 size up. Full chart below:`,
+          `${productPrefixRo}hamare ${sizeChart.name} ke mutabiq ${targetAgeNum} saal ke liye best size ${sizeName} hai (${measurements}). Agar bacha thoda healthy ho to 1 size bara prefer karein — poora chart neeche hai:`,
+          `${productPrefixUr}ہمارے ${sizeChart.name} کے مطابق ${targetAgeNum} سال کے لیے بہترین سائز ${sizeName} ہے (${measurements})۔ اگر بچہ تھوڑا ہیلتھی ہو تو 1 سائز بڑا منتخب کریں — مکمل چارٹ نیچے ہے:`
         );
       } else {
         sizeAdviceReply = t(
-          `Here is our ${sizeChart.name} (${unitLabel}). Tell me the age or measurements and I'll recommend the exact best-fitting size!`,
-          `Ye hamara ${sizeChart.name} (${unitLabel}) hai. Apni age ya measurements batayein to main exact best size recommend kar doon!`,
-          `یہ ہمارا ${sizeChart.name} (${unitLabel}) ہے۔ عمر یا ناپ بتائیں تاکہ میں بالکل درست سائز تجویز کر سکوں!`
+          `Here is our official ${sizeChart.name} (${unitLabel}) ${productPrefixEn}tell me the age or measurements and I'll recommend the exact best-fitting size!`,
+          `${productPrefixRo}ye hamara official ${sizeChart.name} (${unitLabel}) hai. Apni age ya measurements batayein to main exact best size recommend kar doon!`,
+          `${productPrefixUr}یہ ہمارا آفیشل ${sizeChart.name} (${unitLabel}) ہے۔ عمر یا ناپ بتائیں تاکہ میں بالکل درست سائز تجویز کر سکوں!`
         );
       }
 
@@ -2548,6 +2608,13 @@ export async function POST(req: NextRequest) {
     }
     const responseMs = Date.now() - reqStartTime;
     const isZeroResult = intentInfo.primary === 'shopping' && products.length === 0;
+
+    // Keep exact shown product IDs & names in SessionMemory for follow-up "size chart", "iska price", etc.
+    if (products.length > 0) {
+      memory.lastProduct = products[0].name;
+      memory.lastProductId = products[0].id;
+      memory.recentProducts = products.slice(0, 6).map((p) => ({ id: p.id, name: p.name }));
+    }
 
     let assistantMessageId: string | null = null;
     if (sessionId) {

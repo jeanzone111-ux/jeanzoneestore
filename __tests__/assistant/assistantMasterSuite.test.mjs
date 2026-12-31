@@ -5,6 +5,7 @@ import {
   classifyAssistantIntent,
   doesSizeChartMatchTopic,
   maskAssistantPII,
+  scoreFuzzyProductMatch,
   computeBrainImportDiff,
   filterFalseFuzzyProducts,
 } from '../../lib/ai/assistant-intent-guard.ts';
@@ -137,6 +138,24 @@ test('Universal False-Fuzzy Guard: shoes NEVER matches shorts; burger/masala ret
   assert.equal(reternIntent.allowProductCards, false);
   const changeIntent = classifyAssistantIntent('Change');
   assert.equal(changeIntent.allowProductCards, false);
+
+  // Typo-tolerant size chart intent & universal fuzzy product matching (multi-store, zero hardcoding!)
+  const sizeCharIntent = classifyAssistantIntent('size char');
+  assert.equal(sizeCharIntent.intents.includes('size_chart'), true);
+  assert.equal(sizeCharIntent.allowProductCards, false);
+  const typoChartIntent = classifyAssistantIntent('litttle mist ka size chart do');
+  assert.equal(typoChartIntent.intents.includes('size_chart'), true);
+  assert.equal(typoChartIntent.allowProductCards, false);
+  assert.ok(
+    scoreFuzzyProductMatch('litttle mist', 'Boys White "Little Mister" Dino & Tractor Print Cotton T-Shirt (1-10y) – Summer') >= 10
+  );
+  assert.ok(
+    scoreFuzzyProductMatch('goldd rin', '22K Gold Ring Adjustable') >= 10
+  );
+  assert.equal(
+    scoreFuzzyProductMatch('litttle mist', 'Girls Pink Glitter Tracksuit Fleece'),
+    0
+  );
 });
 
 test('Acceptance H1-H4 & Failures 1,2,8,9: Multi-gender, multi-color, multi-request, single-letter clarify & advice', () => {
