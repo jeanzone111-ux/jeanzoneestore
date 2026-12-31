@@ -1077,6 +1077,100 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Empathetic Complaint / Wrong-Size / Damaged-Item Handler (0 product cards, clear exchange/return help from uploaded JSON Brain + WhatsApp handoff!)
+    if (intentInfo.primary === 'complaint' && !body.focusCurrentProduct) {
+      const returnQaRow = training.find(
+        (ti) => ti.kind === 'qa' && /return|exchange/i.test(`${ti.input_text} ${ti.output_text}`)
+      );
+      const policyNote = returnQaRow?.output_text
+        ? ` ${returnQaRow.output_text}`
+        : '';
+      const complaintReply = t(
+        `I'm really sorry for the inconvenience! Please don't worry — we'll get this sorted for you right away.${policyNote} Please share your Order Number or tap the WhatsApp button below so our support team can arrange an exchange/resolution immediately.`,
+        `Is takleef ke liye bohat maazrat! Fikar na karein, hum aapka masla foran hal karwa denge.${policyNote} Apna Order Number bhej dein ya neeche WhatsApp button par tap karein taake hamari support team foran exchange/return arrange kar de.`,
+        `اس تکلیف کے لیے بہت معذرت! فکر نہ کریں، ہم آپ کا مسئلہ فوراً حل کر دیں گے۔${policyNote} اپنا آرڈر نمبر بھیج دیں یا نیچے واٹس ایپ بٹن پر کلک کریں تاکہ ہماری ٹیم فوراً مدد کر سکے۔`
+      );
+      const sid = await persistFastTurn(complaintReply, 'complaint-support-handler');
+      return NextResponse.json({
+        sessionId: sid,
+        messageId: null,
+        reply: complaintReply,
+        products: [],
+        totalMatched: 0,
+        remainingCount: 0,
+        sizeChart: null,
+        trackedOrder: null,
+        memory,
+        quickReplies: ['Track order', 'Insaan se baat'],
+        whatsappHandoff: waUrl,
+        provider: 'fast-router',
+        model: 'complaint-support-handler',
+        diagnostics: {
+          intent: 'complaint',
+          intents: intentInfo.intents,
+          allowProductCards: false,
+          responseMs: Date.now() - reqStartTime,
+          cardsCount: 0,
+        },
+      });
+    }
+
+    // Instant Confident Q&A Matcher from Store's Uploaded JSON Training Brain (0ms, 100% owner-verified facts, 0 product cards!)
+    if (
+      (intentInfo.primary === 'policy_info' || !intentInfo.allowProductCards) &&
+      !wantsOrderTrack &&
+      !wantsSizeChart &&
+      !body.focusCurrentProduct
+    ) {
+      const qWords = normUser
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !['kya', 'kia', 'hai', 'hain', 'kese', 'kaise', 'hoga', 'the', 'what', 'how'].includes(w));
+      if (qWords.length > 0) {
+        let bestQa: { input_text: string; output_text: string } | null = null;
+        let bestScore = 0;
+        for (const item of training) {
+          if (item.kind !== 'qa' || !item.output_text) continue;
+          const hay = `${item.input_text}`.toLowerCase();
+          let hits = 0;
+          for (const w of qWords) {
+            if (hay.includes(w)) hits++;
+          }
+          const score = hits / qWords.length;
+          if (hits >= 1 && score >= 0.5 && score > bestScore) {
+            bestScore = score;
+            bestQa = item;
+          }
+        }
+        if (bestQa) {
+          const sid = await persistFastTurn(bestQa.output_text, 'training-qa-instant');
+          return NextResponse.json({
+            sessionId: sid,
+            messageId: null,
+            reply: bestQa.output_text,
+            products: [],
+            totalMatched: 0,
+            remainingCount: 0,
+            sizeChart: null,
+            trackedOrder: null,
+            memory,
+            quickReplies: ['Insaan se baat'],
+            whatsappHandoff: waUrl,
+            provider: 'fast-router',
+            model: 'training-qa-instant',
+            diagnostics: {
+              intent: intentInfo.primary,
+              intents: intentInfo.intents,
+              allowProductCards: false,
+              matchedTrainingQa: bestQa.input_text.slice(0, 80),
+              responseMs: Date.now() - reqStartTime,
+              cardsCount: 0,
+            },
+          });
+        }
+      }
+    }
+
     // General-Knowledge / Complex Questions / Comparisons:
     // Model/Provider-backed real Web Search cascade (Gemini google_search -> Tavily -> Serper -> SearXNG -> Wikipedia FTS).
     // ZERO hardcoded words; ZERO unrelated product cards; relevant follow-up chips ONLY from matching store DB categories/products!

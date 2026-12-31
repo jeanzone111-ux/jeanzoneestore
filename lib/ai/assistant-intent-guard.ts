@@ -33,7 +33,7 @@ const SIZE_CHART_RX =
   /\b(size\s*chart|size\s*guide|sizing\s*chart|measurement|measurements|naap|nap|chart\s*dikhao|chart\s*bhejo|konsa\s*size\s*(?:ayega|aayega|fit|sahi)|kya\s*size\s*(?:ayega|aayega|fit)|which\s*size\s*(?:fits?|should))\b|سائز\s*چارٹ|سائز\s*گائیڈ|ناپ/i;
 
 const COMPLAINT_RX =
-  /\b(complaint|complain|damaged|defective|broken|wrong\s*item|missing\s*item|bad\s*quality|scam|fraud|rude|late\s*delivery|galat\s*bheja|toota|kharab|shikayat)\b|شکایت|خراب|غلط/i;
+  /\b(complaint|complain|damaged|defective|broken|wrong\s*(?:item|size|color|colour|product|order|parcel)|missing\s*item|bad\s*quality|scam|fraud|rude|late\s*delivery|galat\s*(?:bheja|aaya|aya|mila|size|item|color|parcel|hai|h)|size\s*(?:galat|chota|bara|fit\s*nahi|issue|problem|masla)|toota|phata|kharab|shikayat|exchange\s*(?:karna|karwana|kese|kaise)|return\s*(?:karna|karwana|kese|kaise)|kya\s*kar(?:oo|u|e|o)n|kia\s*kar(?:oo|u|e|o)n)\b|شکایت|خراب|غلط|سائز\s*غلط|تبدیل/i;
 
 const ACCOUNT_CART_RX =
   /\b(my\s*cart|view\s*cart|my\s*bag|checkout|my\s*account|login|sign\s*in|my\s*orders|order\s*history|mera\s*cart|bag\s*dikhao)\b|کارٹ|اکاؤنٹ/i;
@@ -260,6 +260,8 @@ const SUBJECT_STOPWORDS = new Set([
   'boys', 'boy', 'girls', 'girl', 'kids', 'kid', 'men', 'women', 'unisex', 'baby', 'beta', 'beti', 'larka', 'larki',
   'red', 'blue', 'green', 'black', 'white', 'pink', 'yellow', 'brown', 'navy', 'grey', 'gray', 'purple', 'orange', 'maroon', 'beige', 'khaki',
   'winter', 'summer', 'warm', 'cool', 'soft',
+  'galat', 'aaya', 'aya', 'gaya', 'karoon', 'karun', 'karon', 'karen', 'karna', 'karwana', 'kese', 'kaise',
+  'chota', 'bara', 'bada', 'nahi', 'nahin', 'problem', 'issue', 'masla', 'help', 'madad', 'mera', 'meri', 'mere',
 ]);
 
 /**

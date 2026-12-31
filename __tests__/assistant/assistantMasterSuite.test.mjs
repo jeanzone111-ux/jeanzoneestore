@@ -23,6 +23,8 @@ test('Section 6 & 13: Policy, return, delivery, tracking, complaint NEVER allow 
     'Aap ki shop kahan hai aur timings kya hain?',
     'Track my order TV-6824',
     'My parcel arrived damaged and wrong item',
+    'size galat aaya hai, kya karoon?',
+    'item chota hai exchange karna hai',
     'cotton kia h',
     'what is fleece fabric',
   ];
