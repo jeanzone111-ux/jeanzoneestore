@@ -17,6 +17,7 @@ import {
   X,
 } from '@/components/common/Icons';
 import ProductGroupManagerModal from './ProductGroupManagerModal';
+import PaginationFooter from '@/components/admin/PaginationFooter';
 import {
   aggregateProductSales,
   buildProductBuckets,
@@ -92,6 +93,8 @@ export default function ProductSalesReport({
   // Expand / Collapse state
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   const [collapsedBuckets, setCollapsedBuckets] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // Optional Rate & +/- Calculator (default OFF to keep UI super clean)
   const [calcEnabled, setCalcEnabled] = useState(false);
@@ -867,7 +870,32 @@ export default function ProductSalesReport({
                   </div>
                 </div>
 
-                {!isCol && <div>{b.products.map(renderProductRow)}</div>}
+                {!isCol && (
+                  <>
+                    <div>
+                      {(() => {
+                        if (groupMode !== 'all') return b.products.map(renderProductRow);
+                        const totalP = Math.max(1, Math.ceil(b.products.length / pageSize));
+                        const safeP = Math.min(currentPage, totalP);
+                        return b.products
+                          .slice((safeP - 1) * pageSize, safeP * pageSize)
+                          .map(renderProductRow);
+                      })()}
+                    </div>
+                    {groupMode === 'all' && b.products.length > 0 && (
+                      <PaginationFooter
+                        totalItems={b.products.length}
+                        pageSize={pageSize}
+                        currentPage={Math.min(currentPage, Math.max(1, Math.ceil(b.products.length / pageSize)))}
+                        onPageChange={setCurrentPage}
+                        onPageSizeChange={(size) => {
+                          setPageSize(size);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    )}
+                  </>
+                )}
               </div>
             );
           })}

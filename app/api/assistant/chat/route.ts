@@ -2511,17 +2511,21 @@ export async function POST(req: NextRequest) {
     }
 
     // Universal False-Fuzzy Guard: NEVER pretend "shoes" matched "shorts" or "burger"/"masala" matched store clothes!
+    // Never overwrite a real LLM-generated conversational/support reply (only enforce when model fell back or wasn't asked to handle non-shopping nuance).
+    const isLlmReply = usedProvider !== 'fallback' && usedProvider !== 'plain-search-fallback' && usedProvider !== 'ram-cache';
     if (intentInfo.allowProductCards && products.length > 0 && !wantsBestSellers && !wantsNewArrivals && !wantsSaleCatalog) {
       const fuzzyCheck = filterFalseFuzzyProducts(normUser, products);
       if (fuzzyCheck.missingSubject) {
         products = [];
         totalMatched = 0;
-        const catsList = catalogProfile.categories.slice(0, 4).join(', ');
-        replyText = t(
-          `Sorry, we don't carry "${fuzzyCheck.missingSubject}" in our store right now.${catsList ? ` We specialize in ${catsList} — would you like to browse any of those?` : ''}`,
-          `Maazrat, "${fuzzyCheck.missingSubject}" abhi hamare store mein available nahi hai.${catsList ? ` Hamare paas ${catsList} available hain — kya aap in mein se kuch dekhna chahte hain?` : ''}`,
-          `معذرت، "${fuzzyCheck.missingSubject}" ہمارے اسٹور میں دستیاب نہیں ہے۔${catsList ? ` ہمارے پاس ${catsList} دستیاب ہیں — کیا آپ ان میں سے کچھ دیکھنا چاہتے ہیں؟` : ''}`
-        );
+        if (!isLlmReply || !replyText) {
+          const catsList = catalogProfile.categories.slice(0, 4).join(', ');
+          replyText = t(
+            `Sorry, we don't carry "${fuzzyCheck.missingSubject}" in our store right now.${catsList ? ` We specialize in ${catsList} — would you like to browse any of those?` : ''}`,
+            `Maazrat, "${fuzzyCheck.missingSubject}" abhi hamare store mein available nahi hai.${catsList ? ` Hamare paas ${catsList} available hain — kya aap in mein se kuch dekhna chahte hain?` : ''}`,
+            `معذرت، "${fuzzyCheck.missingSubject}" ہمارے اسٹور میں دستیاب نہیں ہے۔${catsList ? ` ہمارے پاس ${catsList} دستیاب ہیں — کیا آپ ان میں سے کچھ دیکھنا چاہتے ہیں؟` : ''}`
+          );
+        }
       } else {
         products = fuzzyCheck.matched;
       }

@@ -11,6 +11,7 @@ import {
 } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { UnifiedSearchInput } from '@/components/common/UnifiedSearchInput';
+import PaginationFooter from '@/components/admin/PaginationFooter';
 import { compareSizeLabels } from '@/lib/utils/sortVariantSizes';
 import { getOptimizedImageUrl } from '@/lib/utils/imageUrl';
 import { Product } from '@/lib/types';
@@ -25,8 +26,6 @@ interface InventoryReportTableProps {
 type StockFilter = 'all' | 'in' | 'low' | 'out';
 type SortKey = 'sale' | 'cost' | 'profit' | 'stock' | 'name';
 
-const PAGE = 25;
-
 export default function InventoryReportTable({
   inventoryData,
   products = [],
@@ -35,7 +34,8 @@ export default function InventoryReportTable({
   const [query, setQuery] = useState('');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [sortKey, setSortKey] = useState<SortKey>('sale');
-  const [visible, setVisible] = useState(PAGE);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   const productMap = useMemo(() => {
@@ -100,8 +100,9 @@ export default function InventoryReportTable({
     return list;
   }, [enriched, query, stockFilter, sortKey]);
 
-  const shown = filtered.slice(0, visible);
-  const hasMore = visible < filtered.length;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const shown = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const totals = useMemo(
     () =>
@@ -167,7 +168,7 @@ export default function InventoryReportTable({
               value={query}
               onChange={(val) => {
                 setQuery(val);
-                setVisible(PAGE);
+                setCurrentPage(1);
               }}
               placeholder="Search product, SKU, category, size..."
               resultCount={query.trim() ? filtered.length : undefined}
@@ -177,7 +178,7 @@ export default function InventoryReportTable({
             value={stockFilter}
             onChange={(e) => {
               setStockFilter(e.target.value as StockFilter);
-              setVisible(PAGE);
+              setCurrentPage(1);
             }}
             className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:outline-none cursor-pointer"
           >
@@ -190,7 +191,7 @@ export default function InventoryReportTable({
             value={sortKey}
             onChange={(e) => {
               setSortKey(e.target.value as SortKey);
-              setVisible(PAGE);
+              setCurrentPage(1);
             }}
             className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:outline-none cursor-pointer"
           >
@@ -387,17 +388,15 @@ export default function InventoryReportTable({
         )}
       </div>
 
-      {hasMore && (
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            onClick={() => setVisible((v) => v + PAGE)}
-            className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 text-xs font-bold text-gray-700 dark:text-gray-200 hover:border-[#e94560] hover:text-[#e94560] transition-all cursor-pointer"
-          >
-            Load More ({filtered.length - visible} remaining)
-          </button>
-        </div>
-      )}
+      <div className="-mx-4 sm:-mx-5 -mb-4 sm:-mb-5">
+        <PaginationFooter
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          currentPage={safePage}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
     </div>
   );
 }

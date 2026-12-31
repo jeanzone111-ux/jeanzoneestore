@@ -25,12 +25,13 @@ APP_DIR="/opt/totvogue"
 ENV_FILE="${APP_DIR}/.env"
 STATIC_ARCHIVE="${APP_DIR}/static-archive"
 IMAGE_CACHE_DIR="${APP_DIR}/image-cache"
+MEDIA_DISK_DIR="${APP_DIR}/media-disk"
 LOCK_FILE="/tmp/totvogue-deploy.lock"
 MEM_LIMIT="${CONTAINER_MEM_LIMIT:-1500m}"
 MEM_SWAP="${CONTAINER_MEM_SWAP:-2500m}"
 CPU_LIMIT="${CONTAINER_CPU_LIMIT:-1.5}"
 
-mkdir -p "$IMAGE_CACHE_DIR" || true
+mkdir -p "$IMAGE_CACHE_DIR" "$MEDIA_DISK_DIR" || true
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing ${ENV_FILE}" >&2
@@ -89,6 +90,7 @@ docker run -d \
   -e SKIP_CLOUDFLARE_PURGE=false \
   -e R2_DISK_CACHE_DIR=/var/cache/totvogue-images \
   -v "${IMAGE_CACHE_DIR}:/var/cache/totvogue-images" \
+  -v "${MEDIA_DISK_DIR}:/var/lib/totvogue/media" \
   --memory="$MEM_LIMIT" \
   --memory-swap="$MEM_SWAP" \
   --cpus="$CPU_LIMIT" \

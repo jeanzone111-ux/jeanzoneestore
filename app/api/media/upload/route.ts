@@ -43,6 +43,18 @@ export async function POST(request: Request) {
         return NextResponse.json({ url: r2.url, success: true });
       }
 
+      const { isLocalMediaEnabled, saveLocalMedia } = await import('@/lib/platform/localMedia');
+      if (isLocalMediaEnabled()) {
+        const saved = await saveLocalMedia({
+          key: `${bucket}/${fileName}`,
+          body: uint8Array,
+        });
+        if (!saved.ok || !saved.url) {
+          throw new Error(`Media storage failed: ${saved.error || 'Unknown disk error'}`);
+        }
+        return NextResponse.json({ url: saved.url, success: true });
+      }
+
       const { error: uploadErr } = await supabaseAdmin.storage
         .from(bucket)
         .upload(fileName, uint8Array, {

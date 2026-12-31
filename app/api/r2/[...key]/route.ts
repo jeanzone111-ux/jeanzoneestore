@@ -3,6 +3,7 @@ import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isLocalMediaEnabled } from '@/lib/platform/localMedia';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -136,10 +137,32 @@ async function writeToDiskCache(
   }
 }
 
+async function readFromLocalMediaDisk(objectKey: string): Promise<NextResponse | null> {
+  if (!isLocalMediaEnabled()) return null;
+  const root = (process.env.MEDIA_ROOT || '').trim();
+  if (!root) return null;
+  try {
+    const cleaned = objectKey.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
+    if (!cleaned || cleaned.includes('..') || !/^[A-Za-z0-9/_.-]+$/.test(cleaned)) return null;
+    const absPath = path.join(root, cleaned.split('/').join(path.sep));
+    if (!path.normalize(absPath).startsWith(path.normalize(root))) return null;
+    const buf = await fs.readFile(absPath);
+    const headers = new Headers();
+    headers.set('Content-Type', guessContentType(cleaned));
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set('Content-Length', String(buf.length));
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('X-Cache', 'DISK');
+    return new NextResponse(buf, { status: 200, headers });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * GET /api/r2/[...key]
- * Reads R2 objects through the S3 API with optional VPS NVMe disk cache
- * (`R2_DISK_CACHE_DIR`, capped externally at 20 GB by vps-monitor.sh).
+ * Reads objects from local disk (`MEDIA_ROOT`, when enabled), then VPS NVMe disk cache
+ * (`R2_DISK_CACHE_DIR`, capped externally at 20 GB by vps-monitor.sh), then R2 S3 API.
  */
 export async function GET(
   req: NextRequest,
@@ -164,6 +187,10 @@ export async function GET(
 
   const ifNoneMatch = req.headers.get('if-none-match');
   const cacheDir = getDiskCacheDir();
+
+  // 0. Direct VPS local-disk media (when MEDIA_ROOT / MEDIA_PUBLIC_BASE are configured)
+  const localDiskRes = await readFromLocalMediaDisk(objectKey);
+  if (localDiskRes) return localDiskRes;
 
   // 1. Fast VPS NVMe disk cache check (<2ms on hit, zero R2 API calls)
   const cachedRes = await readFromDiskCache(cacheDir, objectKey, ifNoneMatch);

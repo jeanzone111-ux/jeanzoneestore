@@ -90,8 +90,12 @@ export const getOrderPaymentMethod = (order: Order) => {
 export const getDeliveryStatus = (status: Order['status']) => {
   if (status === 'delivered') return 'Delivered';
   if (status === 'shipped') return 'Shipped';
-  if (status === 'out_for_delivery') return 'Out for delivery';
-  return '';
+  if (status === 'out_for_delivery') return 'Out for Delivery';
+  if (status === 'confirmed') return 'Confirmed';
+  if (status === 'processing') return 'Processing';
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'refunded') return 'Refunded';
+  return 'Pending';
 };
 
 export const hasTimelineNote = (order: Order): boolean => {

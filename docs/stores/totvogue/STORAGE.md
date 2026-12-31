@@ -2,12 +2,12 @@
 
 | Item | Value |
 |---|---|
-| Backend | Cloudflare R2 |
-| Media root (disk) | /opt/totvogue/media |
+| Backend | VPS local disk (active while Cloudflare R2 returns `403 NotEntitled`; flip `R2_UPLOAD_ENABLED=true` after re-enabling R2) |
+| Media root (disk) | `/opt/totvogue/media-disk` → `/var/lib/totvogue/media` |
 | Public base | https://img.totvogue.pk |
 | Bucket (object storage) | totvogue-images |
 | Supabase Storage | **banned** for this store |
-| Upload route | `app/api/upload-image` → Cloudflare R2 |
+| Upload route | `app/api/upload-image` + `lib/uploadImageServer.ts` + `app/api/media/upload` + `app/api/cache-thumbnail` + `app/api/products/import/helpers` → VPS local disk (`MEDIA_ROOT`) when `R2_UPLOAD_ENABLED=false` |
 | Edge resize | `NEXT_PUBLIC_CF_IMAGE_RESIZE=true` → `/cdn-cgi/image/width=W,quality=Q,format=auto/<img.totvogue.pk path>` (verified 2026-12-15: 86 KB original → 14 KB @ w=300, 20 KB @ w=400, `cf-cache-status: HIT`, `immutable` 1 yr) |
 
 ## Rules

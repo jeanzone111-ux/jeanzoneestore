@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { createClient } from '@supabase/supabase-js';
 import { compressImageBufferToWebp } from '@/lib/platform/imageOptimize';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
+import { isLocalMediaEnabled, saveLocalMedia } from '@/lib/platform/localMedia';
 
 async function getInstagramThumbnail(code: string): Promise<string> {
   const embedUrl = `https://www.instagram.com/p/${code}/embed/`;
@@ -137,6 +138,18 @@ export async function POST(request: NextRequest) {
       }
       const finalSizeKb = Math.round(outputBuffer.length / 1024);
       return NextResponse.json({ url: r2.url, sizeKb: finalSizeKb });
+    }
+
+    if (isLocalMediaEnabled()) {
+      const saved = await saveLocalMedia({
+        key: `product-images/${fileName}`,
+        body: new Uint8Array(outputBuffer),
+      });
+      if (!saved.ok || !saved.url) {
+        return NextResponse.json({ error: `Media storage failed: ${saved.error || 'Unknown disk error'}` }, { status: 500 });
+      }
+      const finalSizeKb = Math.round(outputBuffer.length / 1024);
+      return NextResponse.json({ url: saved.url, sizeKb: finalSizeKb });
     }
 
     // Legacy Mode B fallback: Upload to Supabase Storage

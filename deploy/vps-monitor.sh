@@ -97,6 +97,7 @@ start_color_container() {
     -e SKIP_CLOUDFLARE_PURGE=false \
     -e R2_DISK_CACHE_DIR=/var/cache/totvogue-images \
     -v "${APP_DIR}/image-cache:/var/cache/totvogue-images" \
+    -v "${APP_DIR}/media-disk:/var/lib/totvogue/media" \
     --memory="${CONTAINER_MEM_LIMIT:-1500m}" \
     --memory-swap="${CONTAINER_MEM_SWAP:-2500m}" \
     --cpus="${CONTAINER_CPU_LIMIT:-1.5}" \

@@ -6,8 +6,10 @@ import EmptyState from '@/components/common/EmptyState';
 import { Package, Eye, MessageSquare } from '@/components/common/Icons';
 import { Order, StoreSettings } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { isOrderPaid, isOrderUnfulfilled, getOrderPaymentMethod, getDeliveryStatus, hasTimelineNote, getTimelineNoteText, formatOrderDateTime } from './orderLogUtils';
+import { isOrderPaid, isOrderUnfulfilled, getOrderPaymentMethod, hasTimelineNote, getTimelineNoteText, formatOrderDateTime } from './orderLogUtils';
+import DeliveryStatusPill from '@/components/common/DeliveryStatusPill';
 import { OrderQuickViewModal } from './OrderQuickViewModal';
+import PaginationFooter from '@/components/admin/PaginationFooter';
 import { saveOrderNavContext, getOrderNavContext, restoreOrderScrollAndHighlight } from '@/lib/hooks/useOrderNav';
 import { startNavigationProgress } from '@/components/common/NavigationProgress';
 import { saveActiveOrdersCache } from './ordersCache';
@@ -194,12 +196,12 @@ export function OrderLogTable({
 
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden transition-colors">
-      {/* Desktop Table (Zero Horizontal Scroll with table-fixed) */}
+      {/* Desktop Table (Balanced Responsive Widths — Zero Empty Gap & Zero Clipped Status/Method) */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full table-fixed text-left text-sm text-gray-700 dark:text-gray-300">
+        <table className="w-full text-left text-sm text-gray-700 dark:text-gray-300">
           <thead className="text-[12px] font-semibold text-gray-500 bg-gray-50/50 dark:bg-white/5 border-b border-gray-200 dark:border-gray-800 select-none">
             <tr>
-              <th className="py-2.5 px-2 w-9 text-center shrink-0">
+              <th className="py-2.5 px-2.5 w-10 text-center">
                 <input
                   type="checkbox"
                   onChange={handleSelectAll}
@@ -207,16 +209,16 @@ export function OrderLogTable({
                   className="rounded border-gray-300 text-[#e94560] focus:ring-[#e94560] h-3.5 w-3.5 cursor-pointer accent-[#e94560]"
                 />
               </th>
-              {visibleColumns.includes('order') && <th className="py-2.5 px-2.5 w-28 whitespace-nowrap">Order</th>}
-              {visibleColumns.includes('date') && <th className="py-2.5 px-2 w-24">Date</th>}
-              {visibleColumns.includes('customer') && <th className="py-2.5 px-2.5 min-w-0">Customer</th>}
-              {visibleColumns.includes('channel') && <th className="py-2.5 px-2 hidden 2xl:table-cell w-24">Channel</th>}
-              {visibleColumns.includes('total') && <th className="py-2.5 px-2 w-24 whitespace-nowrap">Total</th>}
-              {visibleColumns.includes('paymentStatus') && <th className="py-2.5 px-2 w-24">Payment status</th>}
-              {visibleColumns.includes('fulfillmentStatus') && <th className="py-2.5 px-2 w-28">Fulfillment status</th>}
-              {visibleColumns.includes('items') && <th className="py-2.5 px-2 w-20">Items</th>}
-              {visibleColumns.includes('deliveryStatus') && <th className="py-2.5 px-2 hidden lg:table-cell w-28">Delivery status</th>}
-              {visibleColumns.includes('paymentMethod') && <th className="py-2.5 px-2 hidden xl:table-cell w-28">Payment Method</th>}
+              {visibleColumns.includes('order') && <th className="py-2.5 px-2.5 whitespace-nowrap">Order</th>}
+              {visibleColumns.includes('date') && <th className="py-2.5 px-2.5 whitespace-nowrap">Date</th>}
+              {visibleColumns.includes('customer') && <th className="py-2.5 px-2.5 max-w-[210px]">Customer</th>}
+              {visibleColumns.includes('channel') && <th className="py-2.5 px-2.5 hidden 2xl:table-cell whitespace-nowrap">Channel</th>}
+              {visibleColumns.includes('total') && <th className="py-2.5 px-2.5 whitespace-nowrap">Total</th>}
+              {visibleColumns.includes('paymentStatus') && <th className="py-2.5 px-2.5 whitespace-nowrap">Payment</th>}
+              {visibleColumns.includes('fulfillmentStatus') && <th className="py-2.5 px-2.5 whitespace-nowrap">Fulfillment</th>}
+              {visibleColumns.includes('items') && <th className="py-2.5 px-2.5 whitespace-nowrap">Items</th>}
+              {visibleColumns.includes('deliveryStatus') && <th className="py-2.5 px-2.5 hidden lg:table-cell whitespace-nowrap text-center">Delivery Status</th>}
+              {visibleColumns.includes('paymentMethod') && <th className="py-2.5 px-2.5 hidden xl:table-cell whitespace-nowrap">Payment Method</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
@@ -240,7 +242,7 @@ export function OrderLogTable({
                   />
                 </td>
                 {visibleColumns.includes('order') && (
-                  <td className="py-2.5 px-2.5 whitespace-nowrap w-28">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5 leading-none">
                       <span className="text-[#2c6ecb] font-semibold hover:underline">
                         {order.order_number}
@@ -268,7 +270,7 @@ export function OrderLogTable({
                   </td>
                 )}
                 {visibleColumns.includes('date') && (
-                  <td className="py-2.5 px-2 text-xs text-gray-500 font-medium w-28 whitespace-nowrap" suppressHydrationWarning>
+                  <td className="py-2.5 px-2.5 text-xs text-gray-500 font-medium whitespace-nowrap" suppressHydrationWarning>
                     <div suppressHydrationWarning className="leading-tight">
                       <span className="font-semibold text-gray-900 dark:text-gray-100 block">
                         {formatOrderDateTime(order.created_at).date}
@@ -280,24 +282,24 @@ export function OrderLogTable({
                   </td>
                 )}
                 {visibleColumns.includes('customer') && (
-                  <td className="py-2.5 px-2.5 font-medium text-gray-900 dark:text-white min-w-0">
-                    <span className="truncate block font-semibold text-xs md:text-sm">
+                  <td className="py-2.5 px-2.5 font-medium text-gray-900 dark:text-white max-w-[210px]">
+                    <span className="truncate block font-semibold text-xs md:text-sm" title={order.customer_name || 'Guest'}>
                       {order.customer_name || 'Guest'}
                     </span>
                   </td>
                 )}
                 {visibleColumns.includes('channel') && (
-                  <td className="py-2.5 px-2 text-xs text-gray-500 hidden 2xl:table-cell w-24">
-                    Online Store
+                  <td className="py-2.5 px-2.5 text-xs text-gray-500 hidden 2xl:table-cell whitespace-nowrap">
+                    {order.channel === 'pos' ? 'POS' : 'Online Store'}
                   </td>
                 )}
                 {visibleColumns.includes('total') && (
-                  <td className="py-2.5 px-2 whitespace-nowrap w-24 font-black text-gray-900 dark:text-white text-xs md:text-sm">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap font-black text-gray-900 dark:text-white text-xs md:text-sm">
                     {formatPrice(order.total, settings.currency_symbol)}
                   </td>
                 )}
                 {visibleColumns.includes('paymentStatus') && (
-                  <td className="py-2.5 px-2 w-24">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">
                     {isOrderPaid(order) ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         <span className="w-2 h-2 rounded-full bg-[#008060] flex-shrink-0" />
@@ -312,7 +314,7 @@ export function OrderLogTable({
                   </td>
                 )}
                 {visibleColumns.includes('fulfillmentStatus') && (
-                  <td className="py-2.5 px-2 w-28">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">
                     {order.status === 'cancelled' ? (
                       <span className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 rounded-full px-2 py-0.5 text-[11px] font-bold border border-red-200 dark:border-red-800">
                         <span className="w-2 h-2 rounded-full bg-red-500 dark:bg-red-400 flex-shrink-0" />
@@ -334,7 +336,7 @@ export function OrderLogTable({
                   </td>
                 )}
                 {visibleColumns.includes('items') && (
-                  <td className="py-2.5 px-2 text-xs text-gray-500 whitespace-nowrap w-20">
+                  <td className="py-2.5 px-2.5 text-xs text-gray-500 whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
                       <span className="font-semibold text-gray-800 dark:text-gray-200 text-xs">
                         {order.items.length} {order.items.length === 1 ? 'item' : 'items'}
@@ -355,25 +357,16 @@ export function OrderLogTable({
                   </td>
                 )}
                 {visibleColumns.includes('deliveryStatus') && (
-                  <td className="py-2.5 px-2 text-xs text-gray-500 font-medium hidden lg:table-cell w-28 truncate">
-                    {order.tracking_number ? (
-                      <a
-                        href={order.tracking_url || `https://postex.pk/tracking?cn=${encodeURIComponent(order.tracking_number)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title="Track directly on courier portal"
-                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                      >
-                        <span>TRK: {order.tracking_number}</span>
-                      </a>
-                    ) : (
-                      getDeliveryStatus(order.status)
-                    )}
+                  <td className="py-2.5 px-2.5 hidden lg:table-cell whitespace-nowrap text-center">
+                    <DeliveryStatusPill
+                      status={order.status}
+                      trackingNumber={order.tracking_number}
+                      linkToTrack
+                    />
                   </td>
                 )}
                 {visibleColumns.includes('paymentMethod') && (
-                  <td className="py-2.5 px-2 text-xs text-gray-500 hidden xl:table-cell w-28 truncate">
+                  <td className="py-2.5 px-2.5 text-xs text-gray-600 dark:text-gray-300 font-medium hidden xl:table-cell whitespace-nowrap">
                     {getOrderPaymentMethod(order)}
                   </td>
                 )}
@@ -466,6 +459,13 @@ export function OrderLogTable({
                     Unpaid
                   </span>
                 )}
+
+                {/* Real Delivery Status Pill */}
+                <DeliveryStatusPill
+                  status={order.status}
+                  trackingNumber={order.tracking_number}
+                  linkToTrack
+                />
               </div>
 
               {/* Items Counter with Quick View Eye */}
@@ -489,54 +489,21 @@ export function OrderLogTable({
         })}
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500">
-        <div className="flex items-center gap-2">
-          <span className="font-medium">Rows per page:</span>
-          <select
-            value={rowsPerPage}
-            onChange={(e) => {
-              handleRowsPerPageChange(Number(e.target.value));
-              scrollToTop();
-            }}
-            className="bg-transparent border border-gray-200 dark:border-gray-700 rounded-md px-2 py-1 text-xs font-semibold text-gray-700 dark:text-gray-200 focus:outline-none cursor-pointer"
-          >
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-            <option value={200}>200</option>
-          </select>
-        </div>
-
-        <span className="font-medium">
-          {totalRows > 0
-            ? `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(currentPage * rowsPerPage, totalRows)} of ${totalRows}`
-            : `${sortedOrders.length} result${sortedOrders.length !== 1 ? 's' : ''}`
-          }
-        </span>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => {
-              goToPage(currentPage - 1);
-              scrollToTop();
-            }}
-            disabled={currentPage === 1}
-            className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            ← Previous
-          </button>
-          <button
-            onClick={() => {
-              goToPage(currentPage + 1);
-              scrollToTop();
-            }}
-            disabled={currentPage * rowsPerPage >= totalRows}
-            className="px-3 py-1.5 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            Next →
-          </button>
-        </div>
-      </div>
+      {/* Shared Pagination Footer (matches Products page) */}
+      <PaginationFooter
+        totalItems={totalRows > 0 ? totalRows : sortedOrders.length}
+        pageSize={rowsPerPage}
+        currentPage={currentPage}
+        resetOnSizeChange={false}
+        onPageChange={(page) => {
+          goToPage(page);
+          scrollToTop();
+        }}
+        onPageSizeChange={(size) => {
+          handleRowsPerPageChange(size);
+          scrollToTop();
+        }}
+      />
 
       <OrderQuickViewModal
         order={quickViewOrder}

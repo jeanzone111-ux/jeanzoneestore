@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Order } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { UnifiedSearchInput } from '@/components/common/UnifiedSearchInput';
+import PaginationFooter from '@/components/admin/PaginationFooter';
 import {
   Download,
   RefreshCw,
@@ -40,8 +41,6 @@ interface LiveTrackState {
   events: Array<{ status: string; date?: string; location?: string }>;
 }
 
-const PAGE_SIZE = 30;
-
 const STATUS_BADGE: Record<string, string> = {
   delivered: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
   shipped: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300',
@@ -72,7 +71,8 @@ export default function OrderReportingTable({
 }: OrderReportingTableProps) {
   const [query, setQuery] = useState('');
   const [statusTab, setStatusTab] = useState<OrderStatusTab>('all');
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [expandedTrackCn, setExpandedTrackCn] = useState<Record<string, boolean>>({});
   const [trackCache, setTrackCache] = useState<Record<string, LiveTrackState>>({});
 
@@ -228,8 +228,9 @@ export default function OrderReportingTable({
     URL.revokeObjectURL(url);
   };
 
-  const shown = filtered.slice(0, visible);
-  const hasMore = visible < filtered.length;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const shown = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const statusPills: Array<{ key: OrderStatusTab; label: string; count: number }> = [
     { key: 'all', label: 'All Orders', count: counts.all },
@@ -319,7 +320,7 @@ export default function OrderReportingTable({
               type="button"
               onClick={() => {
                 setStatusTab(pill.key);
-                setVisible(PAGE_SIZE);
+                setCurrentPage(1);
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 statusTab === pill.key
@@ -343,7 +344,7 @@ export default function OrderReportingTable({
           value={query}
           onChange={(val) => {
             setQuery(val);
-            setVisible(PAGE_SIZE);
+            setCurrentPage(1);
           }}
           placeholder="Search Order #, Customer, Phone, City, CN #, or Note..."
           resultCount={query.trim() ? filtered.length : undefined}
@@ -485,17 +486,15 @@ export default function OrderReportingTable({
         </table>
       </div>
 
-      {hasMore && (
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            onClick={() => setVisible((v) => v + PAGE_SIZE)}
-            className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/5 text-xs font-bold text-gray-700 dark:text-gray-200 hover:border-[#e94560] hover:text-[#e94560] transition-all cursor-pointer"
-          >
-            Load More ({filtered.length - visible} remaining)
-          </button>
-        </div>
-      )}
+      <div className="-mx-4 sm:-mx-5 -mb-4 sm:-mb-5">
+        <PaginationFooter
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          currentPage={safePage}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
     </div>
   );
 }

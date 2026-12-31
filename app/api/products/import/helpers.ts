@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { isOwnStorageUrl } from '@/lib/services/storage';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
+import { isLocalMediaEnabled, saveLocalMedia } from '@/lib/platform/localMedia';
 
 const IMAGE_FETCH_TIMEOUT_MS = 15000;
 
@@ -70,6 +71,18 @@ export async function uploadImportedMedia(
       throw new Error(`R2 upload failed during catalog import: ${r2Result.error}`);
     }
     return r2Result.url;
+  }
+
+  if (isLocalMediaEnabled()) {
+    const key = `product-images/${filePath.replace(/^\/+/, '')}`;
+    const saved = await saveLocalMedia({
+      key,
+      body: new Uint8Array(buffer),
+    });
+    if (!saved.ok || !saved.url) {
+      throw new Error(`Media storage failed during catalog import: ${saved.error || 'Unknown disk error'}`);
+    }
+    return saved.url;
   }
 
   // Mode B (Legacy Vercel Free Mode only): Supabase Storage product-images bucket

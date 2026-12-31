@@ -131,6 +131,12 @@ test('Universal False-Fuzzy Guard: shoes NEVER matches shorts; burger/masala ret
   const shortsCheck = filterFalseFuzzyProducts('shorts dikhao', sampleCatalog);
   assert.equal(shortsCheck.matched.length, 1);
   assert.equal(shortsCheck.missingSubject, null);
+
+  // Typos & Roman Urdu return/exchange must classify as non-shopping (0 cards)
+  const reternIntent = classifyAssistantIntent('Retern kese keun');
+  assert.equal(reternIntent.allowProductCards, false);
+  const changeIntent = classifyAssistantIntent('Change');
+  assert.equal(changeIntent.allowProductCards, false);
 });
 
 test('Acceptance H1-H4 & Failures 1,2,8,9: Multi-gender, multi-color, multi-request, single-letter clarify & advice', () => {

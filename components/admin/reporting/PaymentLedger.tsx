@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { PaymentLedgerRow } from './types';
+import PaginationFooter from '@/components/admin/PaginationFooter';
 
 interface Props {
   rows: PaymentLedgerRow[];
@@ -12,8 +13,6 @@ interface Props {
   refundedTotal: number;
 }
 
-const PAGE_SIZE = 15;
-
 const STATUS_STYLES: Record<string, string> = {
   paid:     'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
   unpaid:   'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400 border-amber-200 dark:border-amber-800',
@@ -22,11 +21,13 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function PaymentLedger({ rows, currencySymbol, paidTotal, unpaidTotal, refundedTotal }: Props) {
   const [filter, setFilter] = useState<'all' | 'paid' | 'unpaid' | 'refunded'>('all');
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const filtered = filter === 'all' ? rows : rows.filter(r => r.paymentStatus === filter);
-  const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="bg-white dark:bg-[#16162a] rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs p-5 space-y-4">
@@ -39,7 +40,7 @@ export default function PaymentLedger({ rows, currencySymbol, paidTotal, unpaidT
           {(['all', 'paid', 'unpaid', 'refunded'] as const).map(f => (
             <button
               key={f}
-              onClick={() => { setFilter(f); setPage(0); }}
+              onClick={() => { setFilter(f); setPage(1); }}
               className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border transition-colors ${
                 filter === f
                   ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 border-transparent'
@@ -111,29 +112,15 @@ export default function PaymentLedger({ rows, currencySymbol, paidTotal, unpaidT
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-[11px] text-gray-400 font-semibold">
-                {filtered.length} records · page {page + 1}/{totalPages}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setPage(p => Math.max(0, p - 1))}
-                  disabled={page === 0}
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-black bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 disabled:opacity-40 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                >
-                  ← Prev
-                </button>
-                <button
-                  onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                  disabled={page >= totalPages - 1}
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-black bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 disabled:opacity-40 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                >
-                  Next →
-                </button>
-              </div>
-            </div>
-          )}
+          <div className="-mx-5 -mb-5">
+            <PaginationFooter
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              currentPage={safePage}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
         </>
       )}
     </div>

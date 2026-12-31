@@ -24,7 +24,7 @@ export interface IntentClassification {
 }
 
 const POLICY_RX =
-  /\b(return|returns|exchange|refund|refunds|policy|policies|privacy|delivery\s*(?:charge|charges|fee|time|days)|shipping\s*(?:charge|charges|fee|time|days)|dc\s*kitn|cod\s*hai|cash\s*on\s*delivery|payment\s*method|easypaisa|jazzcash|bank\s*transfer|timing|timings|hours|open|address|location|shop\s*kahan|dukan|store\s*kahan|contact|whatsapp\s*number|phone\s*number|courier)\b|واپسی|ریٹرن|ایکسچینج|ڈیلیوری|پتہ|دکان|ٹائمنگ/i;
+  /\b(retu?r?n|retern|retarn|returns|excha?ng?e?|exchenge|refu?nd|refunds|wapis|wapsi|tabdeel|badal(?:na|wana|na)?|policy|policies|privacy|delivery\s*(?:charge|charges|fee|time|days)|shipping\s*(?:charge|charges|fee|time|days)|dc\s*kitn|cod\s*hai|cash\s*on\s*delivery|payment\s*method|easypaisa|jazzcash|bank\s*transfer|timing|timings|hours|open|address|location|shop\s*kahan|dukan|store\s*kahan|contact|whatsapp\s*number|phone\s*number|courier)\b|واپسی|ریٹرن|ایکسچینج|تبدیل|ڈیلیوری|پتہ|دکان|ٹائمنگ/i;
 
 const TRACKING_RX =
   /\b(track|tracking|parcel|shipment|consignment|cn\s*#|order\s*(?:status|kahan|where|track|number|id)|mera\s*order|my\s*order|dispatch|deliver\s*kab)\b|آرڈر\s*ٹریک|پارسل\s*کہاں/i;
@@ -33,7 +33,7 @@ const SIZE_CHART_RX =
   /\b(size\s*chart|size\s*guide|sizing\s*chart|measurement|measurements|naap|nap|chart\s*dikhao|chart\s*bhejo|konsa\s*size\s*(?:ayega|aayega|fit|sahi)|kya\s*size\s*(?:ayega|aayega|fit)|which\s*size\s*(?:fits?|should))\b|سائز\s*چارٹ|سائز\s*گائیڈ|ناپ/i;
 
 const COMPLAINT_RX =
-  /\b(complaint|complain|damaged|defective|broken|wrong\s*(?:item|size|color|colour|product|order|parcel)|missing\s*item|bad\s*quality|scam|fraud|rude|late\s*delivery|galat\s*(?:bheja|aaya|aya|mila|size|item|color|parcel|hai|h)|size\s*(?:galat|chota|bara|fit\s*nahi|issue|problem|masla)|toota|phata|kharab|shikayat|exchange\s*(?:karna|karwana|kese|kaise)|return\s*(?:karna|karwana|kese|kaise)|kya\s*kar(?:oo|u|e|o)n|kia\s*kar(?:oo|u|e|o)n)\b|شکایت|خراب|غلط|سائز\s*غلط|تبدیل/i;
+  /\b(complaint|complain|damaged|defective|broken|wrong\s*(?:item|size|color|colour|product|order|parcel)|missing\s*item|bad\s*quality|scam|fraud|rude|late\s*delivery|galat\s*(?:bheja|aaya|aya|mila|size|item|color|parcel|hai|h)|size\s*(?:galat|chota|bara|fit\s*nahi|issue|problem|masla|change|badal(?:na|wana)?|tabdeel)|toota|phata|kharab|shikayat|(?:excha?ng?e?|exchenge|retu?r?n|retern|retarn|wapis|wapsi|badal(?:na|wana)?|tabdeel|change)\s*(?:karna|karwana|krna|krn|kru|krun|karoon|keun|kese|kaise|karo|karni|hoga|ho)?|kya\s*kar(?:oo|u|e|o)n|kia\s*kar(?:oo|u|e|o)n)\b|شکایت|خراب|غلط|سائز\s*غلط|تبدیل/i;
 
 const ACCOUNT_CART_RX =
   /\b(my\s*cart|view\s*cart|my\s*bag|checkout|my\s*account|login|sign\s*in|my\s*orders|order\s*history|mera\s*cart|bag\s*dikhao)\b|کارٹ|اکاؤنٹ/i;
@@ -260,8 +260,8 @@ const SUBJECT_STOPWORDS = new Set([
   'boys', 'boy', 'girls', 'girl', 'kids', 'kid', 'men', 'women', 'unisex', 'baby', 'beta', 'beti', 'larka', 'larki',
   'red', 'blue', 'green', 'black', 'white', 'pink', 'yellow', 'brown', 'navy', 'grey', 'gray', 'purple', 'orange', 'maroon', 'beige', 'khaki',
   'winter', 'summer', 'warm', 'cool', 'soft',
-  'galat', 'aaya', 'aya', 'gaya', 'karoon', 'karun', 'karon', 'karen', 'karna', 'karwana', 'kese', 'kaise',
-  'chota', 'bara', 'bada', 'nahi', 'nahin', 'problem', 'issue', 'masla', 'help', 'madad', 'mera', 'meri', 'mere',
+  'galat', 'aaya', 'aya', 'gaya', 'karoon', 'karun', 'karon', 'karen', 'karna', 'karwana', 'kese', 'kaise', 'keun', 'krn', 'kru', 'krun', 'krna', 'kro', 'kren', 'kar', 'de', 'do', 'den', 'lo', 'le', 'len',
+  'chota', 'bara', 'bada', 'nahi', 'nahin', 'problem', 'issue', 'masla', 'help', 'madad', 'mera', 'meri', 'mere', 'change', 'return', 'retern', 'retarn', 'exchange', 'exchenge', 'wapis', 'wapsi', 'tabdeel', 'badal', 'badalna',
 ]);
 
 /**

@@ -3,6 +3,7 @@ import 'server-only';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { compressImageBufferToWebp } from '@/lib/platform/imageOptimize';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
+import { isLocalMediaEnabled, saveLocalMedia } from '@/lib/platform/localMedia';
 
 /**
  * SERVER-ONLY image upload pipeline (Sharp → WebP → R2 / Supabase Storage).
@@ -61,6 +62,19 @@ async function storeObject(
     });
     if (!r2.ok) throw new Error(`R2 upload failed: ${r2.error}`);
     return r2.url;
+  }
+
+  // VPS local-disk mode (RULE VPS-STORAGE1): fail loudly, never fall back to Supabase Storage.
+  if (isLocalMediaEnabled()) {
+    const arrayBuffer = await blob.arrayBuffer();
+    const saved = await saveLocalMedia({
+      key: `${bucket}/${fileName}`,
+      body: new Uint8Array(arrayBuffer),
+    });
+    if (!saved.ok || !saved.url) {
+      throw new Error(`Media storage failed: ${saved.error || 'Unknown disk error'}`);
+    }
+    return saved.url;
   }
 
   const { error: uploadError } = await supabaseAdmin.storage
