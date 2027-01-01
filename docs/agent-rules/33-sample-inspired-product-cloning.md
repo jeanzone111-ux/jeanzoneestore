@@ -61,8 +61,23 @@ Whenever the merchant specifies a sample product (e.g., *"is sample article ko f
    - **Trouser Style Differentiation**: Trousers with front seam/pintuck line MUST state `Front Seam Pintuck` (Girls); regular/straight fleece trousers MUST state `Straight-Leg` (Boys).
    - **Size Range Suffix Mandatory**: Every title MUST end with the real available size range in parentheses, e.g. `(4-12y)` or `(26-34 Size)` (or `(1-6y)`) so customers never order the wrong age group or gender.
 2. **Product Description**: High-converting HTML description highlighting specific fabric, design, and care features.
-3. **Short Description**: Concise summary teaser.
+3. **Short Description (MANDATORY: max 1 line)**: ONE single-line sentence only (no newlines, no bullets, ≤120 characters) — e.g. `Warm grey "Cool Boy" print fleece sweatshirt for boys, sizes 2-12y. COD available.` Also used as `meta_description`.
 4. **Tags**: Specific style and motif keywords.
+
+---
+
+## 🎁 RULE PACK-VARIANTS — Packs Hamesha Ek Hi Product Ke Andar, Pack-Wise Variations (MANDATORY)
+
+Jab bhi user kahe "packs / combo / 3-pack banao" (jaise 7 articles se 3 packs, har pack 3 different articles ka):
+1. **Ek hi main product** banta hai — packs ke liye alag products FORBIDDEN (na shop/category listing mein alag cards, na koi separate pack product).
+2. Usi product ke variants (`variation_order: ["size","color"]`) mein dono cheezein hoti hain:
+   - **Singles**: har article apne color/print option ke tor par (single price + compare, e.g. 599 / 779).
+   - **Packs**: har pack ek color option ke tor par, label mein teeno articles (e.g. `3-Pack: Cool Boy Trio (Grey + Beige + Steel Blue)`). Har pack × har size = ek variant row, jiski **apni alag pack price + compare** hoti hai (e.g. 1499 / 1949), aur `image_url` = teeno articles ki real photos ka 3-up composite.
+3. Pack ka discount/price pack-wise lagta hai (single price se alag), compare = pack sale price + requested % (e.g. +30%).
+4. Gallery: saare single real photos + har pack ka composite photo; description mein packs aur pack price list karo. Product base price = single price.
+5. Agar galti se pack alag products ya body-color variants ban jayein — unko delete/merge karke sab kuch upar wale single product ke andar pack-wise variations mein le aao.
+6. Reference implementation: `boys-fleece-sweatshirt-7-designs-colors-2-12y-winter` (7 singles 599/779 + 3 packs 1499/1949, 70 variants). Detail guide: `.agents/skills/sample-inspired-product-listing/SKILL.md` §1B.
+7. **Pack composite photo**: 3 real article photos ko sharp se side-by-side (3×`420×480` white bg → `1260×480` WebP q82) jod kar `pack-<key>-<ts>.webp` banao → VPS `/opt/totvogue/media-disk/product-images/` par upload → `https://img.totvogue.pk/product-images/<fname>` 200 verify → pack variants ke `image_url` + gallery (sort 8–10) mein lagao. Full code example: SKILL.md §1B.1.
 
 ---
 

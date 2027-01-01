@@ -138,6 +138,8 @@ export default function ProductForm({ categories, initialProduct, aiEnabled }: P
               handleGenerateVariants={p.handleGenerateVariants}
               handleUpdateVariant={p.handleUpdateVariant}
               handleRemoveVariant={p.handleRemoveVariant}
+              handleLinkVariant={p.handleLinkVariant}
+              handleUnlinkVariant={p.handleUnlinkVariant}
               handleBulkDelete={p.handleBulkDelete}
               handleBulkUpdatePrice={p.handleBulkUpdatePrice}
               handleBulkUpdateComparePrice={p.handleBulkUpdateComparePrice}

@@ -292,7 +292,7 @@ const ADMIN_LIST_SELECT = `
   is_preorder, preorder_end_date, preorder_dispatch_date, preorder_limit,
   deleted_at, created_at, updated_at,
   product_images(id, product_id, url, alt, sort_order, is_primary, size, mime_type, created_at),
-  product_variants(id, product_id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, image_url, show_image_swatch, active, sort_order, inventory_threshold),
+  product_variants(id, product_id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, stock_pool_id, sku, image_url, show_image_swatch, active, sort_order, inventory_threshold),
   categories!category_id(id, name, slug),
   product_categories(category_id, position, categories(id, name, slug))
 `;
@@ -336,7 +336,7 @@ export const getProductsPickerAdmin = async (): Promise<Product[]> => {
     const { data, error } = await supabaseAdmin
       .from('products')
       .select(
-        'id,name,slug,price,compare_price,cost,sku,barcode,stock,has_variants,is_service,is_active,created_at,updated_at,product_images(id,product_id,url,sort_order,is_primary),product_variants(id,product_id,color,size,material,custom_option,custom_value,color_hex,price,compare_price,stock,sku,image_url,active,sort_order)'
+        'id,name,slug,price,compare_price,cost,sku,barcode,stock,has_variants,is_service,is_active,created_at,updated_at,product_images(id,product_id,url,sort_order,is_primary),product_variants(id,product_id,color,size,material,custom_option,custom_value,color_hex,price,compare_price,stock,stock_pool_id,sku,image_url,active,sort_order)'
       )
       .is('deleted_at', null)
       .order('created_at', { ascending: false });

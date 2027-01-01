@@ -34,6 +34,7 @@ export interface ProductVariant {
   compare_price?: number;
   cost?: number;
   stock: number;
+  stock_pool_id?: string;  // linked variants share one physical stock pool
   sku?: string;
   image_url?: string;          // image linked to this variant
   show_image_swatch?: boolean;
@@ -143,6 +144,7 @@ export interface ExportedVariant {
   compare_price?: number;
   cost?: number;
   stock: number;
+  stock_pool_id?: string;  // linked variants share one physical stock pool
   sku?: string;
   image_url?: string;
   image_data_url?: string;

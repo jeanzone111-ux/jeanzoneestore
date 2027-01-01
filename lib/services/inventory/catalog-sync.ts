@@ -212,6 +212,7 @@ function variantPayload(v: LooseRow, productId: string): Record<string, unknown>
     compare_price: numOrNull(v.compare_price),
     cost_price: numOrNull(v.cost),
     stock: numOrNull(v.stock) ?? 0,
+    stock_pool_id: str(v.stock_pool_id),
     color: v.color,
     color_hex: v.color_hex,
     size: v.size,

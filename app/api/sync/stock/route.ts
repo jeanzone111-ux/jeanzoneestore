@@ -83,64 +83,63 @@ export async function POST(req: NextRequest) {
   let slug: string | null = null;
   let updatedStock = 0;
 
-  if (variantId) {
-    const { data: vRow, error: vErr } = await supabaseAdmin
-      .from('product_variants')
-      .select('id, product_id, stock')
-      .eq('id', variantId)
-      .maybeSingle();
+  // Pool-aware atomic delta RPC (handles linked-variant siblings + product recompute).
+  const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('apply_variant_stock_delta', {
+    p_product_id: productId,
+    p_variant_id: variantId,
+    p_delta: delta,
+  });
 
-    if (vErr || !vRow) {
-      return NextResponse.json({ ok: false, error: 'Variant not found in store' }, { status: 404, headers: cors });
-    }
+  if (rpcErr) {
+    return NextResponse.json({ ok: false, error: rpcErr.message }, { status: 500, headers: cors });
+  }
 
-    updatedStock = Math.max(0, (Number(vRow.stock) || 0) + delta);
-    const { error: uErr } = await supabaseAdmin
-      .from('product_variants')
-      .update({ stock: updatedStock })
-      .eq('id', variantId);
+  const result = (rpcData || {}) as {
+    ok?: boolean;
+    error?: string;
+    product_id?: string;
+    stock?: number;
+    product_stock?: number;
+  };
 
-    if (uErr) {
-      return NextResponse.json({ ok: false, error: uErr.message }, { status: 500, headers: cors });
-    }
-
-    // Recompute parent product stock from active variants + fetch slug for targeted tag invalidation
-    const [{ data: allVars }, { data: prod }] = await Promise.all([
-      supabaseAdmin.from('product_variants').select('stock, active').eq('product_id', vRow.product_id),
-      supabaseAdmin.from('products').select('slug').eq('id', vRow.product_id).maybeSingle(),
-    ]);
-    slug = prod?.slug || null;
-    const totalStock = (allVars || [])
-      .filter((v) => v.active !== false)
-      .reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0);
-    await supabaseAdmin.from('products').update({ stock: totalStock }).eq('id', vRow.product_id);
-  } else {
-    let { data: prod, error: pErr } = await supabaseAdmin
-      .from('products')
-      .select('id, slug, stock')
-      .eq('id', productId)
-      .maybeSingle();
-    if (!prod && storeSlug) {
-      ({ data: prod, error: pErr } = await supabaseAdmin
+  if (result.ok === false) {
+    const notFound = result.error === 'variant_not_found' || result.error === 'product_not_found';
+    // Simple-product slug fallback: POS sometimes sends a stale product id with store_slug.
+    if (!variantId && (notFound || !result.product_id) && storeSlug) {
+      const { data: prod } = await supabaseAdmin
         .from('products')
         .select('id, slug, stock')
         .eq('slug', storeSlug)
-        .maybeSingle());
+        .maybeSingle();
+      if (prod) {
+        const { data: retryData, error: retryErr } = await supabaseAdmin.rpc('apply_variant_stock_delta', {
+          p_product_id: prod.id,
+          p_variant_id: null,
+          p_delta: delta,
+        });
+        if (retryErr) {
+          return NextResponse.json({ ok: false, error: retryErr.message }, { status: 500, headers: cors });
+        }
+        const retry = (retryData || {}) as { ok?: boolean; product_stock?: number; stock?: number };
+        slug = prod.slug || null;
+        updatedStock = Number(retry.stock ?? retry.product_stock ?? 0);
+      } else {
+        return NextResponse.json({ ok: false, error: 'Product not found in store' }, { status: 404, headers: cors });
+      }
+    } else if (notFound) {
+      return NextResponse.json({ ok: false, error: 'Variant not found in store' }, { status: 404, headers: cors });
+    } else {
+      return NextResponse.json({ ok: false, error: result.error || 'Stock delta failed' }, { status: 400, headers: cors });
     }
-
-    if (pErr || !prod) {
-      return NextResponse.json({ ok: false, error: 'Product not found in store' }, { status: 404, headers: cors });
-    }
-    slug = prod.slug || null;
-    updatedStock = Math.max(0, (Number(prod.stock) || 0) + delta);
-    const { error: uErr } = await supabaseAdmin
+  } else {
+    const resolvedProductId = result.product_id || productId;
+    const { data: prod } = await supabaseAdmin
       .from('products')
-      .update({ stock: updatedStock })
-      .eq('id', prod.id);
-
-    if (uErr) {
-      return NextResponse.json({ ok: false, error: uErr.message }, { status: 500, headers: cors });
-    }
+      .select('slug')
+      .eq('id', resolvedProductId)
+      .maybeSingle();
+    slug = prod?.slug || null;
+    updatedStock = Number(result.stock ?? result.product_stock ?? 0);
   }
 
   // Targeted-only cache invalidation — never wipes global / or /shop

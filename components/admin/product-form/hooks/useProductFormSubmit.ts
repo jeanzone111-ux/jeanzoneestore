@@ -102,7 +102,20 @@ export function useProductFormSubmit() {
       }
 
       const computedStock = params.hasVariants
-        ? finalVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
+        ? (() => {
+            // Shared stock pools are counted once (never double-count linked siblings).
+            const seenPools = new Set<string>();
+            let total = 0;
+            for (const v of finalVariants) {
+              const poolId = v.stock_pool_id && !String(v.stock_pool_id).startsWith('pool-') ? v.stock_pool_id : '';
+              if (poolId) {
+                if (seenPools.has(poolId)) continue;
+                seenPools.add(poolId);
+              }
+              total += Math.max(0, Number(v.stock) || 0);
+            }
+            return total;
+          })()
         : parseInt(params.stock) || 0;
 
       const parsedParentPrice = parseFloat(params.price) || 0;

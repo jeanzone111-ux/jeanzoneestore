@@ -73,7 +73,7 @@ export const updateProductFields = async (
 
     const { data: prodData } = await supabase
       .from('products')
-      .select('slug')
+      .select('slug, stock, has_variants')
       .eq('id', id)
       .maybeSingle();
 
@@ -83,6 +83,16 @@ export const updateProductFields = async (
       .eq('id', id);
 
     if (error) throw error;
+
+    if (fields.stock !== undefined && prodData && !prodData.has_variants) {
+      const delta = Math.max(0, Math.trunc(Number(fields.stock) || 0)) - Math.trunc(Number(prodData.stock ?? 0));
+      if (delta !== 0) {
+        const { pushOrderStockDeltaToPos } = await import('@/lib/services/inventory/stock-sync');
+        void pushOrderStockDeltaToPos(`admin-field-${id}-${Date.now()}`, [
+          { product_id: id, variant_id: null, delta, notes: 'Store admin manual stock edit' },
+        ]).catch((err) => console.error('[products] manual stock delta push to POS failed:', err));
+      }
+    }
 
     if (fields.product_categories !== undefined || fields.category_id !== undefined) {
       const categoryIdsToUpdate = fields.product_categories?.map(pc => pc.category_id) || [];

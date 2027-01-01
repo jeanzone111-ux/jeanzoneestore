@@ -34,6 +34,7 @@ export interface DBProductVariant {
   price?: string | number | null;
   compare_price?: string | number | null;
   stock?: number | null;
+  stock_pool_id?: string | null;
   sku?: string | null;
   image_url?: string | null;
   show_image_swatch?: boolean | null;

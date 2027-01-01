@@ -66,6 +66,7 @@ function buildDuplicatedProduct(original: Product): Product {
         id: '',
         product_id: '',
         sku: makeUniqueSku(skuSeed),
+        stock_pool_id: undefined,
         image_url: undefined,
         show_image_swatch: false,
       };

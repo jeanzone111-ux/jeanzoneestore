@@ -28,6 +28,84 @@ function cleanProductSlug(rawSlug?: string | null, name?: string | null, idSeed?
   return `product-${(idSeed || Date.now().toString(36)).replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
 }
 
+const VARIANT_POOL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type PoolLinkableVariant = { stock?: number; stock_pool_id?: string; color?: string; size?: string; material?: string; custom_value?: string };
+
+/**
+ * Shared Stock Pool normalization (single source of truth for product save):
+ * - Validates client-generated pool UUIDs.
+ * - Keeps every sibling variant in a pool on the SAME stock value (first variant wins).
+ * - Returns pool rows to upsert + variants with synchronized stock + stock_pool_id.
+ */
+function normalizeVariantStockPools<T extends PoolLinkableVariant>(
+  variants: T[]
+): { variants: T[]; poolMap: Map<string, { stock: number; name: string }> } {
+  const poolMap = new Map<string, { stock: number; name: string }>();
+  for (const v of variants) {
+    const pid = typeof v.stock_pool_id === 'string' && VARIANT_POOL_UUID_RE.test(v.stock_pool_id) ? v.stock_pool_id.toLowerCase() : undefined;
+    const stock = Math.max(0, Math.trunc(Number(v.stock) || 0));
+    if (pid) {
+      if (!poolMap.has(pid)) {
+        const label = [v.color, v.size, v.material, v.custom_value].filter(Boolean).join(' / ') || 'Shared Stock';
+        poolMap.set(pid, { stock, name: `Shared: ${label}`.slice(0, 120) });
+        v.stock_pool_id = pid;
+      } else {
+        const existing = poolMap.get(pid)!;
+        // First linked sibling defines the shared stock; align all siblings to it.
+        const shared = existing.stock;
+        (v as PoolLinkableVariant).stock = shared;
+        (v as PoolLinkableVariant).stock_pool_id = pid;
+      }
+    } else if ('stock_pool_id' in v) {
+      delete (v as PoolLinkableVariant).stock_pool_id;
+    }
+  }
+  for (const v of variants) {
+    const pid = v.stock_pool_id;
+    if (pid && poolMap.has(pid)) {
+      const shared = poolMap.get(pid)!.stock;
+      v.stock = shared;
+      v.stock_pool_id = pid;
+    }
+  }
+  return { variants, poolMap };
+}
+
+async function upsertVariantStockPools(
+  supabase: typeof supabaseAdmin,
+  productId: string,
+  poolMap: Map<string, { stock: number; name: string }>
+): Promise<void> {
+  if (poolMap.size === 0) return;
+  const rows = Array.from(poolMap.entries()).map(([id, info]) => ({
+    id,
+    product_id: productId,
+    name: info.name,
+    stock: Math.max(0, Math.trunc(info.stock)),
+  }));
+  const { error } = await supabase.from('variant_stock_pools').upsert(rows, { onConflict: 'id' });
+  if (error) throw error;
+}
+
+async function pruneUnusedVariantStockPools(
+  supabase: typeof supabaseAdmin,
+  productId: string,
+  keepPoolIds: string[]
+): Promise<void> {
+  const { data: existing, error } = await supabase
+    .from('variant_stock_pools')
+    .select('id')
+    .eq('product_id', productId);
+  if (error) throw error;
+  const keep = new Set(keepPoolIds);
+  const remove = (existing || []).map((r: { id: string }) => r.id).filter((id) => !keep.has(id));
+  if (remove.length > 0) {
+    await supabase.from('product_variants').update({ stock_pool_id: null }).in('stock_pool_id', remove);
+    await supabase.from('variant_stock_pools').delete().in('id', remove);
+  }
+}
+
 
 /**
  * RULE D15 — compensating rollback for a failed `createProductAction`.
@@ -152,9 +230,11 @@ export async function createProductAction(
 
       if (product.has_variants && cleanVariants.length > 0) {
         childWrites.push((async () => {
+          const { variants: pooledVariants, poolMap } = normalizeVariantStockPools(cleanVariants);
+          await upsertVariantStockPools(supabase, productId, poolMap);
           const { error: varError } = await supabase
             .from('product_variants')
-            .insert(cleanVariants.map(v => ({
+            .insert(pooledVariants.map(v => ({
               product_id: productId,
               color: v.color,
               size: v.size,
@@ -166,6 +246,7 @@ export async function createProductAction(
               compare_price: v.compare_price,
               ...(v.cost !== undefined ? { cost: v.cost } : {}),
               stock: v.stock,
+              stock_pool_id: v.stock_pool_id ?? null,
               sku: v.sku,
               image_url: v.image_url ?? null,
               show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
@@ -205,6 +286,10 @@ export async function createProductAction(
       const settled = await Promise.allSettled(childWrites);
       const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
       if (failed) throw failed.reason;
+      if (product.has_variants && cleanVariants.length > 0) {
+        const { error: stockErr } = await supabase.rpc('recompute_product_stock', { p_product_id: productId });
+        if (stockErr) throw stockErr;
+      }
     } catch (writeErr) {
       // Compensating rollback — remove the partially-created product + all children.
       await rollbackCreatedProduct(supabase, productId);
@@ -236,6 +321,7 @@ interface ProductWriteSnapshot {
   product_variants: Record<string, unknown>[];
   product_modifiers: Record<string, unknown>[];
   product_categories: Record<string, unknown>[];
+  variant_stock_pools: Record<string, unknown>[];
 }
 
 /**
@@ -252,10 +338,11 @@ async function restoreProductSnapshot(
     if (snap.products) {
       await supabase.from('products').update(snap.products).eq('id', id);
     }
+    await supabase.from('product_variants').delete().eq('product_id', id);
+    await supabase.from('variant_stock_pools').delete().eq('product_id', id);
     const childTables = ['product_images', 'product_variants', 'product_modifiers', 'product_categories'] as const;
-    for (const table of childTables) {
-      await supabase.from(table).delete().eq('product_id', id);
-      const rows = snap[table];
+    for (const table of ['variant_stock_pools', ...childTables] as const) {
+      const rows = (snap[table] || []) as Record<string, unknown>[];
       if (rows.length > 0) {
         await supabase.from(table).insert(rows);
       }
@@ -284,12 +371,13 @@ export async function updateProductAction(
 
     // RULE D15 (atomic write): snapshot full prior state BEFORE any mutation so a mid-write
     // failure can be fully rolled back — no partial/lost product data.
-    const [imgSnap, varSnap, modSnap, pcSnap, prodSnap] = await Promise.all([
+    const [imgSnap, varSnap, modSnap, pcSnap, prodSnap, poolSnap] = await Promise.all([
       supabase.from('product_images').select('*').eq('product_id', id),
       supabase.from('product_variants').select('*').eq('product_id', id),
       supabase.from('product_modifiers').select('*').eq('product_id', id),
       supabase.from('product_categories').select('*').eq('product_id', id),
       supabase.from('products').select('*').eq('id', id).single(),
+      supabase.from('variant_stock_pools').select('*').eq('product_id', id),
     ]);
     const snapshot: ProductWriteSnapshot = {
       products: prodSnap.data ?? null,
@@ -297,7 +385,11 @@ export async function updateProductAction(
       product_variants: varSnap.data ?? [],
       product_modifiers: modSnap.data ?? [],
       product_categories: pcSnap.data ?? [],
+      variant_stock_pools: poolSnap.data ?? [],
     };
+
+    let manualStockDeltas: Array<{ product_id: string; variant_id?: string | null; delta: number; notes?: string }> = [];
+    const oldProductStock = Number((snapshot.products as { stock?: number | null } | null)?.stock ?? 0);
 
     try {
       // Run products update + all independent child table pipelines in parallel (cuts sequential DB round trips in half).
@@ -309,6 +401,18 @@ export async function updateProductAction(
           .update(updatePayload)
           .eq('id', id);
         if (prodError) throw prodError;
+        if (product.has_variants === false && updatePayload.stock !== undefined) {
+          const nextSimpleStock = Math.max(0, Math.trunc(Number(updatePayload.stock) || 0));
+          const delta = nextSimpleStock - Math.trunc(oldProductStock);
+          if (delta !== 0) {
+            manualStockDeltas.push({
+              product_id: id,
+              variant_id: null,
+              delta,
+              notes: 'Store admin manual stock edit',
+            });
+          }
+        }
       })());
 
       // product_images
@@ -345,6 +449,7 @@ export async function updateProductAction(
               .delete()
               .eq('product_id', id);
             if (varDelError) throw varDelError;
+            await pruneUnusedVariantStockPools(supabase, id, []);
           } else if (variants.length > 0) {
             // Reuse varSnap already fetched above (avoid extra DB round trip) to preserve variant UUIDs.
             const existingVariants = (snapshot.product_variants || []) as Array<{
@@ -353,21 +458,40 @@ export async function updateProductAction(
               color?: string | null;
               material?: string | null;
               custom_value?: string | null;
+              stock_pool_id?: string | null;
+              stock?: number | null;
             }>;
 
             const existingMap = new Map<string, string>();
+            const existingPoolById = new Map<string, string>();
+            const existingStockById = new Map<string, number>();
             (existingVariants || []).forEach((ev) => {
               const key = `${(ev.size || '').trim().toLowerCase()}_${(ev.color || '').trim().toLowerCase()}_${(ev.material || '').trim().toLowerCase()}_${(ev.custom_value || '').trim().toLowerCase()}`;
               existingMap.set(key, ev.id);
+              if (ev.stock_pool_id) existingPoolById.set(ev.id, ev.stock_pool_id);
+              existingStockById.set(ev.id, Math.trunc(Number(ev.stock ?? 0)));
             });
 
-            const cleanVariants = sanitizeVariantImages(variants, images);
-            const variantRows = cleanVariants.map((v) => {
+            const cleanVariants = sanitizeVariantImages(variants, images).map((v) => {
               const vAny = v as { id?: string; [key: string]: unknown };
               const key = `${(v.size || '').trim().toLowerCase()}_${(v.color || '').trim().toLowerCase()}_${(v.material || '').trim().toLowerCase()}_${(v.custom_value || '').trim().toLowerCase()}`;
-              const preservedId = vAny.id || existingMap.get(key) || crypto.randomUUID();
+              const preservedId = (typeof vAny.id === 'string' && vAny.id) || existingMap.get(key) || crypto.randomUUID();
+              const hasPoolKey = Object.prototype.hasOwnProperty.call(v, 'stock_pool_id');
+              const inheritedPool = existingPoolById.get(preservedId);
               return {
+                ...v,
                 id: preservedId,
+                stock_pool_id: hasPoolKey ? v.stock_pool_id : inheritedPool,
+              } as typeof v & { id: string; stock_pool_id?: string | null };
+            });
+
+            const { variants: pooledVariants, poolMap } = normalizeVariantStockPools(cleanVariants);
+            await upsertVariantStockPools(supabase, id, poolMap);
+
+            const variantRows = pooledVariants.map((v) => {
+              const vAny = v as { id?: string; [key: string]: unknown };
+              return {
+                id: vAny.id,
                 product_id: id,
                 color: v.color,
                 size: v.size,
@@ -379,6 +503,7 @@ export async function updateProductAction(
                 compare_price: v.compare_price,
                 ...(v.cost !== undefined ? { cost: v.cost } : {}),
                 stock: v.stock,
+                stock_pool_id: v.stock_pool_id ?? null,
                 sku: v.sku,
                 image_url: v.image_url ?? null,
                 show_image_swatch: Boolean(v.show_image_swatch && v.image_url),
@@ -405,6 +530,28 @@ export async function updateProductAction(
               .from('product_variants')
               .upsert(variantRows, { onConflict: 'id' });
             if (varUpsertError) throw varUpsertError;
+
+            // Compute exact manual stock deltas for existing variants so POS stays 100% matched (zero overwrite)
+            const nextDeltas: typeof manualStockDeltas = [];
+            for (const vr of variantRows) {
+              if (!vr.id || !existingStockById.has(vr.id)) continue;
+              const prevStock = existingStockById.get(vr.id)!;
+              const nextStock = Math.max(0, Math.trunc(Number(vr.stock ?? 0)));
+              const delta = nextStock - prevStock;
+              if (delta !== 0) {
+                nextDeltas.push({
+                  product_id: id,
+                  variant_id: vr.id,
+                  delta,
+                  notes: 'Store admin manual variant stock edit',
+                });
+              }
+            }
+            if (nextDeltas.length > 0) manualStockDeltas = nextDeltas;
+
+            await pruneUnusedVariantStockPools(supabase, id, Array.from(poolMap.keys()));
+            const { error: stockErr } = await supabase.rpc('recompute_product_stock', { p_product_id: id });
+            if (stockErr) throw stockErr;
           }
         })());
       }
@@ -487,6 +634,12 @@ export async function updateProductAction(
     const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
     // Background push — never block the save response on POS network time.
     void syncStoreProductToPos(id).catch((err) => console.error('[products] background POS sync failed:', err));
+    if (manualStockDeltas.length > 0) {
+      const { pushOrderStockDeltaToPos } = await import('@/lib/services/inventory/stock-sync');
+      void pushOrderStockDeltaToPos(`admin-edit-${id}-${Date.now()}`, manualStockDeltas).catch((err) =>
+        console.error('[products] manual stock delta push to POS failed:', err)
+      );
+    }
     return updatedProduct;
   } catch (error) {
     console.error('[products] updateProductAction failed:', error);
@@ -507,7 +660,7 @@ export async function updateProductFieldsAction(
 
     const { data: prodData } = await supabase
       .from('products')
-      .select('slug')
+      .select('slug, stock, has_variants')
       .eq('id', id)
       .single();
 
@@ -517,6 +670,16 @@ export async function updateProductFieldsAction(
       .eq('id', id);
 
     if (error) throw error;
+
+    if (fields.stock !== undefined && prodData && !prodData.has_variants) {
+      const delta = Math.max(0, Math.trunc(Number(fields.stock) || 0)) - Math.trunc(Number(prodData.stock ?? 0));
+      if (delta !== 0) {
+        const { pushOrderStockDeltaToPos } = await import('@/lib/services/inventory/stock-sync');
+        void pushOrderStockDeltaToPos(`admin-fields-${id}-${Date.now()}`, [
+          { product_id: id, variant_id: null, delta, notes: 'Store admin manual stock edit' },
+        ]).catch((err) => console.error('[products] manual stock delta push to POS failed:', err));
+      }
+    }
 
     if (fields.product_categories !== undefined || fields.category_id !== undefined) {
       const categoryIdsToUpdate = fields.product_categories?.map(pc => pc.category_id) || [];
@@ -713,7 +876,7 @@ export async function updateProductVariantFieldsAction(
 
     const { data: varData } = await supabase
       .from('product_variants')
-      .select('product_id')
+      .select('product_id, stock')
       .eq('id', variantId)
       .single();
 
@@ -723,6 +886,21 @@ export async function updateProductVariantFieldsAction(
       .eq('id', variantId);
 
     if (error) throw error;
+
+    if (varData?.product_id && fields.stock !== undefined) {
+      const delta = Math.max(0, Math.trunc(Number(fields.stock) || 0)) - Math.trunc(Number(varData.stock ?? 0));
+      if (delta !== 0) {
+        const { pushOrderStockDeltaToPos } = await import('@/lib/services/inventory/stock-sync');
+        void pushOrderStockDeltaToPos(`admin-var-${variantId}-${Date.now()}`, [
+          {
+            product_id: varData.product_id,
+            variant_id: variantId,
+            delta,
+            notes: 'Store admin manual variant stock edit',
+          },
+        ]).catch((err) => console.error('[products] manual variant stock delta push to POS failed:', err));
+      }
+    }
 
     if (varData?.product_id) {
       const { data: prodData } = await supabase
@@ -858,42 +1036,41 @@ export async function bulkUpdateInventoryAction(payload: BulkInventoryPayload): 
     }
   }
 
-  // 3. Parallelize variant updates in chunks (concurrency 15)
+  // 3. Parallelize variant updates in chunks (concurrency 15) — pooled stock via atomic RPC
   if (payload.variants && payload.variants.length > 0) {
     const chunkSize = 15;
     for (let i = 0; i < payload.variants.length; i += chunkSize) {
       const chunk = payload.variants.slice(i, i + chunkSize);
       await Promise.all(
         chunk.map(async (item) => {
-          const updateData: Record<string, number> = {};
-          if (item.stock !== undefined) updateData.stock = item.stock;
-          if (item.inventoryThreshold !== undefined) updateData.inventory_threshold = item.inventoryThreshold;
-          if (Object.keys(updateData).length > 0) {
-            await supabase.from('product_variants').update(updateData).eq('id', item.id);
+          const stockChanged = item.stock !== undefined;
+          const thresholdChanged = item.inventoryThreshold !== undefined;
+          if (thresholdChanged) {
+            const { error } = await supabase
+              .from('product_variants')
+              .update({ inventory_threshold: item.inventoryThreshold })
+              .eq('id', item.id);
+            if (error) throw error;
+          }
+          if (stockChanged) {
+            const { error } = await supabase.rpc('apply_variant_stock_set', {
+              p_variant_id: item.id,
+              p_stock: Math.max(0, Math.trunc(Number(item.stock) || 0)),
+            });
+            if (error) throw error;
           }
         })
       );
     }
 
-    // 4. Recompute total stock on parent products in ONE batched query
+    // 4. Recompute parent product stock once per product (shared pools counted once)
     const parentProductIds = [...new Set(payload.variants.map(v => v.productId).filter(Boolean))] as string[];
-    if (parentProductIds.length > 0) {
-      const { data: allVars } = await supabase
-        .from('product_variants')
-        .select('product_id, stock')
-        .in('product_id', parentProductIds);
-      if (allVars) {
-        const stockMap = new Map<string, number>();
-        allVars.forEach(v => {
-          stockMap.set(v.product_id, (stockMap.get(v.product_id) || 0) + (v.stock || 0));
-        });
-        await Promise.all(
-          parentProductIds.map(parentId =>
-            supabase.from('products').update({ stock: stockMap.get(parentId) || 0 }).eq('id', parentId)
-          )
-        );
-      }
-    }
+    await Promise.all(
+      parentProductIds.map(async (parentId) => {
+        const { error } = await supabase.rpc('recompute_product_stock', { p_product_id: parentId });
+        if (error) throw error;
+      })
+    );
   }
 
   // 5. Invalidate Next.js cache tags

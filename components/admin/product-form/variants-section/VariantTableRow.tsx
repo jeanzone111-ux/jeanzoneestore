@@ -12,9 +12,12 @@ interface VariantTableRowProps {
   price: string;
   comparePrice: string;
   cost?: string;
+  allVariants: Omit<ProductVariant, 'id' | 'product_id'>[];
   onToggleSelect: (idx: number, checked: boolean) => void;
   handleUpdateVariant: (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => void;
   handleRemoveVariant: (index: number) => void;
+  handleLinkVariant: (index: number, targetIndex: number) => void;
+  handleUnlinkVariant: (index: number) => void;
 }
 
 export const VariantTableRow: React.FC<VariantTableRowProps> = ({
@@ -24,9 +27,12 @@ export const VariantTableRow: React.FC<VariantTableRowProps> = ({
   price,
   comparePrice,
   cost,
+  allVariants,
   onToggleSelect,
   handleUpdateVariant,
   handleRemoveVariant,
+  handleLinkVariant,
+  handleUnlinkVariant,
 }) => {
   const label = [variant.color, variant.size, variant.material, variant.custom_value].filter(Boolean).join(' / ') || `Var ${idx + 1}`;
 
@@ -118,9 +124,43 @@ export const VariantTableRow: React.FC<VariantTableRowProps> = ({
           type="number"
           required
           value={variant.stock}
+          title={variant.stock_pool_id ? 'Shared stock: linked variants use the same number' : 'Stock'}
           onChange={(e) => handleUpdateVariant(idx, { stock: parseInt(e.target.value) || 0 })}
-          className="w-full min-w-0 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+          className={`w-full min-w-0 rounded-md border px-1.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all ${variant.stock_pool_id ? 'border-violet-300 bg-violet-50/60 dark:border-violet-700 dark:bg-violet-950/30' : 'border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80'}`}
         />
+        {variant.stock_pool_id ? (
+          <div className="mt-1 flex items-center justify-between gap-1">
+            <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-300" title="Linked variants share this stock pool — selling either reduces both">
+              Shared
+            </span>
+            <button
+              type="button"
+              onClick={() => handleUnlinkVariant(idx)}
+              title="Unlink this variant so it has its own independent stock"
+              className="text-[9px] font-bold text-gray-500 hover:text-red-600 dark:text-gray-400 cursor-pointer"
+            >
+              Unlink
+            </button>
+          </div>
+        ) : (
+          <select
+            aria-label="Link stock with another variant"
+            title="Link this variant to another variant's stock (same physical item in different sets share one stock pool)"
+            value=""
+            onChange={(e) => {
+              const target = Number(e.target.value);
+              if (e.target.value !== '' && Number.isInteger(target)) handleLinkVariant(idx, target);
+            }}
+            className="mt-1 w-full min-w-0 rounded-md border border-dashed border-gray-300 dark:border-gray-700 bg-transparent px-1 py-1 text-[10px] font-semibold text-gray-500 dark:text-gray-400 cursor-pointer focus:outline-none focus:border-[#e94560]"
+          >
+            <option value="">Link stock…</option>
+            {allVariants.map((ov, oi) => {
+              if (oi === idx) return null;
+              const label = [ov.color, ov.size, ov.material, ov.custom_value].filter(Boolean).join(' / ') || `Var ${oi + 1}`;
+              return <option key={oi} value={oi}>{label}{ov.stock_pool_id ? ' (shared)' : ''}</option>;
+            })}
+          </select>
+        )}
       </td>
       <td className="py-2 px-1.5">
         <input

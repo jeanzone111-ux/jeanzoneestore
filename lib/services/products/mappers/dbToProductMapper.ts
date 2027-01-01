@@ -28,6 +28,7 @@ function mapProductInternal(row: DBProductRow, light = false): Product {
     price: v.price ? parseFloat(v.price.toString()) : undefined,
     compare_price: v.compare_price ? parseFloat(v.compare_price.toString()) : undefined,
     stock: v.stock || 0,
+    ...(v.stock_pool_id ? { stock_pool_id: v.stock_pool_id } : {}),
     sku: v.sku || undefined,
     image_url: v.image_url || undefined,
     ...(light

@@ -394,6 +394,8 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     handleGenerateVariants: variantsHook.handleGenerateVariants,
     handleUpdateVariant: variantsHook.handleUpdateVariant,
     handleRemoveVariant: variantsHook.handleRemoveVariant,
+    handleLinkVariant: variantsHook.handleLinkVariant,
+    handleUnlinkVariant: variantsHook.handleUnlinkVariant,
     handleBulkDelete: variantsHook.handleBulkDelete,
     handleBulkUpdatePrice: variantsHook.handleBulkUpdatePrice,
     handleBulkUpdateComparePrice: variantsHook.handleBulkUpdateComparePrice,

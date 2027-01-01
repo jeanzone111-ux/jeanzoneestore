@@ -17,7 +17,7 @@ const LIGHT_SELECT = `
   flash_sale_discount_type, flash_sale_discount_value,
   is_preorder, preorder_end_date, preorder_dispatch_date, preorder_limit,
   product_images(id, url, alt, sort_order, is_primary),
-  product_variants(id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, image_url, show_image_swatch, active, sort_order),
+  product_variants(id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, stock_pool_id, sku, image_url, show_image_swatch, active, sort_order),
   categories!category_id(id, name, slug),
   product_categories(category_id, position, categories(id, name, slug)),
   badges(id, name, bg_color, text_color)

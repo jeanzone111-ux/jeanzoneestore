@@ -9,6 +9,7 @@ import { VariantMobileCard } from './VariantMobileCard';
 import { VariantAxisCard, VariantAxis, AxisValue } from './VariantAxisCard';
 import type { ConfirmOptions } from '@/components/admin/shared/AdminConfirmProvider';
 import { useSingleFlightAction } from '@/lib/hooks/useSingleFlightAction';
+import HelpTooltip from '@/components/common/HelpTooltip';
 
 export type { AxisValue, VariantAxis };
 
@@ -49,6 +50,8 @@ export interface ProductFormVariantsSectionProps {
   handleGenerateVariants: () => void;
   handleUpdateVariant: (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => void;
   handleRemoveVariant: (index: number) => void;
+  handleLinkVariant: (index: number, targetIndex: number) => void;
+  handleUnlinkVariant: (index: number) => void;
   handleBulkDelete: () => void;
   handleBulkUpdatePrice: (price: number) => void;
   handleBulkUpdateComparePrice: (comparePrice: number) => void;
@@ -97,6 +100,8 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
     handleGenerateVariants,
     handleUpdateVariant,
     handleRemoveVariant,
+    handleLinkVariant,
+    handleUnlinkVariant,
     handleBulkDelete,
     handleBulkUpdatePrice,
     handleBulkUpdateComparePrice,
@@ -136,6 +141,10 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
             {variantsSectionCollapsed ? 'Expand All' : 'Collapse All'}
           </button>
           <h3 className="text-base font-bold text-gray-900 dark:text-white">Product Variants</h3>
+          <HelpTooltip
+            label="Shared stock help"
+            text="Shared Stock: agar do variants (jaise 'Only Shirt' aur 'Full Tracksuit') same physical piece hain, to Stock cell ke 'Link stock…' se unhein link kar dein. Dono ek hi stock pool use karenge — kisi ek se sale/stock change dono par apply hoga aur product stock mein pool sirf ek dafa count hoga. Unlink se stock wapas independent ho jata hai."
+          />
         </div>
         <label className="relative inline-flex items-center cursor-pointer">
           <input
@@ -367,12 +376,15 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                         price={price}
                         comparePrice={comparePrice}
                         cost={cost}
+                        allVariants={variants}
                         onToggleSelect={(i, checked) => {
                           if (checked) setSelectedVariantIndices(prev => [...prev, i]);
                           else setSelectedVariantIndices(prev => prev.filter(x => x !== i));
                         }}
                         handleUpdateVariant={handleUpdateVariant}
                         handleRemoveVariant={handleRemoveVariant}
+                        handleLinkVariant={handleLinkVariant}
+                        handleUnlinkVariant={handleUnlinkVariant}
                       />
                     );
                   })}
@@ -416,12 +428,15 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                     price={price}
                     comparePrice={comparePrice}
                     cost={cost}
+                    allVariants={variants}
                     onToggleSelect={(i, checked) => {
                       if (checked) setSelectedVariantIndices(prev => [...prev, i]);
                       else setSelectedVariantIndices(prev => prev.filter(x => x !== i));
                     }}
                     handleUpdateVariant={handleUpdateVariant}
                     handleRemoveVariant={handleRemoveVariant}
+                    handleLinkVariant={handleLinkVariant}
+                    handleUnlinkVariant={handleUnlinkVariant}
                   />
                 );
               })}

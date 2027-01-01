@@ -12,9 +12,12 @@ interface VariantMobileCardProps {
   price: string;
   comparePrice: string;
   cost?: string;
+  allVariants: Omit<ProductVariant, 'id' | 'product_id'>[];
   onToggleSelect: (idx: number, checked: boolean) => void;
   handleUpdateVariant: (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => void;
   handleRemoveVariant: (index: number) => void;
+  handleLinkVariant: (index: number, targetIndex: number) => void;
+  handleUnlinkVariant: (index: number) => void;
 }
 
 export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
@@ -24,9 +27,12 @@ export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
   price,
   comparePrice,
   cost,
+  allVariants,
   onToggleSelect,
   handleUpdateVariant,
   handleRemoveVariant,
+  handleLinkVariant,
+  handleUnlinkVariant,
 }) => {
   const label = [variant.color, variant.size, variant.material, variant.custom_value].filter(Boolean).join(' / ') || `Var ${idx + 1}`;
   const inputCls = 'w-full rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2.5 py-2 text-xs font-semibold focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all min-h-[40px] text-gray-900 dark:text-white';
@@ -138,8 +144,32 @@ export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
             required
             value={variant.stock}
             onChange={(e) => handleUpdateVariant(idx, { stock: parseInt(e.target.value) || 0 })}
-            className={inputCls}
+            className={`${inputCls} ${variant.stock_pool_id ? 'border-violet-300 bg-violet-50/60 dark:border-violet-700 dark:bg-violet-950/30' : ''}`}
           />
+          {variant.stock_pool_id ? (
+            <div className="flex items-center justify-between gap-1 pt-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-300">Shared stock</span>
+              <button type="button" onClick={() => handleUnlinkVariant(idx)} className="text-[10px] font-bold text-gray-500 hover:text-red-600 cursor-pointer">Unlink</button>
+            </div>
+          ) : (
+            <select
+              aria-label="Link stock with another variant"
+              title="Link this variant to another variant's stock pool"
+              value=""
+              onChange={(e) => {
+                const target = Number(e.target.value);
+                if (e.target.value !== '' && Number.isInteger(target)) handleLinkVariant(idx, target);
+              }}
+              className="w-full rounded-md border border-dashed border-gray-300 dark:border-gray-700 bg-transparent px-2 py-1.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400 cursor-pointer min-h-[36px]"
+            >
+              <option value="">Link stock…</option>
+              {allVariants.map((ov, oi) => {
+                if (oi === idx) return null;
+                const label = [ov.color, ov.size, ov.material, ov.custom_value].filter(Boolean).join(' / ') || `Var ${oi + 1}`;
+                return <option key={oi} value={oi}>{label}{ov.stock_pool_id ? ' (shared)' : ''}</option>;
+              })}
+            </select>
+          )}
         </div>
         <div className="space-y-1">
           <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Threshold</label>

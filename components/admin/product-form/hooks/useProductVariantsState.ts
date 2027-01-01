@@ -38,6 +38,7 @@ export function useProductVariantsState({
       compare_price: v.compare_price,
       cost: v.cost,
       stock: v.stock,
+      stock_pool_id: v.stock_pool_id,
       sku: v.sku,
       image_url: v.image_url,
       show_image_swatch: v.show_image_swatch ?? false,
@@ -255,7 +256,57 @@ export function useProductVariantsState({
   };
 
   const handleUpdateVariant = (index: number, updates: Partial<Omit<ProductVariant, 'id' | 'product_id'>>) => {
-    setVariants(prev => prev.map((v, i) => i === index ? { ...v, ...updates } : v));
+    setVariants(prev => {
+      const target = prev[index];
+      if (!target) return prev;
+      const poolId = target.stock_pool_id;
+      const stockUpdating = updates.stock !== undefined;
+      return prev.map((v, i) => {
+        if (i === index) return { ...v, ...updates };
+        // Linked siblings always mirror the same shared stock number.
+        if (stockUpdating && poolId && v.stock_pool_id === poolId) {
+          return { ...v, stock: updates.stock as number };
+        }
+        return v;
+      });
+    });
+  };
+
+  // Link variant `index` to variant `targetIndex`'s shared stock pool (or create a new pool).
+  const handleLinkVariant = (index: number, targetIndex: number) => {
+    if (index === targetIndex) return;
+    setVariants(prev => {
+      const source = prev[index];
+      const target = prev[targetIndex];
+      if (!source || !target) return prev;
+      const mergedIds = new Set<string>();
+      if (source.stock_pool_id) mergedIds.add(source.stock_pool_id);
+      if (target.stock_pool_id) mergedIds.add(target.stock_pool_id);
+      const fallbackUuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            const v = c === 'x' ? r : (r & 0x3) | 0x8;
+            return v.toString(16);
+          });
+      const poolId = target.stock_pool_id || source.stock_pool_id || fallbackUuid;
+      // Target's current stock wins when it is already linked, otherwise source keeps its stock.
+      const sharedStock = target.stock_pool_id ? (target.stock ?? 0) : (source.stock ?? 0);
+      return prev.map((v, i) => {
+        const samePool = Boolean(v.stock_pool_id && mergedIds.has(v.stock_pool_id));
+        if (i === index || i === targetIndex || samePool) {
+          return { ...v, stock_pool_id: poolId, stock: sharedStock };
+        }
+        return v;
+      });
+    });
+    toast.success('Variants linked — they now share one stock pool');
+  };
+
+  // Unlink a variant from its shared pool; it keeps the current stock as its own independent stock.
+  const handleUnlinkVariant = (index: number) => {
+    setVariants(prev => prev.map((v, i) => i === index ? { ...v, stock_pool_id: '' } : v));
+    toast.success('Variant unlinked — stock is now independent');
   };
 
   const handleRemoveVariant = (index: number) => {
@@ -298,6 +349,8 @@ export function useProductVariantsState({
     handleGenerateVariants,
     handleUpdateVariant,
     handleRemoveVariant,
+    handleLinkVariant,
+    handleUnlinkVariant,
     ...bulkActions,
   };
 }
