@@ -128,9 +128,45 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
 > **POS sync cache rule:** sync endpoints must use targeted batch revalidation only (`revalidateSyncBatch`), never full-site/layout purge — see RULE C21 in [08-caching-isr-ssr.md](08-caching-isr-ssr.md).
 
 
-## RULE E8 — Store ↔ POS Variant-Level Stock Parity (All IN/OUT Conditions, MANDATORY)
-- **Catalog stays 1-way Store → POS ONLY:** products, variants, prices, cost, images, and descriptions are edited in Store and pushed non-blocking (`after()`) to POS `store-sync` — POS never overwrites Store catalog metadata.
-- **Stock IN/OUT stays 100% synced variant-wise in BOTH directions when paired ON:**
-  - **Store → POS:** Order create (`-qty`), cancel/refund/return/trash (`+qty`), order item edit (`±delta`), and admin inventory edits push non-blocking stock deltas via `pushOrderStockDeltaToPos` → POS `store-sync` (`action: 'stock_delta'` → `apply_store_stock_delta` RPC + `inventory_ledger`).
-  - **POS → Store:** POS sale (`-qty`), return (`+qty`), refund (`+qty`), sale edit/void (`±delta`), restock, and manual stock adjustment push non-blocking deltas via `stockSyncToStore.ts` → `POST /api/sync/stock` (idempotent `operation_id`, updates variant + parent stock ONLY, targeted `product-<slug>` tag invalidation only).
+## RULE E9 — Store ↔ POS Authoritative Sync Operations Matrix & Flow-Tree Lock (MANDATORY)
+
+### 1. Recommended vs Forbidden Paths
+- **Master Rule:** E-store Admin is the **single source of truth** for Store-synced products (name, title, slug, description, price, compare price, cost, SKU, barcode, variants, images, stock, restock, adjust, archive/delete).
+- **POS Rule:** Store-synced products (`product.storeSlug` set) are **100% Read-Only in POS** across the ENTIRE flow tree (header `Edit`, modal, `Restock`, `Adjust`, inline `Min Stock`, `VariantsBuilder`, table enable/disable, delete, bulk delete, `BatchStockInSystem`, `Purchase Order`). ONLY **POS Sale / Return / Refund / Void / Sale Edit** move their stock.
+- **Forbidden (NOT recommended):** Direct raw SQL edits in Supabase Table Editor for routine stock/catalog changes — they bypass audit trail, actor name, order/ledger references, shared-pool validation, atomic bundles, and retry outbox.
+- **Agent Rule:** When an owner asks an AI agent to change stock/price/name/image/variant, the agent MUST use **E-store official server actions / API / RPC (`apply_variant_stock_set` + `pushStockDelta` / `sendCatalogEvents` / `store-sync`)** — NEVER bare SQL `UPDATE` without syncing POS.
+
+### 2. Full Operations Sync Matrix (Bundle-Wise Atomic, Zero Leakage)
+
+| Operation | Where It Runs | Direction | Mechanism & Guarantees |
+|---|---|---|---|
+| **Name / Title / Description / Tags / SKU / Barcode / Category** | E-store Admin only | Store → POS | `sendCatalogEvents` (`after()`) → `store-sync action='catalog'` (`catalog_product_upsert`) + `pos_sync_outbox` retry. POS locked. |
+| **Price / Compare Price / Cost** | E-store Admin only | Store → POS | Same atomic catalog event; never overwrites POS stock on conflict. |
+| **Variants (add / edit / delete / size / color / swatch)** | E-store Admin only | Store → POS | `catalog_variant_upsert` / delete + `channel_catalog_map` variant-level mapping. |
+| **Images / Gallery / Variant Images** | E-store Admin only | Store → POS | `image_register` (content-addressed SHA-256 copy into POS storage). |
+| **In-Stock / Manual Stock Edit / Restock / Adjust** | E-store Admin only | Store → POS | `apply_variant_stock_set` (pool-aware) + atomic `stock_delta` bundle push via `after()`. POS `Restock`/`Adjust`/`BatchStockIn`/`PO` locked for `storeSlug` items. |
+| **Online Order Created** | E-store checkout / admin | Store → POS | Deducts `-qty` atomically (pool-aware) + pushes **1 single-transaction `stock_bundle`** (`apply_store_stock_bundle`) with deterministic `operation_id`. |
+| **Online Order Cancelled / Returned / Trashed** | E-store Admin | Store → POS | Restores `+qty` once (`stock_deducted_at` guard) + pushes atomic `stock_bundle`. |
+| **Online Order Full Refund / Partial Refund** | E-store Admin | Store → POS | Full refund restores all lines via `restoreStockOnCancel`; partial line-item refund uses `restorePartialRefundStock(orderId, returnedItems)` (or `partialRefundItems` in `updateOrderDetails`) → restores ONLY returned lines atomically as a single `stock_bundle` (`+qty`). |
+| **Online Order Edit / Un-Cancel** | E-store Admin | Store → POS | `adjustStockOnOrderEdit` computes exact signed `±delta` per variant; un-cancel uses `deductStockOnOrder` (never raw negative `restore_stock_on_cancel`). |
+| **POS Sale / Sale Out** | POS Counter (online or offline→online) | POS → Store | Ledger insert triggers `0081` `pg_net` → resolves canonical `store_product_id`/`store_variant_id` via `channel_catalog_map` → `POST /api/sync/stock` (`apply_variant_stock_delta`) + pool siblings equalized. |
+| **POS Return / Full Refund / Partial Refund / Void** | POS Counter | POS → Store | Restores exact `+qty` per line to `inventory_ledger` → `0081` server trigger pushes `+delta` to Store + pool siblings equalized + targeted `product-<slug>` cache purge. |
+| **POS Sale/Movement Timeline** | POS Product Detail + Stock Timeline | Shared Classifier | `pos/src/lib/services/inventory/movementChannel.ts` classifies every ledger row as **`Online Store`** (`Online Sale`, `Online Cancel / Refund`, `Online Partial Refund`, `Online Order Edit`, `Online Order Trashed`, `Online Order Restored`, `Online Admin Adjustment`), **`Pool Sync`** (`Shared Pool Sync`), or **`POS`** (`POS Sale`, `POS Return`, `Sale Edited`, `Sale Deleted / Reversal`, `Restock / Purchase`). Online rows never masquerade as POS sales or trigger fake deleted-invoice errors. |
+| **POS-Only Products (no `storeSlug`)** | POS only | Local/POS only | Full `Edit`, `Restock`, `Adjust`, `PO`, `Delete` remain active; never pushed to Store. |
+
+### 3. Bundle-Wise Atomicity, Service-Layer Locks & Flow-Tree Rules
+- **Bundle-Wise Only:** Multi-item Store → POS deltas go through `apply_store_stock_bundle` backed by `bundle_operations` — either ALL lines succeed or ALL roll back (zero partial deduction). Failed pushes queue in `pos_sync_outbox` (`event_type='stock_bundle'`).
+- **Defense-in-Depth Locks on POS:** Every Store-synced item (`product.storeSlug` set) is blocked at **3 layers**: UI (`ProductDetailHeader`, `ProductModalMain`, `ProductOverviewView`, `ProductVariants`, `InventoryTable`), Handlers (`detailSave`, `detailRestock`, `detailAdjustment`, `useProductsListHandlers`, `BatchStockInSystem`, `usePurchaseOrder`, `usePurchaseOrderFormHandlers`), **AND Service Layer** (`productsService.update / delete / bulkDelete / bulkUpdate / adjustStock`).
+- **Shared Stock Pools:** Every linked variant sharing `stock_pool_id` stays equal on BOTH Store (`variant_stock_pools`) and POS (`POOL_SYNC` in `0081`).
+- **Real Health Check:** `GET /api/sync/push-all` & POS `StoreSyncConnection` read `get_pos_stock_health()` (`driftedPools`, `stockMismatches`, `pendingOutbox`) — never fake green count-only status.
+- **Complete Flow-Tree Lock Rule:** Any future lock, permission, sync, or guard MUST be grepped and enforced across **UI + handler + bulk/batch/PO + service + API + DB RPC**.
 - **100% Independence when OFF:** If POS sync is disabled or unconfigured, both apps work independently with zero blocking or errors.
+
+### 4. Store ↔ POS Agent Playbook (Read Before Every Stock/Catalog Task)
+Whenever the owner asks an agent to update **any** product, variant, image, price, stock, restock, order, cancel, refund, partial refund, return, void, or trash:
+1. **Never** run raw SQL `UPDATE products` / `UPDATE product_variants` for stock or catalog changes — always go through E-store Admin server actions / `apply_variant_stock_set` + `pushOrderStockDeltaToPos` + `sendCatalogEvents` (and verify POS `channel_catalog_map` + `get_pos_stock_health()`).
+2. **Always** treat `E-store` as the single master for `storeSlug` products; **never** unlock or run manual `Edit`/`Restock`/`Adjust`/`PO`/`Delete` on POS for Store-synced products.
+3. **Partial refund / return:** pass only the returned line items to `restorePartialRefundStock(orderId, returnedItems)` (or `partialRefundItems` in `updateOrderDetails`).
+4. **Trash / restore order:** always check `shouldRestoreStock(orderSnap.status, 'cancelled')` so `cancelled`, `refunded`, AND `returned` orders never double-restore or get wrongly re-deducted.
+5. **After any change:** verify `get_pos_stock_health()` reports `drifted_pools: 0`, check `pos_sync_outbox` has no stuck failed rows, and confirm the POS Movement History / Stock Timeline shows the exact `Online Store` vs `POS` vs `Pool Sync` badge.
+6. **Deploy parity:** Apply every `e-store` change identically to BOTH **TotVogue** (`totvoguepk-bot/zaynahsestore-tv`) AND **JeanZone** (`jeanzone111-ux/jeanzoneestore`), and push `pos` ONLY to `shoaibzaynah/totvogue-pos`.

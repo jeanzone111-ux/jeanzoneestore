@@ -163,7 +163,8 @@ export async function deductStockOnOrder(
  */
 export async function restoreStockOnCancel(
   order_id: string,
-  items: CartItem[]
+  items: CartItem[],
+  reasonNote = 'Store order cancel/refund restock'
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
   const catalogItems = items.filter(isCatalogStockItem);
@@ -191,11 +192,27 @@ export async function restoreStockOnCancel(
       product_id: i.product.id,
       variant_id: safeVariantId(i.selected_variant?.id),
       delta: i.quantity ?? 1,
-      notes: 'Store order cancel/refund restock',
+      notes: reasonNote,
     }))
   );
 
   return (data as number) ?? 0;
+}
+
+/**
+ * Restore stock for ONLY the refunded/returned line items of a partial refund.
+ * Applies atomically on Store (pool-aware) and pushes an atomic single-transaction
+ * stock_bundle (+qty for refunded lines only) to POS.
+ */
+export async function restorePartialRefundStock(
+  order_id: string,
+  returnedItems: CartItem[]
+): Promise<number> {
+  const validItems = (returnedItems || [])
+    .filter(isCatalogStockItem)
+    .filter((i) => Number(i.quantity) > 0);
+  if (validItems.length === 0) return 0;
+  return restoreStockOnCancel(order_id, validItems, 'Store partial refund restock');
 }
 
 /**

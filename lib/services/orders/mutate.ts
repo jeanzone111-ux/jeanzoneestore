@@ -6,6 +6,7 @@ import { mapOrder, slimOrderItemsForStorage } from './types';
 import { safeAction } from '@/lib/utils/serverAction';
 import {
   restoreStockOnCancel,
+  restorePartialRefundStock,
   adjustStockOnOrderEdit,
   deductStockOnOrder,
 } from '@/lib/services/inventory/stock-sync';
@@ -184,6 +185,7 @@ export const updateOrderDetails = async (
     trackingUrl?: string;
     cancelReason?: string;
     refundAmount?: number;
+    partialRefundItems?: CartItem[];
     reviewEmailPending?: boolean;
     customerName?: string;
     customerPhone?: string;
@@ -255,6 +257,16 @@ export const updateOrderDetails = async (
 
     // ── INVENTORY SYNC: status → cancel/refund/return vs un-cancel via updateOrderDetails ─
     const statusChanged = updates.status !== undefined && oldStatus !== updates.status;
+
+    // ── INVENTORY SYNC: partial refund line-item restore (Store + POS atomic bundle) ─
+    if (updates.partialRefundItems && updates.partialRefundItems.length > 0 && !statusChanged) {
+      try {
+        await restorePartialRefundStock(id, updates.partialRefundItems);
+      } catch (invErr) {
+        console.error('[inventory] restorePartialRefundStock failed in updateOrderDetails:', invErr);
+      }
+    }
+
     if (statusChanged && updates.status) {
       if (shouldRestoreStock(oldStatus ?? '', updates.status)) {
         try {
@@ -269,14 +281,7 @@ export const updateOrderDetails = async (
         try {
           const itemsForDeduct = updates.items ?? oldItems;
           if (itemsForDeduct.length) {
-            await supabaseAdmin.rpc('restore_stock_on_cancel', {
-              p_order_id: id,
-              p_items: (itemsForDeduct as Array<{ product?: { id?: string }; product_id?: string; selected_variant?: { id?: string }; variant_id?: string; quantity?: number }>).map((i) => ({
-                product_id: i.product?.id ?? i.product_id ?? null,
-                variant_id: i.selected_variant?.id ?? i.variant_id ?? null,
-                quantity: -Math.abs(i.quantity || 1)
-              }))
-            });
+            await deductStockOnOrder(id, itemsForDeduct as CartItem[], 'uncancel');
           }
         } catch (invErr) {
           console.error('[inventory] re-deduct failed after un-cancel in updateOrderDetails:', invErr);
@@ -318,14 +323,9 @@ export const deleteOrder = async (id: string): Promise<void> => {
         .select('status, items')
         .eq('id', id)
         .single();
-      if (orderSnap && !shouldRestoreStock('', orderSnap.status) && orderSnap.items?.length) {
-        // Order is active (not already cancelled) → restore stock on trash
-        // We use shouldRestoreStock('active', 'cancelled') logic by calling restore directly
-        // only when the order isn't already in a cancellation state.
-        const isCancelled = ['cancelled', 'refunded'].includes(orderSnap.status);
-        if (!isCancelled) {
-          await restoreStockOnCancel(id, orderSnap.items);
-        }
+      // Only restore if active (not already cancelled/refunded/returned)
+      if (orderSnap && orderSnap.items?.length && shouldRestoreStock(orderSnap.status, 'cancelled')) {
+        await restoreStockOnCancel(id, orderSnap.items, 'Store order trashed restock');
       }
     } catch (invErr) {
       console.error('[inventory] restoreStockOnCancel failed before deleteOrder:', invErr);
@@ -355,7 +355,8 @@ export const restoreOrder = async (id: string): Promise<void> => {
         .select('status, items')
         .eq('id', id)
         .single();
-      if (orderSnap && !['cancelled', 'refunded'].includes(orderSnap.status) && orderSnap.items?.length) {
+      // Re-deduct only if order status is active (never re-deduct cancelled/refunded/returned orders)
+      if (orderSnap && orderSnap.items?.length && shouldRestoreStock(orderSnap.status, 'cancelled')) {
         await deductStockOnOrder(id, orderSnap.items as CartItem[], 'restore-order');
       }
     } catch (invErr) {
