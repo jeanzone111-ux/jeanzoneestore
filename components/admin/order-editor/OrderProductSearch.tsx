@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { Product, ProductVariant, StoreSettings } from '@/lib/types';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Product, ProductVariant, StoreSettings, VariantPreset } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/whatsapp';
-import { Plus, X, Package } from '@/components/common/Icons';
+import { getVariantPresets } from '@/lib/services/variantPresets';
+import { Plus, X, Package, Loader2 } from '@/components/common/Icons';
+import ColorSwatchDot from '@/components/common/ColorSwatchDot';
 import { UnifiedSearchInput, highlightSearchMatch } from '@/components/common/UnifiedSearchInput';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
 import { toast } from 'sonner';
@@ -12,6 +15,10 @@ export interface CustomProductDraft {
   quantity: number;
   size?: string;
   color?: string;
+  color_hex?: string;
+  material?: string;
+  custom_option?: string;
+  custom_value?: string;
   sku?: string;
 }
 
@@ -23,6 +30,16 @@ interface OrderProductSearchProps {
   onAddProduct: (product: Product, variant?: ProductVariant) => void;
   onAddCustomProduct?: (draft: CustomProductDraft) => void;
 }
+
+const ATTR_ORDER: VariantPreset['attribute'][] = ['size', 'color', 'material', 'custom'];
+const ATTR_LABEL: Record<VariantPreset['attribute'], string> = {
+  size: 'Size',
+  color: 'Color',
+  material: 'Material',
+  custom: 'Custom',
+};
+
+let cachedPresets: VariantPreset[] | null = null;
 
 export default function OrderProductSearch({
   products,
@@ -36,14 +53,72 @@ export default function OrderProductSearch({
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customQty, setCustomQty] = useState('1');
-  const [customSize, setCustomSize] = useState('');
-  const [customColor, setCustomColor] = useState('');
   const [customSku, setCustomSku] = useState('');
+
+  // Dynamic values mapped from store's real saved Variant Presets (/admin/variants)
+  const [presets, setPresets] = useState<VariantPreset[]>(cachedPresets || []);
+  const [presetsLoading, setPresetsLoading] = useState(false);
+  const [activePresetByAttr, setActivePresetByAttr] = useState<Partial<Record<VariantPreset['attribute'], string>>>({});
+  const [selectedValues, setSelectedValues] = useState<Record<VariantPreset['attribute'], string>>({
+    size: '',
+    color: '',
+    material: '',
+    custom: '',
+  });
+  const [selectedColorHex, setSelectedColorHex] = useState<string | undefined>(undefined);
+  const [selectedCustomOption, setSelectedCustomOption] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!showCustomForm || cachedPresets) return;
+    let cancelled = false;
+    (async () => {
+      setPresetsLoading(true);
+      try {
+        const data = await getVariantPresets();
+        cachedPresets = data;
+        if (!cancelled) setPresets(data);
+      } catch (err) {
+        console.error('[OrderProductSearch] failed to load variant presets:', err);
+        if (!cancelled) toast.error('Could not load saved variation presets');
+      } finally {
+        if (!cancelled) setPresetsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showCustomForm]);
+
+  const groupedPresets = useMemo(() => {
+    const groups: Record<VariantPreset['attribute'], VariantPreset[]> = {
+      size: [],
+      color: [],
+      material: [],
+      custom: [],
+    };
+    for (const p of presets) {
+      if (groups[p.attribute]) groups[p.attribute].push(p);
+    }
+    return groups;
+  }, [presets]);
 
   const filteredProducts = useMemo(() => {
     if (!searchQuery.trim()) return [];
     return rankProducts(products, searchQuery).slice(0, 50);
   }, [searchQuery, products]);
+
+  const handleToggleValue = (attr: VariantPreset['attribute'], label: string, hex?: string, presetName?: string) => {
+    setSelectedValues((prev) => {
+      const nextVal = prev[attr] === label ? '' : label;
+      if (attr === 'color') {
+        setSelectedColorHex(nextVal ? hex : undefined);
+      }
+      if (attr === 'custom') {
+        setSelectedCustomOption(nextVal ? presetName : undefined);
+      }
+      return { ...prev, [attr]: nextVal };
+    });
+  };
 
   const handleSubmitCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,20 +133,28 @@ export default function OrderProductSearch({
       toast.error('Please enter a valid price');
       return;
     }
+    const activeCustomPreset = groupedPresets.custom.find(
+      (p) => p.id === (activePresetByAttr.custom || groupedPresets.custom[0]?.id)
+    );
     onAddCustomProduct?.({
       name,
       price,
       quantity,
-      size: customSize.trim() || undefined,
-      color: customColor.trim() || undefined,
+      size: selectedValues.size.trim() || undefined,
+      color: selectedValues.color.trim() || undefined,
+      color_hex: selectedValues.color.trim() ? selectedColorHex : undefined,
+      material: selectedValues.material.trim() || undefined,
+      custom_option: selectedValues.custom.trim() ? (selectedCustomOption || activeCustomPreset?.name || 'Option') : undefined,
+      custom_value: selectedValues.custom.trim() || undefined,
       sku: customSku.trim() || undefined,
     });
     setCustomName('');
     setCustomPrice('');
     setCustomQty('1');
-    setCustomSize('');
-    setCustomColor('');
     setCustomSku('');
+    setSelectedValues({ size: '', color: '', material: '', custom: '' });
+    setSelectedColorHex(undefined);
+    setSelectedCustomOption(undefined);
     setShowCustomForm(false);
     toast.success(`Added custom product "${name}"`);
   };
@@ -170,17 +253,26 @@ export default function OrderProductSearch({
         )}
       </div>
 
-      {/* Inline Custom Product Builder */}
+      {/* Inline Custom Product Builder — Dynamic Saved Variant Presets */}
       {showCustomForm && onAddCustomProduct && (
         <form
           onSubmit={handleSubmitCustom}
           className="p-4 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/15 space-y-3 animate-in fade-in zoom-in-95 duration-200"
         >
-          <div className="flex items-center gap-2 text-xs font-extrabold text-amber-900 dark:text-amber-300">
-            <Package className="w-4 h-4" />
-            <span>Add Custom Product (Not Uploaded on Website)</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-900 dark:text-amber-300">
+              <Package className="w-4 h-4" />
+              <span>Add Custom Product (Not Uploaded on Website)</span>
+            </div>
+            <Link
+              href="/admin/variants"
+              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Manage Saved Variants
+            </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div className="sm:col-span-2">
               <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Product Name *</label>
               <input
@@ -215,27 +307,100 @@ export default function OrderProductSearch({
                 className="w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] text-xs font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Size (Optional)</label>
-              <input
-                type="text"
-                value={customSize}
-                onChange={e => setCustomSize(e.target.value)}
-                placeholder="e.g. 7-8y / Medium"
-                className="w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Color (Optional)</label>
-              <input
-                type="text"
-                value={customColor}
-                onChange={e => setCustomColor(e.target.value)}
-                placeholder="e.g. Black / Red"
-                className="w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
           </div>
+
+          {/* Universal Saved Variation Presets (Size / Color / Material / Custom) */}
+          <div className="space-y-2.5 pt-1 border-t border-amber-200/70 dark:border-amber-800/40">
+            {presetsLoading ? (
+              <div className="flex items-center gap-2 text-xs text-gray-500 py-1">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Loading saved variation presets...</span>
+              </div>
+            ) : (
+              ATTR_ORDER.map((attr) => {
+                const attrPresets = groupedPresets[attr];
+                // Always show saved attribute groups; also show Size & Color manual inputs even if store has 0 presets yet
+                if (attrPresets.length === 0 && attr !== 'size' && attr !== 'color') return null;
+                const activeId = activePresetByAttr[attr] || attrPresets[0]?.id;
+                const activePreset = attrPresets.find((p) => p.id === activeId) || attrPresets[0];
+                const currentVal = selectedValues[attr];
+
+                return (
+                  <div key={attr} className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        {ATTR_LABEL[attr]} (Optional)
+                      </span>
+                      {attrPresets.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {attrPresets.map((preset) => (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => setActivePresetByAttr((prev) => ({ ...prev, [attr]: preset.id }))}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                                activePreset?.id === preset.id
+                                  ? 'bg-amber-600 text-white border-amber-600'
+                                  : 'bg-white dark:bg-[#0f0f1b] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-amber-400'
+                              }`}
+                            >
+                              {preset.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {attrPresets.length === 1 && (
+                        <span className="text-[10px] text-gray-400 font-medium">· {activePreset.name}</span>
+                      )}
+                    </div>
+
+                    {activePreset && activePreset.values.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {activePreset.values.map((val) => {
+                          const isSelected = currentVal === val.label;
+                          return (
+                            <button
+                              key={`${activePreset.id}-${val.label}`}
+                              type="button"
+                              onClick={() => handleToggleValue(attr, val.label, val.hex, activePreset.name)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                  : 'bg-white dark:bg-[#0f0f1b] text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400'
+                              }`}
+                            >
+                              {attr === 'color' && (
+                                <ColorSwatchDot
+                                  colorName={val.label}
+                                  colorHex={val.hex}
+                                  size="sm"
+                                />
+                              )}
+                              <span>{val.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <input
+                      type="text"
+                      value={currentVal}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setSelectedValues((prev) => ({ ...prev, [attr]: v }));
+                        if (attr === 'color') setSelectedColorHex(undefined);
+                        if (attr === 'custom') setSelectedCustomOption(v.trim() ? activePreset?.name || 'Option' : undefined);
+                      }}
+                      placeholder={`Or type custom ${ATTR_LABEL[attr].toLowerCase()}...`}
+                      className="w-full sm:w-64 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#0f0f1b] text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
+                );
+              })
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <input
               type="text"

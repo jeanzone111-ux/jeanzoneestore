@@ -135,13 +135,17 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
   const handleAddCustomProduct = (draft: CustomProductDraft) => {
     const nowIso = new Date().toISOString();
     const customId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const hasVarInfo = Boolean(draft.size || draft.color);
+    const hasVarInfo = Boolean(draft.size || draft.color || draft.material || draft.custom_value);
     const customVariant: ProductVariant | undefined = hasVarInfo
       ? {
           id: `${customId}-var`,
           product_id: customId,
           size: draft.size || undefined,
           color: draft.color || undefined,
+          color_hex: draft.color_hex || undefined,
+          material: draft.material || undefined,
+          custom_option: draft.custom_option || undefined,
+          custom_value: draft.custom_value || undefined,
           sku: draft.sku || undefined,
           price: draft.price,
           stock: 999,
