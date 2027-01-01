@@ -352,31 +352,68 @@ export default function VariantSelector({
             const sSizeClass = getSwatchClasses('text', responsiveSwatchSizes, val);
             const matchVar = activeVariants.find(v => v.custom_value === val && (!selectedSize || v.size === selectedSize))
               || activeVariants.find(v => v.custom_value === val);
-            const hasImage = Boolean(matchVar?.image_url);
+            const hasCustomImage = Boolean(showSwatches && matchVar?.show_image_swatch && matchVar?.image_url);
+            const swatchSizeClass = getSwatchClasses('color', responsiveSwatchSizes, '');
             const isCustomInStock = activeVariants.some(v => v.custom_value === val && (!selectedSize || v.size === selectedSize) && v.stock > 0)
               || (!selectedSize && activeVariants.some(v => v.custom_value === val && v.stock > 0));
+
+            if (hasCustomImage && matchVar?.image_url) {
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => handleCustomClick(val)}
+                  title={val}
+                  aria-label={`${customOptionName || 'Option'}: ${val}`}
+                  aria-pressed={isSelected}
+                  className={`
+                    relative flex items-center justify-center cursor-pointer border transition-all duration-200 swatch-btn
+                    ${swatchSizeClass} ${shapeClass}
+                    ${isSelected ? 'scale-110 shadow-md' : 'hover:scale-105'}
+                    ${!isCustomInStock ? 'opacity-40' : ''}
+                    overflow-hidden
+                  `}
+                  style={{
+                    borderColor: isSelected ? 'var(--color-accent, var(--color-primary, #ef4444))' : UNSELECTED_SWATCH_BORDER,
+                    boxShadow: isSelected ? '0 0 0 2px var(--color-accent, var(--color-primary, #ef4444))' : 'none',
+                    backgroundColor: 'var(--color-surface)',
+                  }}
+                >
+                  <img
+                    src={getPresetImageUrl(matchVar.image_url, 'card')}
+                    alt={`${val}${selectedSize ? ` - ${selectedSize}` : ''}`}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  {isSelected && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+                      <svg className="w-4 h-4 text-white drop-shadow" viewBox="0 0 20 20" fill="currentColor">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    </span>
+                  )}
+                  {!isCustomInStock && (
+                    <span className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden">
+                      <span className="w-[140%] h-[1.5px] bg-red-500/80 -rotate-45" />
+                    </span>
+                  )}
+                </button>
+              );
+            }
+
             return (
               <button
                 key={val}
                 type="button"
                 onClick={() => handleCustomClick(val)}
-                title={val}
-                aria-label={val}
-                className={hasImage ? `
-                  relative flex flex-col items-center justify-center gap-1 rounded-xl border p-1.5 transition-all duration-200 cursor-pointer select-none overflow-hidden
-                  ${isSelected ? 'scale-[1.02] shadow-sm' : 'hover:scale-[1.02]'}
-                  ${!isCustomInStock ? 'opacity-50' : ''}
-                ` : showSwatches ? `
+                aria-pressed={isSelected}
+                className={showSwatches ? `
                   relative flex items-center justify-center font-bold border transition-all duration-200 cursor-pointer overflow-hidden select-none swatch-btn
                   ${sSizeClass} ${shapeClass}
                   ${isSelected ? 'scale-105 shadow-sm font-black' : 'hover:scale-105'}
                   ${!isCustomInStock ? 'opacity-50' : ''}
                 ` : `relative min-w-[52px] py-2.5 px-3 text-center rounded-xl text-sm font-semibold transition-all duration-200 border cursor-pointer overflow-hidden ${!isCustomInStock ? 'opacity-50' : ''}`}
-                style={hasImage ? {
-                  borderColor: isSelected ? 'var(--color-accent)' : UNSELECTED_SWATCH_BORDER,
-                  backgroundColor: 'var(--color-surface)',
-                  boxShadow: isSelected ? '0 0 0 2px var(--color-accent)' : 'none',
-                } : showSwatches ? {
+                style={showSwatches ? {
                   borderColor: isSelected ? 'var(--color-accent)' : UNSELECTED_SWATCH_BORDER,
                   color: isSelected ? 'var(--color-text-accent)' : (!isCustomInStock ? '#9ca3af' : 'var(--color-text-primary)'),
                   backgroundColor: isSelected ? 'color-mix(in srgb, var(--color-accent) 8%, transparent)' : 'var(--color-surface)',
@@ -388,24 +425,7 @@ export default function VariantSelector({
                   boxShadow: isSelected ? '0 0 0 2px var(--btn-primary-bg)' : 'none'
                 }}
               >
-                {hasImage ? (
-                  <>
-                    <span className="relative block w-[68px] h-[68px] rounded-lg overflow-hidden bg-black/[0.03]">
-                      <img
-                        src={matchVar!.image_url}
-                        alt={`${val}${selectedSize ? ` - ${selectedSize}` : ''}`}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                      {isSelected && (
-                        <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-white text-[10px] font-black shadow-sm">✓</span>
-                      )}
-                    </span>
-                    <span className="max-w-[80px] truncate text-[10px] font-bold leading-tight text-center" style={{ color: 'var(--color-text-primary)' }}>{val}</span>
-                  </>
-                ) : (
-                  <span className="whitespace-nowrap leading-none text-center">{val}</span>
-                )}
+                <span className="whitespace-nowrap leading-none text-center">{val}</span>
                 {!isCustomInStock && (
                   <span className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden">
                     <span className="w-[150%] h-[2px] bg-red-500 -rotate-45 shadow-xs" />

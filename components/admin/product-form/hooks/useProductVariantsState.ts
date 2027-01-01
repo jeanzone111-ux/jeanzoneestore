@@ -116,7 +116,14 @@ export function useProductVariantsState({
       axes.push({ name: 'Material', type: 'material', values: materialValues.map(label => ({ label })) });
     }
     if (customValues.length > 0) {
-      axes.push({ name: customOptionName, type: 'custom', values: customValues.map(label => ({ label })) });
+      axes.push({
+        name: customOptionName,
+        type: 'custom',
+        values: customValues.map(label => {
+          const match = initialProduct.variants.find(v => v.custom_value === label);
+          return { label, imageUrl: match?.image_url, showImageSwatch: match?.show_image_swatch };
+        })
+      });
     }
 
     if (axes.length === 0) {
@@ -401,8 +408,8 @@ export function buildVariantCombinations(
         ...existing,
         cost: existing.cost ?? baseCost,
         color_hex: colorVal?.hex || existing.color_hex,
-        image_url: colorVal?.imageUrl || existing.image_url,
-        show_image_swatch: colorVal?.showImageSwatch ?? existing.show_image_swatch ?? false,
+        image_url: colorVal?.imageUrl || custVal?.imageUrl || existing.image_url,
+        show_image_swatch: colorVal?.showImageSwatch ?? custVal?.showImageSwatch ?? existing.show_image_swatch ?? false,
         sort_order: idx + 1
       };
     }
@@ -414,8 +421,8 @@ export function buildVariantCombinations(
       custom_option: custVal ? (validAxes.find(a => a.type === 'custom')?.name || 'Custom') : undefined,
       custom_value: custVal?.label,
       color_hex: colorVal?.hex || (colorVal ? extractColorsFromName(colorVal.label) || '#888888' : undefined),
-      image_url: colorVal?.imageUrl,
-      show_image_swatch: colorVal?.showImageSwatch ?? false,
+      image_url: colorVal?.imageUrl || custVal?.imageUrl,
+      show_image_swatch: colorVal?.showImageSwatch ?? custVal?.showImageSwatch ?? false,
       price: basePrice,
       compare_price: baseComparePrice,
       cost: baseCost,

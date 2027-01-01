@@ -49,6 +49,22 @@ export const VariantAxisCard: React.FC<VariantAxisCardProps> = ({
   handleMoveAxisDown,
   handleReorderAxisValues,
 }) => {
+  const updateAxisValue = (valIdx: number, patch: Partial<AxisValue>) => {
+    setVariantAxes(prev => prev.map((a, i) =>
+      i === axisIdx ? { ...a, values: a.values.map((v, vi) => vi === valIdx ? { ...v, ...patch } : v) } : a
+    ));
+  };
+
+  const updateVariantsForAxisValue = (label: string, patch: Record<string, unknown>) => {
+    setVariants(prev => prev.map(v => {
+      const match = axis.type === 'color' ? v.color === label
+        : axis.type === 'size' ? v.size === label
+        : axis.type === 'material' ? v.material === label
+        : v.custom_value === label;
+      return match ? { ...v, ...patch } : v;
+    }));
+  };
+
   return (
     <div className="bg-gray-50 dark:bg-[#0f0f1b]/50 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-3">
       {/* Axis header */}
@@ -529,6 +545,100 @@ export const VariantAxisCard: React.FC<VariantAxisCardProps> = ({
             )}
           </div>
         </>
+      )}
+
+      {/* Non-color axes (Style/custom, Size, Material): linked image + Text/Image swatch toggle */}
+      {!collapsedAxes[axisIdx] && axis.type !== 'color' && axis.values.length > 0 && (
+        <div className="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-800">
+          <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+            {axis.name || axis.type} Image Settings (linked image + swatch style)
+          </span>
+          <div className="space-y-2">
+            {axis.values.map((val, valIdx) => {
+              const selectorOpen = activeImageSelector?.axisIdx === axisIdx && activeImageSelector?.valIdx === valIdx;
+              return (
+                <div key={valIdx} className="flex flex-wrap items-center gap-2.5 rounded-xl border border-gray-200 bg-white p-2.5 shadow-xs sm:flex-nowrap dark:border-gray-800 dark:bg-[#16162a]">
+                  <span className="w-24 shrink-0 truncate text-xs font-bold text-gray-700 dark:text-gray-300" title={val.label}>{val.label}</span>
+                  <div className="relative min-w-[140px] flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveImageSelector(selectorOpen ? null : { axisIdx, valIdx })}
+                      className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold transition-all hover:bg-gray-100 cursor-pointer dark:border-gray-700 dark:bg-[#0f0f1b] dark:hover:bg-[#16162a]"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2 truncate">
+                        {val.imageUrl ? (
+                          <>
+                            <div className="relative h-6 w-6 shrink-0 overflow-hidden rounded border border-gray-200 dark:border-gray-700">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={val.imageUrl} alt={val.label} className="h-full w-full object-cover" />
+                            </div>
+                            <span className="truncate font-bold text-gray-800 dark:text-gray-200">Linked Image</span>
+                          </>
+                        ) : (
+                          <span className="truncate text-gray-500 dark:text-gray-400">No linked image</span>
+                        )}
+                      </div>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    {selectorOpen && (
+                      <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-[#16162a]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateAxisValue(valIdx, { imageUrl: undefined, showImageSwatch: false });
+                            updateVariantsForAxisValue(val.label, { image_url: undefined, show_image_swatch: false });
+                            setActiveImageSelector(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg p-1.5 text-left text-xs font-bold text-gray-600 transition-colors hover:bg-gray-50 cursor-pointer dark:text-gray-300 dark:hover:bg-[#0f0f1b]"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-400 dark:bg-gray-800">✕</span>
+                          No linked image
+                        </button>
+                        {images?.map((img, imgIdx) => {
+                          const isSelected = val.imageUrl === img.url;
+                          return (
+                            <button
+                              key={imgIdx}
+                              type="button"
+                              onClick={() => {
+                                updateAxisValue(valIdx, { imageUrl: img.url });
+                                updateVariantsForAxisValue(val.label, { image_url: img.url });
+                                setActiveImageSelector(null);
+                              }}
+                              className={`flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left text-xs font-bold transition-colors cursor-pointer ${isSelected ? 'bg-gray-100 text-[#e94560] dark:bg-[#0f0f1b]' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#0f0f1b]'}`}
+                            >
+                              <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-gray-200 dark:border-gray-800">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={img.url} alt={img.alt || `Image ${imgIdx + 1}`} className="h-full w-full object-cover" />
+                                <span className="absolute bottom-0 right-0 rounded-tl bg-black/80 px-0.5 text-[8px] font-black leading-none text-white">
+                                  {imgIdx + 1}
+                                </span>
+                              </div>
+                              <span className="truncate">{img.alt || `Image ${imgIdx + 1}`}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <select
+                    disabled={!val.imageUrl}
+                    value={val.showImageSwatch && val.imageUrl ? 'image' : 'text'}
+                    onChange={(e) => {
+                      const showImg = e.target.value === 'image';
+                      updateAxisValue(valIdx, { showImageSwatch: showImg });
+                      updateVariantsForAxisValue(val.label, { show_image_swatch: showImg });
+                    }}
+                    className="w-28 shrink-0 rounded-lg border border-gray-200 bg-gray-50 px-2 py-2 text-xs font-bold text-gray-700 transition-all hover:bg-gray-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 sm:w-32 dark:border-gray-700 dark:bg-[#0f0f1b] dark:text-gray-300 dark:hover:bg-[#16162a]"
+                  >
+                    <option value="text">Show Text</option>
+                    {val.imageUrl && <option value="image">Show Image</option>}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );
