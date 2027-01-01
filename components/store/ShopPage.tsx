@@ -16,9 +16,11 @@ import {
   getSortLabel,
 } from './shop-page';
 import { getCatalogGridStyle, getContentWidthClass, CATALOG_SECTION_PADDING } from '@/lib/utils/responsiveGrid';
+import { hydrateListingProducts, type CompactListingProduct } from '@/lib/utils/listingProducts';
 
 interface ShopPageProps {
-  initialProducts: Product[];
+  initialProducts?: Product[];
+  packedProducts?: CompactListingProduct[];
   categories: Category[];
   collections?: Collection[];
   settings: StoreSettings;
@@ -27,11 +29,17 @@ interface ShopPageProps {
 
 export default function ShopPage({
   initialProducts,
+  packedProducts,
   categories,
   collections = [],
   settings,
   isPreview = false,
 }: ShopPageProps) {
+  const resolvedProducts = React.useMemo(
+    () => (packedProducts ? hydrateListingProducts(packedProducts, categories) : (initialProducts ?? [])),
+    [packedProducts, initialProducts, categories]
+  );
+
   const {
     addItem,
     searchParams,
@@ -81,7 +89,7 @@ export default function ShopPage({
     handleClearFilters,
     sidebarProps,
   } = useShopPageFilters({
-    initialProducts,
+    initialProducts: resolvedProducts,
     categories,
     collections,
     settings,

@@ -104,6 +104,35 @@ export async function POST(req: NextRequest) {
 
   if (result.ok === false) {
     const notFound = result.error === 'variant_not_found' || result.error === 'product_not_found';
+    // Variant-ID canonical lookup fallback: POS may send a different POS product_id while variant_id matches Store!
+    if (variantId && notFound) {
+      const { data: storeVar } = await supabaseAdmin
+        .from('product_variants')
+        .select('id, product_id')
+        .eq('id', variantId)
+        .maybeSingle();
+      if (storeVar?.product_id && storeVar.product_id !== productId) {
+        const { data: vRetryData, error: vRetryErr } = await supabaseAdmin.rpc('apply_variant_stock_delta', {
+          p_product_id: storeVar.product_id,
+          p_variant_id: variantId,
+          p_delta: delta,
+        });
+        if (vRetryErr) {
+          return NextResponse.json({ ok: false, error: vRetryErr.message }, { status: 500, headers: cors });
+        }
+        const vRetry = (vRetryData || {}) as { ok?: boolean; stock?: number; product_stock?: number };
+        const { data: vProd } = await supabaseAdmin
+          .from('products')
+          .select('slug')
+          .eq('id', storeVar.product_id)
+          .maybeSingle();
+        slug = vProd?.slug || null;
+        updatedStock = Number(vRetry.stock ?? vRetry.product_stock ?? 0);
+        if (slug) await revalidateTagSafe(`product-${slug}`);
+        await revalidateTagSafe('products-admin');
+        return NextResponse.json({ ok: true, stock: updatedStock, remappedProductId: storeVar.product_id }, { status: 200, headers: cors });
+      }
+    }
     // Simple-product slug fallback: POS sometimes sends a stale product id with store_slug.
     if (!variantId && (notFound || !result.product_id) && storeSlug) {
       const { data: prod } = await supabaseAdmin

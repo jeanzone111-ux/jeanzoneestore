@@ -33,11 +33,13 @@ import {
   RichTextSection,
 } from './store-front';
 import { StoreFrontProductGridSection } from './store-front/StoreFrontProductGridSection';
+import { hydrateListingProducts, type CompactListingProduct } from '@/lib/utils/listingProducts';
 
 const LOAD_MORE_KEY = 'storefront_load_more_limits';
 
 interface StoreFrontProps {
-  initialProducts: Product[];
+  initialProducts?: Product[];
+  packedProducts?: CompactListingProduct[];
   categories: Category[];
   collections?: Collection[];
   settings: StoreSettings;
@@ -54,6 +56,7 @@ interface StoreFrontProps {
 
 export default function StoreFront({
   initialProducts,
+  packedProducts,
   categories,
   collections = [],
   settings,
@@ -81,7 +84,10 @@ export default function StoreFront({
     saveNavigationSnapshot({ activeCategoryId: catId });
   }, []);
 
-  const allProducts = initialProducts;
+  const allProducts = useMemo(
+    () => (packedProducts ? hydrateListingProducts(packedProducts, categories) : (initialProducts ?? [])),
+    [packedProducts, initialProducts, categories]
+  );
   const { settings: liveSettings } = useSettings(settings);
   const activeSettings = isPreview ? settings : (liveSettings ?? settings);
 
@@ -346,7 +352,7 @@ export default function StoreFront({
             content = (
               <TabbedProductGridSection
                 section={section}
-                allProducts={initialProducts}
+                allProducts={allProducts}
                 activeSettings={activeSettings}
               />
             );

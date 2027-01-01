@@ -75,7 +75,18 @@ export async function GET(req: NextRequest) {
   let posVariants: number | null = null;
   let matchedProducts: number | null = null;
   let matchedVariants: number | null = null;
+  let driftedPools: number | null = null;
+  let stockMismatches: number | null = null;
+  let pendingOutbox = 0;
   let posError: string | null = null;
+
+  const [{ count: outboxCount }] = await Promise.all([
+    supabaseAdmin
+      .from('pos_sync_outbox')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending'),
+  ]);
+  pendingOutbox = outboxCount ?? 0;
 
   if (enabled && cfg.pos_sync_url && cfg.pos_sync_secret) {
     const controller = new AbortController();
@@ -98,12 +109,33 @@ export async function GET(req: NextRequest) {
           variants?: number;
           mappedProducts?: number;
           mappedVariants?: number;
+          driftedPools?: number;
+          variantStocks?: Record<string, number>;
         };
         posConnected = Boolean(parsed.ok);
         posProducts = typeof parsed.products === 'number' ? parsed.products : 0;
         posVariants = typeof parsed.variants === 'number' ? parsed.variants : 0;
         matchedProducts = typeof parsed.mappedProducts === 'number' ? Math.min(storeProducts, parsed.mappedProducts) : Math.min(storeProducts, posProducts);
         matchedVariants = typeof parsed.mappedVariants === 'number' ? Math.min(storeVariants, parsed.mappedVariants) : Math.min(storeVariants, posVariants);
+        driftedPools = typeof parsed.driftedPools === 'number' ? parsed.driftedPools : 0;
+
+        // Compute REAL stock quantity mismatches between Store and POS variants (never count-only!)
+        if (posConnected && parsed.variantStocks && activeProdIds.length > 0) {
+          const { data: sVars } = await supabaseAdmin
+            .from('product_variants')
+            .select('id, stock')
+            .in('product_id', activeProdIds)
+            .neq('active', false);
+          let diffCount = 0;
+          for (const sv of (sVars || []) as Array<{ id: string; stock: number | null }>) {
+            if (sv.id in parsed.variantStocks) {
+              const posStock = Math.max(0, Math.trunc(Number(parsed.variantStocks[sv.id] ?? 0)));
+              const storeStock = Math.max(0, Math.trunc(Number(sv.stock ?? 0)));
+              if (posStock !== storeStock) diffCount++;
+            }
+          }
+          stockMismatches = diffCount;
+        }
       }
     } catch (err) {
       posError = err instanceof Error ? err.message : 'Could not reach POS';
@@ -127,6 +159,9 @@ export async function GET(req: NextRequest) {
       matchedVariants,
       mismatchedProducts,
       mismatchedVariants,
+      driftedPools,
+      stockMismatches,
+      pendingOutbox,
       posError,
     },
     { headers: corsHeaders(req) }

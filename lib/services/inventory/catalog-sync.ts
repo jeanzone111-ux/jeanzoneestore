@@ -147,7 +147,63 @@ export async function flushPosCatalogOutbox(limit = 50): Promise<{ ok: boolean; 
     .limit(limit);
   const rows = (data || []) as LooseRow[];
   if (rows.length === 0) return { ok: true, processed: 0, failed: 0 };
-  const events: CatalogEvent[] = rows.map((r) => ({
+
+  const stockBundleRows = rows.filter((r) => str(r.event_type) === 'stock_bundle');
+  const catalogRows = rows.filter((r) => str(r.event_type) !== 'stock_bundle');
+  let processed = 0;
+  let failed = 0;
+
+  // Flush queued atomic stock bundles first (single-transaction per bundle)
+  for (const r of stockBundleRows) {
+    const payload = (r.payload as LooseRow) || {};
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch(cfg.pos_sync_url!, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sync-secret': cfg.pos_sync_secret! },
+        body: JSON.stringify({
+          action: 'stock_delta',
+          operation_id: str(r.operation_id) || str(payload.operation_id),
+          order_id: str(payload.order_id),
+          items: Array.isArray(payload.items) ? payload.items : [],
+        }),
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        await supabaseAdmin.from('pos_sync_outbox')
+          .update({ status: 'sent', processed_at: new Date().toISOString(), last_error: null })
+          .eq('id', str(r.id));
+        processed++;
+      } else {
+        const errText = await res.text().catch(() => '');
+        const attempts = Number(r.attempts || 0) + 1;
+        await supabaseAdmin.from('pos_sync_outbox').update({
+          attempts,
+          last_error: `HTTP ${res.status}: ${errText.slice(0, 220)}`,
+          status: attempts >= 10 ? 'failed' : 'pending',
+        }).eq('id', str(r.id));
+        failed++;
+      }
+    } catch (err) {
+      const attempts = Number(r.attempts || 0) + 1;
+      await supabaseAdmin.from('pos_sync_outbox').update({
+        attempts,
+        last_error: err instanceof Error ? err.message.slice(0, 220) : 'network error',
+        status: attempts >= 10 ? 'failed' : 'pending',
+      }).eq('id', str(r.id));
+      failed++;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (catalogRows.length === 0) {
+    return { ok: failed === 0, processed, failed };
+  }
+
+  const events: CatalogEvent[] = catalogRows.map((r) => ({
     ...((r.payload as LooseRow) || {}),
     type: str(r.event_type) || str((r.payload as LooseRow)?.type) || 'product_upsert',
     operation_id: str(r.operation_id) || undefined,
@@ -156,10 +212,10 @@ export async function flushPosCatalogOutbox(limit = 50): Promise<{ ok: boolean; 
   if (result.ok) {
     await supabaseAdmin.from('pos_sync_outbox')
       .update({ status: 'sent', processed_at: new Date().toISOString(), last_error: null })
-      .in('id', rows.map((r) => str(r.id)).filter((x): x is string => Boolean(x)));
-    return { ok: true, processed: rows.length, failed: 0 };
+      .in('id', catalogRows.map((r) => str(r.id)).filter((x): x is string => Boolean(x)));
+    return { ok: failed === 0, processed: processed + catalogRows.length, failed };
   }
-  for (const r of rows) {
+  for (const r of catalogRows) {
     const attempts = Number(r.attempts || 0) + 1;
     await supabaseAdmin.from('pos_sync_outbox').update({
       attempts,
@@ -167,7 +223,7 @@ export async function flushPosCatalogOutbox(limit = 50): Promise<{ ok: boolean; 
       status: attempts >= 10 ? 'failed' : 'pending',
     }).eq('id', str(r.id));
   }
-  return { ok: false, processed: 0, failed: rows.length };
+  return { ok: false, processed, failed: failed + catalogRows.length };
 }
 
 function productPayload(prod: LooseRow): Record<string, unknown> {

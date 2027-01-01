@@ -7,6 +7,7 @@ import { getSettings } from '@/lib/services/settings';
 import { getDomainBrand, cleanBrandName, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { packListingProducts } from '@/lib/utils/listingProducts';
 
 export const revalidate = 2592000; // 30 days ISR — webhooks purge on admin save
 
@@ -172,7 +173,7 @@ export default async function StoreShopPage({ searchParams }: PageProps) {
         />
       )}
       <ShopPage
-        initialProducts={products}
+        packedProducts={packListingProducts(products, categories)}
         categories={categories}
         collections={collections}
         settings={settings}

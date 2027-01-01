@@ -8,6 +8,7 @@ import { getTopReviews, getTotalReviewsStats } from '@/lib/services/reviews';
 import { getHomepageSections } from '@/lib/services/sections';
 import { getActiveSocialProofCount, getTopSocialProofs } from '@/lib/services/social-proof';
 import { getDomainBrand } from '@/lib/utils/getDomainBrand';
+import { packListingProducts } from '@/lib/utils/listingProducts';
 import { Metadata } from 'next';
 
 export const revalidate = 2592000; // 30 days ISR — webhooks purge instantly on admin save (RULE C10 / C12)
@@ -88,7 +89,7 @@ export default async function CatalogPage() {
 
   return (
     <StoreFront
-      initialProducts={products}
+      packedProducts={packListingProducts(products, categories)}
       categories={categories}
       collections={collections}
       settings={settings}

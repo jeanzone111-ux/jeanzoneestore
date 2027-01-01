@@ -9,6 +9,7 @@ import { getDomainBrand, cleanBrandName, stripBrandSuffix } from '@/lib/utils/ge
 import { Metadata } from 'next';
 import { stripHtmlTags } from '@/lib/utils/stripHtml';
 import ShopPage from '@/components/store/ShopPage';
+import { packListingProducts } from '@/lib/utils/listingProducts';
 
 export const revalidate = 2592000; // 30 days ISR — webhooks purge instantly on admin change (RULE C10/C12)
 export const dynamicParams = true;
@@ -175,7 +176,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
       )}
       <Suspense fallback={<div className="min-h-screen py-10 flex items-center justify-center text-gray-400">Loading category...</div>}>
         <ShopPage
-          initialProducts={products}
+          packedProducts={packListingProducts(products, categories)}
           categories={categories}
           collections={collections}
           settings={settings}

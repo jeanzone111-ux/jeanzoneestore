@@ -42,13 +42,40 @@ function safeVariantId(variantId?: string | null): string | null {
   return UUID_RX.test(variantId) ? variantId : null;
 }
 
-/** Non-blocking background push of order stock deltas (Store -> POS). Never stalls checkout/cancel. */
+/**
+ * Non-blocking atomic BUNDLE push of stock deltas (Store -> POS).
+ * Uses a deterministic operation_id so retries NEVER double-deduct/restock.
+ * Any network/POS failure is queued in `pos_sync_outbox` (event_type='stock_bundle')
+ * so ZERO stock events are ever silently lost!
+ */
 export async function pushOrderStockDeltaToPos(
   orderId: string,
   deltas: Array<{ product_id: string; variant_id?: string | null; delta: number; notes?: string }>
 ): Promise<void> {
   const clean = deltas.filter((d) => d.product_id && Number.isFinite(d.delta) && d.delta !== 0);
   if (clean.length === 0) return;
+  const { createHash } = await import('node:crypto');
+  const seed = `${orderId}:${clean.map((d) => `${d.product_id}:${d.variant_id || ''}:${d.delta}`).sort().join('|')}`;
+  const operationId = `stock-bundle-${createHash('sha256').update(seed).digest('hex').slice(0, 24)}`;
+
+  const queueFailedBundle = async (reason: string) => {
+    try {
+      await supabaseAdmin.from('pos_sync_outbox').upsert(
+        {
+          event_type: 'stock_bundle',
+          operation_id: operationId,
+          payload: { type: 'stock_bundle', order_id: orderId, operation_id: operationId, items: clean },
+          status: 'pending',
+          attempts: 1,
+          last_error: reason.slice(0, 300),
+        },
+        { onConflict: 'operation_id' }
+      );
+    } catch (qErr) {
+      console.error('[inventory] failed to queue stock_bundle in outbox:', qErr);
+    }
+  };
+
   const run = async () => {
     try {
       const cfg = await getPosSyncConfig();
@@ -56,18 +83,30 @@ export async function pushOrderStockDeltaToPos(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12_000);
       try {
-        await fetch(cfg.pos_sync_url, {
+        const res = await fetch(cfg.pos_sync_url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-sync-secret': cfg.pos_sync_secret },
-          body: JSON.stringify({ action: 'stock_delta', order_id: orderId, items: clean }),
+          body: JSON.stringify({
+            action: 'stock_delta',
+            operation_id: operationId,
+            order_id: orderId,
+            items: clean,
+          }),
           cache: 'no-store',
           signal: controller.signal,
         });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          console.error('[inventory] POS stock_bundle rejected:', res.status, txt.slice(0, 240));
+          await queueFailedBundle(`HTTP ${res.status}: ${txt.slice(0, 200)}`);
+        }
       } finally {
         clearTimeout(timer);
       }
     } catch (err) {
-      console.error('[inventory] pushOrderStockDeltaToPos failed:', err);
+      const msg = err instanceof Error ? err.message : 'network error';
+      console.error('[inventory] pushOrderStockDeltaToPos failed:', msg);
+      await queueFailedBundle(msg);
     }
   };
   try {
